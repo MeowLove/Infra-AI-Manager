@@ -19,7 +19,7 @@ function appPage() {
   }));
   const modal = { addEventListener() {} };
   const storagePanel = { innerHTML: "" };
-  const element = { addEventListener() {} };
+  const element = { addEventListener() {}, querySelectorAll() { return []; } };
   const context = vm.createContext({
     document: {
       querySelector(selector) {
@@ -40,7 +40,11 @@ function appPage() {
     fetch: async (url) => ({
       ok: true,
       status: 200,
-      json: async () => url === "/api/backups" ? [] : { bytes: 0, directory: "test/webview2" },
+      json: async () => {
+        if (url === "/api/backups") return [];
+        if (url === "/api/servers?q=&status=" || url === "/api/applications?q=&server_id=" || url === "/api/mcp/authorizations") return [];
+        return { bytes: 0, directory: "test/webview2" };
+      },
     }),
   });
   vm.runInContext(source, context);
@@ -54,7 +58,7 @@ test("AI authorization and backups use separate navigation pages", async () => {
   context.setSection("ai-authorization");
   assert.equal(title.textContent, "AI 授权");
   assert.equal(primaryAction.textContent, "生成授权码");
-  context.renderAIAuthorization();
+  await context.renderAIAuthorization();
   assert.match(view.innerHTML, /MCP 凭据临时授权/);
   assert.doesNotMatch(view.innerHTML, /SQLite 备份|WebView2 存储/);
 

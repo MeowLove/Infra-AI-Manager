@@ -34,7 +34,8 @@ ONE-SHOT QUERIES
   passwd <hostname|server-id|IP> --code <code>
     Read all enabled connection methods, accounts, passwords, and keys for one server.
     Supply a full hostname, server ID, or public/private IPv4 or IPv6 address.
-    The query must match exactly one server. Get the code from the desktop app.
+    The query must match exactly one server included in the code's scope. Get
+    the scoped code from the desktop app.
     Add --protocol SSH|RDP|VNC|"Web Console"|WinRM|Other to select one method.
 
   apps [query]
@@ -42,7 +43,7 @@ ONE-SHOT QUERIES
     Account and password fields are omitted.
 
   app-passwd <application-id|name> --code <code>
-    Read login details for one application after desktop authorization.
+    Read login details for one application included in the code's scope.
     Prefer the exact application ID shown by apps.
 
 MCP TOOLS
@@ -59,7 +60,7 @@ RECOMMENDED AGENT WORKFLOW
      or region to inspect non-sensitive server metadata and connection methods.
   3. Call search_applications to find application metadata. Its account and
      password fields are always omitted.
-  4. Ask the user for the five-minute code shown by the desktop application.
+  4. Ask the user for a five-minute code whose scope includes the requested resource.
   5. Call unlock_credentials with that code.
   6. Call get_server_access or get_application_access. For servers, use a full
      hostname, server ID, or complete IP address. Add protocol when needed.

@@ -3,8 +3,6 @@ package main
 import (
 	"bufio"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -158,6 +156,7 @@ type mcpServer struct {
 	store           *Store
 	authorizationMu sync.Mutex
 	authorizedUntil time.Time
+	authorizationID string
 }
 
 func runMCP(dataDir string) error {
@@ -244,7 +243,7 @@ func (s *mcpServer) handle(ctx context.Context, request mcpRequest) (any, *mcpRP
 			"protocolVersion": version,
 			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
 			"serverInfo":      map[string]string{"name": "infra-ai-manager", "version": "0.1.0"},
-			"instructions":    "Use list_servers, search_servers, or search_applications for inventory metadata. To read credentials, ask the user for a desktop authorization code, call unlock_credentials, then call get_server_access or get_application_access.",
+			"instructions":    "Use list_servers, search_servers, or search_applications for inventory metadata. To read credentials, ask the user for a desktop authorization code whose selected scope includes the requested server or application, call unlock_credentials, then call get_server_access or get_application_access.",
 		}, nil, false
 	case "ping":
 		return map[string]any{}, nil, false
@@ -283,17 +282,17 @@ func mcpToolDefinitions() []map[string]any {
 		},
 		{
 			"name":        "unlock_credentials",
-			"description": "Unlock credential queries in this MCP process for five minutes using the short-lived code shown by the desktop application. Ask the user for the code first.",
+			"description": "Unlock credential queries in this MCP process for five minutes using a short-lived code whose selected server or application scope includes the requested resource. Ask the user for the code first.",
 			"inputSchema": objectSchema(map[string]any{"code": stringSchema("Short-lived code shown by the desktop app")}, []string{"code"}),
 		},
 		{
 			"name":        "get_server_access",
-			"description": "Return all enabled connection methods, usernames, and secrets for one uniquely matched server. Each SSH method includes auth_mode: password, key, or password_and_key. Provide a full hostname, server ID, or IP address. Optionally set protocol to SSH, RDP, VNC, Web Console, WinRM, or Other. Requires temporary authorization.",
+			"description": "Return all enabled connection methods, usernames, and secrets for one uniquely matched server whose ID is included in the authorization scope. Each SSH method includes auth_mode: password, key, or password_and_key. Provide a full hostname, server ID, or IP address. Optionally set protocol to SSH, RDP, VNC, Web Console, WinRM, or Other. Requires temporary authorization.",
 			"inputSchema": objectSchema(map[string]any{"query": stringSchema("Full hostname, server ID, or public/private IPv4 or IPv6 address"), "protocol": stringSchema("Optional protocol filter such as SSH, RDP, VNC, Web Console, WinRM, or Other")}, []string{"query"}),
 		},
 		{
 			"name":        "get_application_access",
-			"description": "Return login details for one uniquely matched application. Prefer the application ID returned by search_applications. Requires temporary authorization.",
+			"description": "Return login details for one uniquely matched application whose ID is included in the authorization scope. Prefer the application ID returned by search_applications. Requires temporary authorization.",
 			"inputSchema": objectSchema(map[string]any{"query": stringSchema("Search by application name, application ID, purpose, URL, or server name. Prefer the application ID from search_applications to identify one result.")}, []string{"query"}),
 		},
 	}
@@ -366,18 +365,18 @@ func (s *mcpServer) callTool(ctx context.Context, raw json.RawMessage) (mcpToolR
 		}
 		value = items
 	case "unlock_credentials":
-		hash := sha256.Sum256([]byte(strings.TrimSpace(args["code"])))
-		valid, err := s.store.VerifyMCPAuthorization(ctx, hex.EncodeToString(hash[:]), time.Now())
+		authorizationID, expiresAt, err := s.store.verifyMCPAuthorization(ctx, mcpCodeHash(strings.TrimSpace(args["code"])), time.Now())
 		if err != nil {
 			return mcpToolResult{}, err
 		}
-		if !valid {
+		if authorizationID == "" {
 			return mcpToolResult{}, errors.New("authorization code is invalid or expired. Generate a new code in the desktop app")
 		}
 		s.authorizationMu.Lock()
-		s.authorizedUntil = time.Now().Add(5 * time.Minute)
+		s.authorizationID = authorizationID
+		s.authorizedUntil = expiresAt
 		s.authorizationMu.Unlock()
-		value = credentialUnlockResult{Status: "authorized", ExpiresIn: "5 minutes"}
+		value = credentialUnlockResult{Status: "authorized", ExpiresIn: time.Until(expiresAt).Round(time.Second).String()}
 	case "get_server_access":
 		if !s.credentialsAuthorized() {
 			return mcpToolResult{}, errors.New("credential access is not authorized. Ask the user for the code shown by the desktop app, then call unlock_credentials")
@@ -390,6 +389,9 @@ func (s *mcpServer) callTool(ctx context.Context, raw json.RawMessage) (mcpToolR
 			return mcpToolResult{}, fmt.Errorf("matched %d servers. Use search_servers to find the full hostname, server ID, or IP", len(servers))
 		}
 		server := servers[0]
+		if err := s.checkAuthorizationScope(ctx, "server", server.ID); err != nil {
+			return mcpToolResult{}, err
+		}
 		value = serverAccessMetadata(server, strings.TrimSpace(args["protocol"]))
 	case "get_application_access":
 		if !s.credentialsAuthorized() {
@@ -415,6 +417,9 @@ func (s *mcpServer) callTool(ctx context.Context, raw json.RawMessage) (mcpToolR
 			return mcpToolResult{}, fmt.Errorf("matched %d applications. Use search_applications to find the application ID", len(applications))
 		}
 		application := applications[0]
+		if err := s.checkAuthorizationScope(ctx, "application", application.ID); err != nil {
+			return mcpToolResult{}, err
+		}
 		value = applicationAccessResult{
 			ID: application.ID, Name: application.Name, ServerID: application.ServerID,
 			ServerName: application.ServerName, URL: application.URL, Port: application.Port,
@@ -434,6 +439,17 @@ func (s *mcpServer) credentialsAuthorized() bool {
 	s.authorizationMu.Lock()
 	defer s.authorizationMu.Unlock()
 	return time.Now().Before(s.authorizedUntil)
+}
+
+func (s *mcpServer) checkAuthorizationScope(ctx context.Context, kind, resourceID string) error {
+	s.authorizationMu.Lock()
+	authorizationID := s.authorizationID
+	expiresAt := s.authorizedUntil
+	s.authorizationMu.Unlock()
+	if authorizationID == "" || !time.Now().Before(expiresAt) {
+		return errors.New("credential access is not authorized. Ask the user for the code shown by the desktop app, then call unlock_credentials")
+	}
+	return s.store.checkMCPAuthorizationScope(ctx, authorizationID, time.Now(), kind, resourceID)
 }
 
 func serverMetadata(server Server) serverMetadataResult {

@@ -530,15 +530,68 @@ async function renderBackups() {
   }
 }
 
-function renderAIAuthorization() {
+async function renderAIAuthorization() {
+  const [servers, applications, authorizations] = await Promise.all([
+    request("/api/servers?q=&status="),
+    request("/api/applications?q=&server_id="),
+    request("/api/mcp/authorizations"),
+  ]);
   view.innerHTML = `
-    <div class="view-heading"><div><h2>MCP 凭据临时授权</h2><p>需要 Agent 读取账号或密码时，在此生成一次性授权码。授权码五分钟内有效。</p></div></div>
-    <div id="mcp-authorization-result" class="import-panel"><p>未生成授权码。</p></div>`;
+    <div class="view-heading"><div><h2>MCP 凭据临时授权</h2><p>列表和搜索默认可见。授权码只允许 Agent 读取你勾选的服务器或应用凭据，五分钟后失效。</p></div></div>
+    <form id="mcp-authorization-form" class="import-panel authorization-form">
+      <label class="form-field"><span>备注</span><input name="label" placeholder="例如：本次排障" maxlength="80" autocomplete="off"></label>
+      <fieldset><legend>允许读取的服务器凭据</legend><div class="authorization-options">${servers.length ? servers.map((server) => `<label><input type="checkbox" name="server_ids" value="${escapeHTML(server.id)}"><span>${escapeHTML(server.name)} <small class="mono">${escapeHTML(server.id)}</small></span></label>`).join("") : "<p>暂无服务器</p>"}</div></fieldset>
+      <fieldset><legend>允许读取的应用凭据</legend><div class="authorization-options">${applications.length ? applications.map((application) => `<label><input type="checkbox" name="application_ids" value="${escapeHTML(application.id)}"><span>${escapeHTML(application.name)} <small class="mono">${escapeHTML(application.id)}</small></span></label>`).join("") : "<p>暂无应用</p>"}</div></fieldset>
+      <p id="mcp-authorization-error" class="form-error" hidden></p>
+    </form>
+    <div id="mcp-authorization-result" class="import-panel"><p>生成后，授权码只显示一次。请直接提供给当前 Agent。</p></div>
+    <div class="recovery-note"><h3>当前有效授权</h3><div id="mcp-authorization-list">${authorizations.length ? authorizations.map(authorizationRow).join("") : "<p>暂无有效授权。</p>"}</div></div>`;
+  document.querySelector("#mcp-authorization-list").querySelectorAll("[data-revoke-authorization]").forEach((button) => {
+    button.addEventListener("click", () => revokeMCPAuthorization(button.dataset.revokeAuthorization));
+  });
 }
 
 async function createMCPAuthorization() {
-  const result = await request("/api/mcp/authorization", { method: "POST" });
-  document.querySelector("#mcp-authorization-result").innerHTML = `<div class="success-panel"><strong>临时授权码</strong><p class="mono authorization-code">${escapeHTML(result.code)}</p><p>请将此码提供给当前 Agent。五分钟后过期。新码生成后，旧码立即失效。</p></div>`;
+  const form = document.querySelector("#mcp-authorization-form");
+  if (!form) return;
+  const formData = new FormData(form);
+  const serverIDs = formData.getAll("server_ids");
+  const applicationIDs = formData.getAll("application_ids");
+  const errorMessage = document.querySelector("#mcp-authorization-error");
+  if (!serverIDs.length && !applicationIDs.length) {
+    errorMessage.textContent = "请至少选择一台服务器或一个应用";
+    errorMessage.hidden = false;
+    return;
+  }
+  try {
+    const result = await request("/api/mcp/authorization", { method: "POST", body: JSON.stringify({ label: formData.get("label"), server_ids: serverIDs, application_ids: applicationIDs }) });
+    document.querySelector("#mcp-authorization-result").innerHTML = `<div class="success-panel"><strong>临时授权码</strong><p class="mono authorization-code">${escapeHTML(result.code)}</p><p>请将此码提供给当前 Agent。五分钟后过期。此码只允许读取本次勾选的资源。</p></div>`;
+    const current = await request("/api/mcp/authorizations");
+    const list = document.querySelector("#mcp-authorization-list");
+    list.innerHTML = current.length ? current.map(authorizationRow).join("") : "<p>暂无有效授权。</p>";
+    list.querySelectorAll("[data-revoke-authorization]").forEach((button) => {
+      button.addEventListener("click", () => revokeMCPAuthorization(button.dataset.revokeAuthorization));
+    });
+  } catch (error) {
+    errorMessage.textContent = error.message;
+    errorMessage.hidden = false;
+  }
+}
+
+function authorizationRow(authorization) {
+  const scopes = (authorization.scopes || []).map((scope) => `${scope.kind === "server" ? "服务器" : "应用"}：${scope.name}`).join("、");
+  return `<div class="authorization-row"><div><strong>${escapeHTML(authorization.label || "未命名授权")}</strong><p>${escapeHTML(scopes || "范围已删除")} · 到期 ${escapeHTML(formatDate(authorization.expires_at))}</p></div><button class="text-button text-danger" type="button" data-revoke-authorization="${escapeHTML(authorization.id)}">撤销</button></div>`;
+}
+
+async function revokeMCPAuthorization(id) {
+  if (!window.confirm("撤销后，使用此码的 Agent 将不能继续读取凭据。确定撤销吗？")) return;
+  try {
+    await request(`/api/mcp/authorizations/${encodeURIComponent(id)}`, { method: "DELETE" });
+    notify("授权已撤销");
+    await renderAIAuthorization();
+  } catch (error) {
+    notify(error.message, true);
+  }
 }
 
 function backupRow(backup) {

@@ -12,7 +12,7 @@ The MCP server does not modify inventory records or open remote sessions. The AI
 - Portable SQLite database stored beside the application
 - Multiple connection methods per server, including SSH, RDP, VNC, WinRM, and web consoles
 - Separate MCP and one-shot CLI executables
-- Read-only MCP inventory tools with time-limited credential authorization
+- Read-only MCP inventory tools with multiple, scoped, time-limited credential authorizations
 - Local database integrity checks, backups, and restore support
 
 ## Run
@@ -54,7 +54,7 @@ args = []
 
 ## Credential handling
 
-SQLite and its backups contain plaintext passwords and key material. The MCP process opens the database read-only. Ordinary list and search tools omit credentials. To retrieve credentials, generate a five-minute authorization code in the desktop application, provide it to the Agent when requested, and authorize that MCP process. Treat the data directory and backups as sensitive.
+SQLite and its backups contain plaintext passwords and key material. The MCP process opens the database read-only. Ordinary list and search tools omit credentials and remain available without a code. In the desktop application's **AI Authorization** page, select one or more servers and applications for each five-minute code. Provide the code to the Agent when requested. A server selection grants server connection credentials only. Application credentials require their own application selection. Multiple codes can remain active at the same time, and each can be revoked immediately. Treat the data directory and backups as sensitive.
 
 See [MCP-REFERENCE.md](MCP-REFERENCE.md) for exact commands, query matching, tool inputs, and returned fields.
 

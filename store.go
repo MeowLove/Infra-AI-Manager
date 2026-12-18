@@ -19,7 +19,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 10
+const schemaVersion = 11
 
 type Store struct {
 	DB        *sql.DB
@@ -432,6 +432,46 @@ func (s *Store) ensureSchema(ctx context.Context) error {
 		if _, err := tx.ExecContext(ctx, `PRAGMA user_version = 10`); err != nil {
 			return fmt.Errorf("update SQLite schema version: %w", err)
 		}
+		if err := tx.Commit(); err != nil {
+			return fmt.Errorf("commit desktop reminder migration: %w", err)
+		}
+		version = 10
+	}
+	if version == 10 {
+		tx, err := s.DB.BeginTx(ctx, nil)
+		if err != nil {
+			return fmt.Errorf("begin scoped authorization migration: %w", err)
+		}
+		defer tx.Rollback()
+		for _, statement := range []string{mcpAuthorizationSchema, mcpServerScopeSchema, mcpApplicationScopeSchema} {
+			if _, err := tx.ExecContext(ctx, statement); err != nil {
+				return fmt.Errorf("create scoped authorization tables: %w", err)
+			}
+		}
+		var oldHash, oldExpiry string
+		err = tx.QueryRowContext(ctx, `SELECT code_hash, expires_at FROM mcp_authorization WHERE id = 1`).Scan(&oldHash, &oldExpiry)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("read legacy authorization: %w", err)
+		}
+		if err == nil {
+			legacyID := "auth-legacy"
+			parsedExpiry, parseErr := time.Parse(time.RFC3339, oldExpiry)
+			if parseErr != nil {
+				return fmt.Errorf("parse legacy authorization expiry: %w", parseErr)
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO mcp_authorizations (id, label, code_hash, expires_at) VALUES (?, ?, ?, ?)`, legacyID, "迁移自旧授权码", oldHash, parsedExpiry.Unix()); err != nil {
+				return fmt.Errorf("migrate legacy authorization: %w", err)
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO mcp_authorized_servers (authorization_id, server_id) SELECT ?, id FROM servers`, legacyID); err != nil {
+				return fmt.Errorf("migrate legacy server authorization scope: %w", err)
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO mcp_authorized_applications (authorization_id, application_id) SELECT ?, id FROM applications`, legacyID); err != nil {
+				return fmt.Errorf("migrate legacy application authorization scope: %w", err)
+			}
+		}
+		if _, err := tx.ExecContext(ctx, `PRAGMA user_version = 11`); err != nil {
+			return fmt.Errorf("update SQLite schema version: %w", err)
+		}
 		return tx.Commit()
 	}
 	statements := []string{
@@ -496,6 +536,9 @@ func (s *Store) ensureSchema(ctx context.Context) error {
 			code_hash TEXT NOT NULL,
 			expires_at TEXT NOT NULL
 		)`,
+		mcpAuthorizationSchema,
+		mcpServerScopeSchema,
+		mcpApplicationScopeSchema,
 		`CREATE TABLE IF NOT EXISTS server_access_methods (
 			id TEXT PRIMARY KEY,
 			server_id TEXT NOT NULL REFERENCES servers(id) ON DELETE CASCADE,
@@ -732,32 +775,6 @@ func (s *Store) migrateLegacyAccessMethods(ctx context.Context) error {
 		return fmt.Errorf("migrate legacy server access methods: %w", err)
 	}
 	return nil
-}
-
-func (s *Store) SetMCPAuthorization(ctx context.Context, codeHash string, expiresAt time.Time) error {
-	_, err := s.DB.ExecContext(ctx, `INSERT INTO mcp_authorization (id, code_hash, expires_at)
-		VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET code_hash=excluded.code_hash, expires_at=excluded.expires_at`,
-		codeHash, expiresAt.UTC().Format(time.RFC3339))
-	if err != nil {
-		return fmt.Errorf("save MCP authorization: %w", err)
-	}
-	return nil
-}
-
-func (s *Store) VerifyMCPAuthorization(ctx context.Context, codeHash string, now time.Time) (bool, error) {
-	var storedHash, expiresAt string
-	err := s.DB.QueryRowContext(ctx, `SELECT code_hash, expires_at FROM mcp_authorization WHERE id = 1`).Scan(&storedHash, &expiresAt)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
-	}
-	if err != nil {
-		return false, fmt.Errorf("read MCP authorization: %w", err)
-	}
-	expires, err := time.Parse(time.RFC3339, expiresAt)
-	if err != nil {
-		return false, fmt.Errorf("parse MCP authorization expiry: %w", err)
-	}
-	return now.Before(expires) && strings.EqualFold(storedHash, codeHash), nil
 }
 
 func newID(prefix string) (string, error) {

@@ -1,0 +1,197 @@
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"time"
+)
+
+const mcpAuthorizationLifetime = 5 * time.Minute
+
+const mcpAuthorizationSchema = `CREATE TABLE IF NOT EXISTS mcp_authorizations (
+	id TEXT PRIMARY KEY,
+	label TEXT NOT NULL,
+	code_hash TEXT NOT NULL UNIQUE,
+	expires_at INTEGER NOT NULL
+)`
+
+const mcpServerScopeSchema = `CREATE TABLE IF NOT EXISTS mcp_authorized_servers (
+	authorization_id TEXT NOT NULL REFERENCES mcp_authorizations(id) ON DELETE CASCADE,
+	server_id TEXT NOT NULL REFERENCES servers(id) ON DELETE CASCADE,
+	PRIMARY KEY (authorization_id, server_id)
+)`
+
+const mcpApplicationScopeSchema = `CREATE TABLE IF NOT EXISTS mcp_authorized_applications (
+	authorization_id TEXT NOT NULL REFERENCES mcp_authorizations(id) ON DELETE CASCADE,
+	application_id TEXT NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
+	PRIMARY KEY (authorization_id, application_id)
+)`
+
+type mcpAuthorization struct {
+	ID        string                  `json:"id"`
+	Label     string                  `json:"label"`
+	ExpiresAt time.Time               `json:"expires_at"`
+	Scopes    []mcpAuthorizationScope `json:"scopes"`
+}
+
+type mcpAuthorizationScope struct {
+	Kind string `json:"kind"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+type mcpAuthorizationSelection struct {
+	Label          string   `json:"label"`
+	ServerIDs      []string `json:"server_ids"`
+	ApplicationIDs []string `json:"application_ids"`
+}
+
+var errEmptyMCPAuthorizationScope = errors.New("select at least one server or application")
+
+func mcpCodeHash(code string) string {
+	hash := sha256.Sum256([]byte(code))
+	return hex.EncodeToString(hash[:])
+}
+
+func (s *Store) createMCPAuthorization(ctx context.Context, codeHash string, now time.Time, selection mcpAuthorizationSelection) (mcpAuthorization, error) {
+	if len(selection.ServerIDs)+len(selection.ApplicationIDs) == 0 {
+		return mcpAuthorization{}, errEmptyMCPAuthorizationScope
+	}
+	id, err := newID("auth")
+	if err != nil {
+		return mcpAuthorization{}, err
+	}
+	expires := time.Unix(now.Add(mcpAuthorizationLifetime).Unix(), 0).UTC()
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return mcpAuthorization{}, err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM mcp_authorizations WHERE expires_at <= ?`, now.Unix()); err != nil {
+		return mcpAuthorization{}, err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO mcp_authorizations (id, label, code_hash, expires_at) VALUES (?, ?, ?, ?)`,
+		id, selection.Label, codeHash, expires.Unix()); err != nil {
+		return mcpAuthorization{}, err
+	}
+	for _, scope := range []struct {
+		ids   []string
+		query string
+	}{
+		{selection.ServerIDs, `INSERT OR IGNORE INTO mcp_authorized_servers SELECT ?, id FROM servers WHERE id = ?`},
+		{selection.ApplicationIDs, `INSERT OR IGNORE INTO mcp_authorized_applications SELECT ?, id FROM applications WHERE id = ?`},
+	} {
+		seen := make(map[string]bool, len(scope.ids))
+		for _, resourceID := range scope.ids {
+			if seen[resourceID] {
+				continue
+			}
+			seen[resourceID] = true
+			result, err := tx.ExecContext(ctx, scope.query, id, resourceID)
+			if err != nil {
+				return mcpAuthorization{}, err
+			}
+			if count, err := result.RowsAffected(); err != nil {
+				return mcpAuthorization{}, err
+			} else if count != 1 {
+				return mcpAuthorization{}, ErrNotFound
+			}
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return mcpAuthorization{}, err
+	}
+	return mcpAuthorization{ID: id, Label: selection.Label, ExpiresAt: expires}, nil
+}
+
+func (s *Store) listMCPAuthorizations(ctx context.Context, now time.Time) ([]mcpAuthorization, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT a.id, a.label, a.expires_at,
+		COALESCE(scope.kind, ''), COALESCE(scope.id, ''), COALESCE(scope.name, '')
+		FROM mcp_authorizations a LEFT JOIN (
+			SELECT g.authorization_id, 'server' AS kind, s.id, s.name
+			FROM mcp_authorized_servers g JOIN servers s ON s.id = g.server_id
+			UNION ALL
+			SELECT g.authorization_id, 'application', p.id, p.name
+			FROM mcp_authorized_applications g JOIN applications p ON p.id = g.application_id
+		) scope ON scope.authorization_id = a.id
+		WHERE a.expires_at > ?
+		ORDER BY a.expires_at DESC, a.id, scope.kind DESC, scope.name COLLATE NOCASE, scope.id`, now.Unix())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	authorizations := make([]mcpAuthorization, 0)
+	for rows.Next() {
+		var authorization mcpAuthorization
+		var scope mcpAuthorizationScope
+		var expires int64
+		if err := rows.Scan(&authorization.ID, &authorization.Label, &expires, &scope.Kind, &scope.ID, &scope.Name); err != nil {
+			return nil, err
+		}
+		if n := len(authorizations); n == 0 || authorizations[n-1].ID != authorization.ID {
+			authorization.ExpiresAt = time.Unix(expires, 0).UTC()
+			authorization.Scopes = make([]mcpAuthorizationScope, 0)
+			authorizations = append(authorizations, authorization)
+		}
+		if scope.Kind != "" {
+			last := &authorizations[len(authorizations)-1]
+			last.Scopes = append(last.Scopes, scope)
+		}
+	}
+	return authorizations, rows.Err()
+}
+
+func (s *Store) revokeMCPAuthorization(ctx context.Context, id string) error {
+	result, err := s.DB.ExecContext(ctx, `DELETE FROM mcp_authorizations WHERE id = ?`, id)
+	if err != nil {
+		return err
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if count == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *Store) verifyMCPAuthorization(ctx context.Context, codeHash string, now time.Time) (string, time.Time, error) {
+	var id string
+	var expires int64
+	err := s.DB.QueryRowContext(ctx, `SELECT id, expires_at FROM mcp_authorizations
+		WHERE code_hash = ? AND expires_at > ?`, codeHash, now.Unix()).Scan(&id, &expires)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", time.Time{}, nil
+	}
+	if err != nil {
+		return "", time.Time{}, fmt.Errorf("read credential authorization; open the updated desktop app to initialize or upgrade the database: %w", err)
+	}
+	return id, time.Unix(expires, 0).UTC(), nil
+}
+
+func (s *Store) checkMCPAuthorizationScope(ctx context.Context, authorizationID string, now time.Time, kind, resourceID string) error {
+	var allowed bool
+	err := s.DB.QueryRowContext(ctx, `SELECT
+		CASE ? WHEN 'server' THEN EXISTS (
+			SELECT 1 FROM mcp_authorized_servers WHERE authorization_id = a.id AND server_id = ?
+		) WHEN 'application' THEN EXISTS (
+			SELECT 1 FROM mcp_authorized_applications WHERE authorization_id = a.id AND application_id = ?
+		) ELSE 0 END
+		FROM mcp_authorizations a WHERE a.id = ? AND a.expires_at > ?`,
+		kind, resourceID, resourceID, authorizationID, now.Unix()).Scan(&allowed)
+	if errors.Is(err, sql.ErrNoRows) {
+		return errors.New("credential authorization has expired or been revoked. Ask the user for a new desktop code")
+	}
+	if err != nil {
+		return fmt.Errorf("check credential authorization: %w", err)
+	}
+	if !allowed {
+		return fmt.Errorf("this %s is outside the credential authorization scope. Ask the user for a code that includes it", kind)
+	}
+	return nil
+}

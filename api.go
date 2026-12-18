@@ -70,6 +70,8 @@ func newAppHandler(store *Store) http.Handler {
 	mux.HandleFunc("POST /api/import/preview", application.handleImportPreview)
 	mux.HandleFunc("POST /api/import/commit", application.handleImportCommit)
 	mux.HandleFunc("POST /api/mcp/authorization", application.handleMCPAuthorization)
+	mux.HandleFunc("GET /api/mcp/authorizations", application.handleListMCPAuthorizations)
+	mux.HandleFunc("DELETE /api/mcp/authorizations/{id}", application.handleRevokeMCPAuthorization)
 	return application.localOnly(mux)
 }
 
@@ -90,6 +92,11 @@ func (a *appServer) handleWebView2Storage(w http.ResponseWriter, r *http.Request
 }
 
 func (a *appServer) handleMCPAuthorization(w http.ResponseWriter, r *http.Request) {
+	var selection mcpAuthorizationSelection
+	if err := decodeJSON(r, &selection); err != nil {
+		writeError(w, http.StatusBadRequest, "授权范围格式无效")
+		return
+	}
 	secret := make([]byte, 6)
 	if _, err := rand.Read(secret); err != nil {
 		writeError(w, http.StatusInternalServerError, "生成授权码失败")
@@ -97,14 +104,35 @@ func (a *appServer) handleMCPAuthorization(w http.ResponseWriter, r *http.Reques
 	}
 	code := hex.EncodeToString(secret)
 	hash := sha256.Sum256([]byte(code))
-	expiresAt := time.Now().Add(5 * time.Minute)
-	if err := a.store.SetMCPAuthorization(r.Context(), hex.EncodeToString(hash[:]), expiresAt); err != nil {
+	authorization, err := a.store.createMCPAuthorization(r.Context(), hex.EncodeToString(hash[:]), time.Now(), selection)
+	if err != nil {
+		if errors.Is(err, errEmptyMCPAuthorizationScope) {
+			writeError(w, http.StatusBadRequest, "请至少选择一台服务器或一个应用")
+			return
+		}
 		writeStoreError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{
-		"code": code, "expires_at": expiresAt.Format(time.RFC3339),
+		"id": authorization.ID, "code": code, "expires_at": authorization.ExpiresAt.Format(time.RFC3339),
 	})
+}
+
+func (a *appServer) handleListMCPAuthorizations(w http.ResponseWriter, r *http.Request) {
+	authorizations, err := a.store.listMCPAuthorizations(r.Context(), time.Now())
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, authorizations)
+}
+
+func (a *appServer) handleRevokeMCPAuthorization(w http.ResponseWriter, r *http.Request) {
+	if err := a.store.revokeMCPAuthorization(r.Context(), r.PathValue("id")); err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (a *appServer) localOnly(next http.Handler) http.Handler {

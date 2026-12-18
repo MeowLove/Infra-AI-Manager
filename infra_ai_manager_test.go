@@ -4,8 +4,6 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -38,6 +36,13 @@ func saveTestServer(t *testing.T, store *Store, server Server) Server {
 		t.Fatalf("SaveServer() error = %v", err)
 	}
 	return saved
+}
+
+func saveTestAuthorization(t *testing.T, store *Store, code string, serverIDs, applicationIDs []string) {
+	t.Helper()
+	if _, err := store.createMCPAuthorization(context.Background(), mcpCodeHash(code), time.Now(), mcpAuthorizationSelection{ServerIDs: serverIDs, ApplicationIDs: applicationIDs}); err != nil {
+		t.Fatalf("createMCPAuthorization() error = %v", err)
+	}
 }
 
 func TestMCPMetadataHidesCredentialsAndAccessRequiresTemporaryAuthorization(t *testing.T) {
@@ -101,10 +106,7 @@ func TestMCPMetadataHidesCredentialsAndAccessRequiresTemporaryAuthorization(t *t
 	}
 
 	code := "abc123"
-	hash := sha256.Sum256([]byte(code))
-	if err := store.SetMCPAuthorization(context.Background(), hex.EncodeToString(hash[:]), time.Now().Add(time.Minute)); err != nil {
-		t.Fatalf("SetMCPAuthorization() error = %v", err)
-	}
+	saveTestAuthorization(t, store, code, []string{"srv-test"}, []string{"app-test"})
 	serverParams, _ = json.Marshal(map[string]any{"name": "get_server_access", "arguments": map[string]string{"query": "测试服务器"}})
 	if _, err := mcp.callTool(context.Background(), serverParams); err == nil {
 		t.Fatal("get_server_access succeeded without temporary authorization")
@@ -126,6 +128,135 @@ func TestMCPMetadataHidesCredentialsAndAccessRequiresTemporaryAuthorization(t *t
 	purposeParams, _ := json.Marshal(map[string]any{"name": "get_server_access", "arguments": map[string]string{"query": "只读元数据测试"}})
 	if _, err := mcp.callTool(context.Background(), purposeParams); err == nil {
 		t.Fatal("get_server_access accepted a purpose query")
+	}
+}
+
+func TestMCPAuthorizationScopesAndRevocation(t *testing.T) {
+	store, _ := openTestStore(t)
+	savedAllowed := saveTestServer(t, store, Server{ID: "srv-allowed", Name: "授权服务器", PublicIPv4: "192.0.2.70", AdminUsername: "allowed", AdminPassword: "allowed-secret"})
+	savedDenied := saveTestServer(t, store, Server{ID: "srv-denied", Name: "未授权服务器", PublicIPv4: "192.0.2.71", AdminUsername: "denied", AdminPassword: "denied-secret"})
+	application, err := store.SaveApplication(context.Background(), Application{ID: "app-scoped", Name: "授权应用", ServerID: savedAllowed.ID, AdminUsername: "app-admin", AdminSecret: "app-secret"})
+	if err != nil {
+		t.Fatalf("SaveApplication() error = %v", err)
+	}
+	code := "scoped-code"
+	authorization, err := store.createMCPAuthorization(context.Background(), mcpCodeHash(code), time.Now(), mcpAuthorizationSelection{Label: "test", ServerIDs: []string{savedAllowed.ID}, ApplicationIDs: []string{application.ID}})
+	if err != nil {
+		t.Fatalf("createMCPAuthorization() error = %v", err)
+	}
+	mcp := &mcpServer{store: store}
+	unlockParams, _ := json.Marshal(map[string]any{"name": "unlock_credentials", "arguments": map[string]string{"code": code}})
+	if _, err := mcp.callTool(context.Background(), unlockParams); err != nil {
+		t.Fatalf("unlock_credentials error = %v", err)
+	}
+	allowedParams, _ := json.Marshal(map[string]any{"name": "get_server_access", "arguments": map[string]string{"query": savedAllowed.ID}})
+	if _, err := mcp.callTool(context.Background(), allowedParams); err != nil {
+		t.Fatalf("scoped server access error = %v", err)
+	}
+	deniedParams, _ := json.Marshal(map[string]any{"name": "get_server_access", "arguments": map[string]string{"query": savedDenied.ID}})
+	if _, err := mcp.callTool(context.Background(), deniedParams); err == nil {
+		t.Fatal("server outside authorization scope was accepted")
+	}
+	applicationParams, _ := json.Marshal(map[string]any{"name": "get_application_access", "arguments": map[string]string{"query": application.ID}})
+	if _, err := mcp.callTool(context.Background(), applicationParams); err != nil {
+		t.Fatalf("scoped application access error = %v", err)
+	}
+	if err := store.revokeMCPAuthorization(context.Background(), authorization.ID); err != nil {
+		t.Fatalf("revokeMCPAuthorization() error = %v", err)
+	}
+	if _, err := mcp.callTool(context.Background(), allowedParams); err == nil {
+		t.Fatal("revoked authorization remained usable")
+	}
+}
+
+func TestMCPAuthorizationAPIAllowsMultipleScopedCodesAndRevocation(t *testing.T) {
+	store, _ := openTestStore(t)
+	first := saveTestServer(t, store, Server{ID: "srv-api-one", Name: "授权一"})
+	second := saveTestServer(t, store, Server{ID: "srv-api-two", Name: "授权二"})
+	handler := newAppHandler(store)
+	issue := func(serverID string) map[string]string {
+		body, _ := json.Marshal(mcpAuthorizationSelection{Label: serverID, ServerIDs: []string{serverID}})
+		request := httptest.NewRequest(http.MethodPost, "/api/mcp/authorization", strings.NewReader(string(body)))
+		request.RemoteAddr = "127.0.0.1:12345"
+		request.Host = "localhost"
+		request.Header.Set("Content-Type", "application/json")
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		if response.Code != http.StatusOK {
+			t.Fatalf("issue authorization for %s: status %d", serverID, response.Code)
+		}
+		var result map[string]string
+		if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+			t.Fatalf("decode issued authorization: %v", err)
+		}
+		return result
+	}
+	firstCode := issue(first.ID)
+	secondCode := issue(second.ID)
+	if firstCode["id"] == secondCode["id"] || firstCode["code"] == secondCode["code"] {
+		t.Fatal("separately issued authorization codes were not unique")
+	}
+
+	listRequest := httptest.NewRequest(http.MethodGet, "/api/mcp/authorizations", nil)
+	listRequest.RemoteAddr = "127.0.0.1:12345"
+	listRequest.Host = "localhost"
+	listResponse := httptest.NewRecorder()
+	handler.ServeHTTP(listResponse, listRequest)
+	var authorizations []mcpAuthorization
+	if err := json.Unmarshal(listResponse.Body.Bytes(), &authorizations); err != nil {
+		t.Fatalf("decode authorization list: %v", err)
+	}
+	if listResponse.Code != http.StatusOK || len(authorizations) != 2 {
+		t.Fatalf("listed authorization count = %d, status = %d, want 2 active codes", len(authorizations), listResponse.Code)
+	}
+
+	revokeRequest := httptest.NewRequest(http.MethodDelete, "/api/mcp/authorizations/"+firstCode["id"], nil)
+	revokeRequest.RemoteAddr = "127.0.0.1:12345"
+	revokeRequest.Host = "localhost"
+	revokeResponse := httptest.NewRecorder()
+	handler.ServeHTTP(revokeResponse, revokeRequest)
+	if revokeResponse.Code != http.StatusNoContent {
+		t.Fatalf("revoke authorization status = %d, want 204", revokeResponse.Code)
+	}
+	if id, _, err := store.verifyMCPAuthorization(context.Background(), mcpCodeHash(firstCode["code"]), time.Now()); err != nil {
+		t.Fatal(err)
+	} else if id != "" {
+		t.Fatal("revoked authorization code remained valid")
+	}
+	if id, _, err := store.verifyMCPAuthorization(context.Background(), mcpCodeHash(secondCode["code"]), time.Now()); err != nil || id == "" {
+		t.Fatalf("unrevoked authorization code was not preserved: id=%q err=%v", id, err)
+	}
+}
+
+func TestLegacyMCPAuthorizationMigrationPreservesActiveCodeScope(t *testing.T) {
+	store, dataDir := openTestStore(t)
+	server := saveTestServer(t, store, Server{ID: "srv-legacy-auth", Name: "旧授权服务器"})
+	code := "legacy-auth-code"
+	if _, err := store.DB.Exec(`INSERT INTO mcp_authorization (id, code_hash, expires_at) VALUES (1, ?, ?)`, mcpCodeHash(code), time.Now().Add(time.Minute).UTC().Format(time.RFC3339)); err != nil {
+		t.Fatalf("insert legacy authorization: %v", err)
+	}
+	if _, err := store.DB.Exec(`PRAGMA user_version = 10`); err != nil {
+		t.Fatalf("set legacy schema version: %v", err)
+	}
+	if err := store.DB.Close(); err != nil {
+		t.Fatalf("close pre-migration database: %v", err)
+	}
+
+	migrated, err := OpenStore(dataDir)
+	if err != nil {
+		t.Fatalf("open migrated database: %v", err)
+	}
+	t.Cleanup(func() { _ = migrated.DB.Close() })
+	var version int
+	if err := migrated.DB.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil || version != 11 {
+		t.Fatalf("migrated schema version = %d, err=%v, want 11", version, err)
+	}
+	authorizationID, _, err := migrated.verifyMCPAuthorization(context.Background(), mcpCodeHash(code), time.Now())
+	if err != nil || authorizationID == "" {
+		t.Fatalf("legacy authorization was not retained: id=%q err=%v", authorizationID, err)
+	}
+	if err := migrated.checkMCPAuthorizationScope(context.Background(), authorizationID, time.Now(), "server", server.ID); err != nil {
+		t.Fatalf("legacy authorization did not preserve server scope: %v", err)
 	}
 }
 
@@ -153,10 +284,7 @@ func TestServerAccessMethodsSupportMultipleProtocolsAndCredentialFiltering(t *te
 		t.Fatalf("unexpected non-secret access metadata: %s", searchText)
 	}
 	code := "multi-code"
-	hash := sha256.Sum256([]byte(code))
-	if err := store.SetMCPAuthorization(context.Background(), hex.EncodeToString(hash[:]), time.Now().Add(time.Minute)); err != nil {
-		t.Fatalf("SetMCPAuthorization() error = %v", err)
-	}
+	saveTestAuthorization(t, store, code, []string{server.ID}, nil)
 	unlockParams, _ := json.Marshal(map[string]any{"name": "unlock_credentials", "arguments": map[string]string{"code": code}})
 	if _, err := mcp.callTool(context.Background(), unlockParams); err != nil {
 		t.Fatalf("unlock_credentials error = %v", err)
@@ -222,13 +350,10 @@ func TestMCPCommandListAndPasswd(t *testing.T) {
 		t.Fatalf("partial IP lookup = %#v, err=%v", partialMatches, err)
 	}
 	code := "cli-code"
-	hash := sha256.Sum256([]byte(code))
-	if err := store.SetMCPAuthorization(context.Background(), hex.EncodeToString(hash[:]), time.Now().Add(time.Minute)); err != nil {
-		t.Fatalf("SetMCPAuthorization() error = %v", err)
-	}
 	if _, err := store.SaveApplication(context.Background(), Application{ID: "app-cli", Name: "CLI 测试应用", AdminUsername: "app-admin", AdminSecret: "app-password"}); err != nil {
 		t.Fatalf("SaveApplication() error = %v", err)
 	}
+	saveTestAuthorization(t, store, code, []string{"srv-cli"}, []string{"app-cli"})
 	if err := store.DB.Close(); err != nil {
 		t.Fatalf("close writable database: %v", err)
 	}
