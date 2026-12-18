@@ -1,0 +1,192 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+)
+
+const mcpCommandHelp = `Infra AI Manager MCP
+
+Read-only server and application inventory for Codex, Claude, and other agents.
+
+USAGE
+  infra-ai-manager-mcp.exe [-data-dir <dir>] [command]
+  infra-ai-manager-mcp.exe help
+
+  Start without a command to use MCP over stdio (JSON-RPC).
+  help, -h, --help    Show this help
+  -data-dir <dir>     Override the data directory beside the executable
+
+ONE-SHOT QUERIES
+  list
+    Show hostnames, IPs, purposes, statuses, types, and non-secret enabled
+    connection-method details such as protocol, host, and port.
+
+  search <query>
+    Search server metadata by hostname, server ID, IP, purpose, provider,
+    region, or access-method protocol, host, and port. Account, password,
+    and key fields are omitted.
+    Use passwd to read server credentials.
+
+  passwd <hostname|server-id|IP> --code <code>
+    Read all enabled connection methods, accounts, passwords, and keys for one server.
+    Supply a full hostname, server ID, or public/private IPv4 or IPv6 address.
+    The query must match exactly one server. Get the code from the desktop app.
+    Add --protocol SSH|RDP|VNC|"Web Console"|WinRM|Other to select one method.
+
+  apps [query]
+    List application metadata, or filter by name, ID, purpose, URL, or server.
+    Account and password fields are omitted.
+
+  app-passwd <application-id|name> --code <code>
+    Read login details for one application after desktop authorization.
+    Prefer the exact application ID shown by apps.
+
+MCP TOOLS
+  list_servers            List server summaries
+  search_servers          Search server metadata
+  search_applications     Search application metadata
+  unlock_credentials      Use the desktop code to authorize this process
+  get_server_access       Read credentials by full hostname, server ID, or IP
+  get_application_access  Read login details for one application
+
+RECOMMENDED AGENT WORKFLOW
+  1. Call list_servers for a server overview.
+  2. Call search_servers with a hostname, ID, IP address, purpose, provider,
+     or region to inspect non-sensitive server metadata and connection methods.
+  3. Call search_applications to find application metadata. Its account and
+     password fields are always omitted.
+  4. Ask the user for the five-minute code shown by the desktop application.
+  5. Call unlock_credentials with that code.
+  6. Call get_server_access or get_application_access. For servers, use a full
+     hostname, server ID, or complete IP address. Add protocol when needed.
+  7. Use the returned details with your own SSH, RDP, VNC, WinRM, or web tools.
+
+This MCP only reads inventory and credentials. It never opens or executes a
+remote SSH, RDP, VNC, WinRM, or other session. Credential access is authorized
+for five minutes per MCP process.
+`
+
+func runMCPCommand(dataDir string, arguments []string) error {
+	command := strings.ToLower(arguments[0])
+	if command == "help" || command == "-h" || command == "--help" {
+		fmt.Print(mcpCommandHelp)
+		return nil
+	}
+	if command != "list" && command != "search" && command != "passwd" && command != "apps" && command != "app-passwd" {
+		return fmt.Errorf("unknown command %q\n\n%s", arguments[0], mcpCommandHelp)
+	}
+
+	server, err := newReadOnlyMCPServer(dataDir)
+	if err != nil {
+		return err
+	}
+	defer server.store.DB.Close()
+
+	var toolName string
+	toolArgs := map[string]string{}
+	switch command {
+	case "list":
+		if len(arguments) != 1 {
+			return errors.New("list does not accept additional arguments")
+		}
+		toolName = "list_servers"
+	case "search":
+		query := strings.TrimSpace(strings.Join(arguments[1:], " "))
+		if query == "" {
+			return errors.New("search requires a hostname, server ID, IP, purpose, provider, or region")
+		}
+		toolName = "search_servers"
+		toolArgs["query"] = query
+	case "passwd":
+		queryParts := make([]string, 0, len(arguments)-1)
+		code := ""
+		protocol := ""
+		for index := 1; index < len(arguments); index++ {
+			if arguments[index] == "--code" {
+				if index+1 >= len(arguments) || code != "" {
+					return errors.New("passwd requires exactly one --code <code>")
+				}
+				code = arguments[index+1]
+				index++
+				continue
+			}
+			if arguments[index] == "--protocol" {
+				if index+1 >= len(arguments) || protocol != "" {
+					return errors.New("passwd requires at most one --protocol <protocol>")
+				}
+				protocol = arguments[index+1]
+				index++
+				continue
+			}
+			queryParts = append(queryParts, arguments[index])
+		}
+		query := strings.TrimSpace(strings.Join(queryParts, " "))
+		if query == "" || strings.TrimSpace(code) == "" {
+			return errors.New("usage: passwd <hostname|server-id|IP> --code <code>")
+		}
+		unlockArgs, _ := json.Marshal(map[string]any{"name": "unlock_credentials", "arguments": map[string]string{"code": code}})
+		if _, err := server.callTool(context.Background(), unlockArgs); err != nil {
+			return err
+		}
+		toolName = "get_server_access"
+		toolArgs["query"] = query
+		if strings.TrimSpace(protocol) != "" {
+			toolArgs["protocol"] = strings.TrimSpace(protocol)
+		}
+	case "apps":
+		toolName = "search_applications"
+		toolArgs["query"] = strings.TrimSpace(strings.Join(arguments[1:], " "))
+	case "app-passwd":
+		queryParts := make([]string, 0, len(arguments)-1)
+		code := ""
+		for index := 1; index < len(arguments); index++ {
+			if arguments[index] == "--code" {
+				if index+1 >= len(arguments) || code != "" {
+					return errors.New("app-passwd requires exactly one --code <code>")
+				}
+				code = arguments[index+1]
+				index++
+				continue
+			}
+			queryParts = append(queryParts, arguments[index])
+		}
+		query := strings.TrimSpace(strings.Join(queryParts, " "))
+		if query == "" || strings.TrimSpace(code) == "" {
+			return errors.New("usage: app-passwd <application-id|name> --code <code>")
+		}
+		unlockArgs, _ := json.Marshal(map[string]any{"name": "unlock_credentials", "arguments": map[string]string{"code": code}})
+		if _, err := server.callTool(context.Background(), unlockArgs); err != nil {
+			return err
+		}
+		toolName = "get_application_access"
+		toolArgs["query"] = query
+	}
+
+	params, err := json.Marshal(map[string]any{"name": toolName, "arguments": toolArgs})
+	if err != nil {
+		return fmt.Errorf("encode MCP query: %w", err)
+	}
+	result, err := server.callTool(context.Background(), params)
+	if err != nil {
+		return err
+	}
+	if result.IsError {
+		return errors.New(result.Content[0]["text"])
+	}
+	for _, item := range result.Content {
+		fmt.Println(item["text"])
+	}
+	return nil
+}
+
+func newReadOnlyMCPServer(dataDir string) (*mcpServer, error) {
+	store, err := OpenReadOnlyStore(dataDir)
+	if err != nil {
+		return nil, err
+	}
+	return &mcpServer{store: store}, nil
+}

@@ -1,0 +1,517 @@
+//go:build gui
+
+package main
+
+import (
+	"archive/zip"
+	"encoding/xml"
+	"fmt"
+	"io"
+	"math"
+	"path"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+)
+
+type ImportBundle struct {
+	Servers      []Server
+	Applications []Application
+	Warnings     []string
+}
+
+type workbookSheet struct {
+	Name string
+	Path string
+}
+
+func readWorkbook(pathname string) (ImportBundle, error) {
+	archive, err := zip.OpenReader(pathname)
+	if err != nil {
+		return ImportBundle{}, fmt.Errorf("打开工作簿失败")
+	}
+	defer archive.Close()
+	files := make(map[string]*zip.File, len(archive.File))
+	for _, file := range archive.File {
+		files[file.Name] = file
+	}
+	workbookXML, err := readZipEntry(files, "xl/workbook.xml")
+	if err != nil {
+		return ImportBundle{}, fmt.Errorf("工作簿缺少 Excel 工作表定义")
+	}
+	relationshipXML, err := readZipEntry(files, "xl/_rels/workbook.xml.rels")
+	if err != nil {
+		return ImportBundle{}, fmt.Errorf("工作簿缺少工作表关系定义")
+	}
+	relationships, err := parseWorkbookRelationships(strings.NewReader(relationshipXML))
+	if err != nil {
+		return ImportBundle{}, fmt.Errorf("读取工作表关系失败")
+	}
+	sheets, err := parseWorkbookSheets(strings.NewReader(workbookXML), relationships)
+	if err != nil {
+		return ImportBundle{}, fmt.Errorf("读取工作表清单失败")
+	}
+	sharedStrings := []string(nil)
+	if sharedXML, readErr := readZipEntry(files, "xl/sharedStrings.xml"); readErr == nil {
+		sharedStrings, err = parseSharedStrings(strings.NewReader(sharedXML))
+		if err != nil {
+			return ImportBundle{}, fmt.Errorf("读取工作簿文字索引失败")
+		}
+	}
+	bundle := ImportBundle{}
+	for _, sheet := range sheets {
+		if strings.Contains(sheet.Name, "服务器") {
+			rowsXML, readErr := readZipEntry(files, sheet.Path)
+			if readErr != nil {
+				return ImportBundle{}, fmt.Errorf("读取服务器工作表失败")
+			}
+			rows, parseErr := parseSheetRows(strings.NewReader(rowsXML), sharedStrings)
+			if parseErr != nil {
+				return ImportBundle{}, fmt.Errorf("解析服务器工作表失败")
+			}
+			servers, warnings, parseErr := parseServerRows(rows)
+			if parseErr != nil {
+				return ImportBundle{}, parseErr
+			}
+			bundle.Servers = servers
+			bundle.Warnings = append(bundle.Warnings, warnings...)
+		}
+		if strings.Contains(sheet.Name, "应用") {
+			rowsXML, readErr := readZipEntry(files, sheet.Path)
+			if readErr != nil {
+				return ImportBundle{}, fmt.Errorf("读取应用工作表失败")
+			}
+			rows, parseErr := parseSheetRows(strings.NewReader(rowsXML), sharedStrings)
+			if parseErr != nil {
+				return ImportBundle{}, fmt.Errorf("解析应用工作表失败")
+			}
+			applications, warnings, parseErr := parseApplicationRows(rows)
+			if parseErr != nil {
+				return ImportBundle{}, parseErr
+			}
+			bundle.Applications = applications
+			bundle.Warnings = append(bundle.Warnings, warnings...)
+		}
+	}
+	if len(bundle.Servers) == 0 && len(bundle.Applications) == 0 {
+		return ImportBundle{}, fmt.Errorf("工作簿中没有找到服务器清单或应用管理清单")
+	}
+	serverIDs := make(map[string]bool, len(bundle.Servers))
+	for _, server := range bundle.Servers {
+		serverIDs[server.ID] = true
+	}
+	for _, application := range bundle.Applications {
+		if application.ServerID != "" && !serverIDs[application.ServerID] {
+			bundle.Warnings = append(bundle.Warnings, fmt.Sprintf("应用 %q 引用了工作簿中不存在的服务器 ID，确认导入时将跳过该应用。", application.Name))
+		}
+	}
+	return bundle, nil
+}
+
+func readZipEntry(files map[string]*zip.File, name string) (string, error) {
+	file := files[name]
+	if file == nil {
+		return "", fmt.Errorf("missing archive entry")
+	}
+	reader, err := file.Open()
+	if err != nil {
+		return "", err
+	}
+	defer reader.Close()
+	data, err := io.ReadAll(io.LimitReader(reader, 32*1024*1024))
+	if err != nil {
+		return "", err
+	}
+	return string(data), nil
+}
+
+func parseWorkbookRelationships(reader io.Reader) (map[string]string, error) {
+	decoder := xml.NewDecoder(reader)
+	relationships := make(map[string]string)
+	for {
+		token, err := decoder.Token()
+		if err == io.EOF {
+			return relationships, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		start, ok := token.(xml.StartElement)
+		if !ok || start.Name.Local != "Relationship" {
+			continue
+		}
+		var id, target string
+		for _, attribute := range start.Attr {
+			switch attribute.Name.Local {
+			case "Id":
+				id = attribute.Value
+			case "Target":
+				target = attribute.Value
+			}
+		}
+		if id != "" && target != "" {
+			relationships[id] = target
+		}
+	}
+}
+
+func parseWorkbookSheets(reader io.Reader, relationships map[string]string) ([]workbookSheet, error) {
+	decoder := xml.NewDecoder(reader)
+	var sheets []workbookSheet
+	for {
+		token, err := decoder.Token()
+		if err == io.EOF {
+			return sheets, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		start, ok := token.(xml.StartElement)
+		if !ok || start.Name.Local != "sheet" {
+			continue
+		}
+		var name, relationshipID string
+		for _, attribute := range start.Attr {
+			switch attribute.Name.Local {
+			case "name":
+				name = attribute.Value
+			case "id":
+				relationshipID = attribute.Value
+			}
+		}
+		target := relationships[relationshipID]
+		if name == "" || target == "" {
+			continue
+		}
+		if strings.HasPrefix(target, "/") {
+			target = strings.TrimPrefix(target, "/")
+		} else {
+			target = path.Clean(path.Join("xl", target))
+		}
+		sheets = append(sheets, workbookSheet{Name: name, Path: target})
+	}
+}
+
+func parseSharedStrings(reader io.Reader) ([]string, error) {
+	decoder := xml.NewDecoder(reader)
+	var values []string
+	var current strings.Builder
+	inString := false
+	inText := false
+	for {
+		token, err := decoder.Token()
+		if err == io.EOF {
+			return values, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		switch value := token.(type) {
+		case xml.StartElement:
+			if value.Name.Local == "si" {
+				inString = true
+				current.Reset()
+			}
+			if inString && value.Name.Local == "t" {
+				inText = true
+			}
+		case xml.CharData:
+			if inString && inText {
+				current.Write([]byte(value))
+			}
+		case xml.EndElement:
+			if value.Name.Local == "t" {
+				inText = false
+			}
+			if value.Name.Local == "si" {
+				values = append(values, current.String())
+				inString = false
+				inText = false
+			}
+		}
+	}
+}
+
+func parseSheetRows(reader io.Reader, sharedStrings []string) (map[int]map[int]string, error) {
+	decoder := xml.NewDecoder(reader)
+	rows := make(map[int]map[int]string)
+	rowNumber := 0
+	column := 0
+	cellType := ""
+	cellValue := strings.Builder{}
+	capture := ""
+	inCell := false
+	for {
+		token, err := decoder.Token()
+		if err == io.EOF {
+			return rows, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		switch value := token.(type) {
+		case xml.StartElement:
+			switch value.Name.Local {
+			case "row":
+				rowNumber = parsePositiveInt(attribute(value, "r"))
+				if rowNumber > 0 && rows[rowNumber] == nil {
+					rows[rowNumber] = make(map[int]string)
+				}
+			case "c":
+				inCell = true
+				cellType = attribute(value, "t")
+				column = columnNumber(attribute(value, "r"))
+				cellValue.Reset()
+			case "v":
+				if inCell {
+					capture = "value"
+				}
+			case "t":
+				if inCell {
+					capture = "text"
+				}
+			}
+		case xml.CharData:
+			if inCell && capture != "" {
+				cellValue.Write([]byte(value))
+			}
+		case xml.EndElement:
+			switch value.Name.Local {
+			case "v", "t":
+				capture = ""
+			case "c":
+				if inCell && rowNumber > 0 && column > 0 {
+					cell := cellValue.String()
+					if cellType == "s" {
+						index, parseErr := strconv.Atoi(cell)
+						if parseErr == nil && index >= 0 && index < len(sharedStrings) {
+							cell = sharedStrings[index]
+						}
+					}
+					rows[rowNumber][column] = cell
+				}
+				inCell = false
+				capture = ""
+			case "row":
+				rowNumber = 0
+			}
+		}
+	}
+}
+
+func attribute(element xml.StartElement, localName string) string {
+	for _, attribute := range element.Attr {
+		if attribute.Name.Local == localName {
+			return attribute.Value
+		}
+	}
+	return ""
+}
+
+func columnNumber(reference string) int {
+	column := 0
+	for _, letter := range reference {
+		if letter < 'A' || letter > 'Z' {
+			break
+		}
+		column = column*26 + int(letter-'A'+1)
+	}
+	return column
+}
+
+func parsePositiveInt(value string) int {
+	parsed, err := strconv.Atoi(value)
+	if err != nil || parsed <= 0 {
+		return 0
+	}
+	return parsed
+}
+
+func normalizedHeader(value string) string {
+	var normalized strings.Builder
+	for _, character := range strings.ToLower(strings.TrimSpace(value)) {
+		if unicode.IsLetter(character) || unicode.IsDigit(character) {
+			normalized.WriteRune(character)
+		}
+	}
+	return normalized.String()
+}
+
+func headerRow(rows map[int]map[int]string, isApplication bool) (int, map[string]int, error) {
+	for rowNumber := 1; rowNumber <= 60; rowNumber++ {
+		cells := rows[rowNumber]
+		if cells == nil {
+			continue
+		}
+		headers := make(map[string]int)
+		for column, value := range cells {
+			headers[normalizedHeader(value)] = column
+		}
+		idHeader := "id"
+		nameHeader := "名称"
+		if isApplication {
+			idHeader = "应用id"
+			nameHeader = "应用名称"
+		}
+		if headers[idHeader] > 0 && headers[nameHeader] > 0 {
+			return rowNumber, headers, nil
+		}
+	}
+	return 0, nil, fmt.Errorf("未找到%s表头行", map[bool]string{true: "应用", false: "服务器"}[isApplication])
+}
+
+func findHeader(headers map[string]int, match func(string) bool) int {
+	for header, column := range headers {
+		if match(header) {
+			return column
+		}
+	}
+	return 0
+}
+
+func cellValue(row map[int]string, column int) string {
+	if column == 0 {
+		return ""
+	}
+	return strings.TrimSpace(row[column])
+}
+
+func excelDate(value string) string {
+	serial, err := strconv.ParseFloat(value, 64)
+	if err != nil || math.IsNaN(serial) || math.IsInf(serial, 0) || serial < 1 || serial > 2958465 {
+		return value
+	}
+	wholeDays := int64(math.Floor(serial))
+	return time.Date(1899, 12, 30, 0, 0, 0, 0, time.UTC).AddDate(0, 0, int(wholeDays)).Format("2006-01-02")
+}
+
+func parseServerRows(rows map[int]map[int]string) ([]Server, []string, error) {
+	headerNumber, headers, err := headerRow(rows, false)
+	if err != nil {
+		return nil, nil, err
+	}
+	columns := map[string]int{
+		"id": headers["id"], "name": headers["名称"], "status": headers["状态"], "type": headers["类型"],
+		"purpose": headers["用途"], "owner": headers["负责人"],
+		"provider": findHeader(headers, func(value string) bool {
+			return strings.Contains(value, "服务商") || strings.Contains(value, "厂商")
+		}),
+		"region":         headers["地区机房"],
+		"host_server_id": findHeader(headers, func(value string) bool { return strings.HasPrefix(value, "宿主机id") }),
+		"public_ipv4":    headers["公网ipv4"], "public_ipv6": headers["公网ipv6"], "private_ip": headers["内网ip"],
+		"ssh_port": headers["ssh端口"], "login_method": headers["登录方式"],
+		"admin_username": headers["管理员账号"], "admin_password": headers["管理员密码"],
+		"ssh_key_notes":    findHeader(headers, func(value string) bool { return strings.Contains(value, "ssh密钥") }),
+		"operating_system": headers["操作系统"], "os_version": headers["系统版本"],
+		"cpu":             findHeader(headers, func(value string) bool { return strings.HasPrefix(value, "cpu核心") }),
+		"memory_mb":       findHeader(headers, func(value string) bool { return strings.HasPrefix(value, "内存") }),
+		"disk_gb":         findHeader(headers, func(value string) bool { return strings.HasPrefix(value, "磁盘总大小") }),
+		"backup_location": findHeader(headers, func(value string) bool { return strings.Contains(value, "备份位置") }),
+		"last_verified":   headers["最后核验日期"], "notes": headers["备注"],
+	}
+	var servers []Server
+	var warnings []string
+	if findHeader(headers, func(value string) bool { return strings.Contains(value, "ai临时测试密码") }) > 0 {
+	warnings = append(warnings, "工作簿中的 AI 临时测试密码字段不会导入。原工作簿不会被修改。")
+	}
+	seen := make(map[string]bool)
+	for rowNumber := headerNumber + 1; rowNumber <= maxRow(rows); rowNumber++ {
+		row := rows[rowNumber]
+		id := cellValue(row, columns["id"])
+		if id == "" {
+			continue
+		}
+		if seen[id] {
+			warnings = append(warnings, fmt.Sprintf("服务器 ID %q 在工作簿中重复，重复行已跳过。", id))
+			continue
+		}
+		seen[id] = true
+		server := Server{
+			ID: id, Name: cellValue(row, columns["name"]), Status: cellValue(row, columns["status"]),
+			Type: cellValue(row, columns["type"]), Purpose: cellValue(row, columns["purpose"]),
+			Owner: cellValue(row, columns["owner"]), Provider: cellValue(row, columns["provider"]),
+			Region: cellValue(row, columns["region"]), HostServerID: cellValue(row, columns["host_server_id"]),
+			PublicIPv4: cellValue(row, columns["public_ipv4"]), PublicIPv6: cellValue(row, columns["public_ipv6"]),
+			PrivateIP: cellValue(row, columns["private_ip"]), SSHPort: cellValue(row, columns["ssh_port"]),
+			LoginMethod: cellValue(row, columns["login_method"]), AdminUsername: cellValue(row, columns["admin_username"]),
+			AdminPassword: cellValue(row, columns["admin_password"]),
+			SSHKeyNotes:   cellValue(row, columns["ssh_key_notes"]), OperatingSystem: cellValue(row, columns["operating_system"]),
+			OSVersion: cellValue(row, columns["os_version"]), CPU: cellValue(row, columns["cpu"]),
+			MemoryMB: cellValue(row, columns["memory_mb"]), DiskGB: cellValue(row, columns["disk_gb"]),
+			BackupLocation: cellValue(row, columns["backup_location"]),
+			LastVerified:   excelDate(cellValue(row, columns["last_verified"])), Notes: cellValue(row, columns["notes"]),
+		}
+		if server.Name == "" {
+			warnings = append(warnings, fmt.Sprintf("服务器 ID %q 缺少名称，确认导入时将跳过该服务器。", id))
+			continue
+		}
+		if server.SSHPort == "" {
+			server.SSHPort = "22"
+		}
+		servers = append(servers, server)
+	}
+	return servers, warnings, nil
+}
+
+func parseApplicationRows(rows map[int]map[int]string) ([]Application, []string, error) {
+	headerNumber, headers, err := headerRow(rows, true)
+	if err != nil {
+		return nil, nil, err
+	}
+	columns := map[string]int{
+		"id": headers["应用id"], "name": headers["应用名称"], "status": headers["状态"],
+		"purpose": headers["用途"], "server_id": headers["所属服务器id"], "url": headers["域名或访问地址"],
+		"port": headers["对外端口"], "admin_username": headers["应用管理员账号"],
+		"admin_secret":    findHeader(headers, func(value string) bool { return strings.Contains(value, "应用管理员密码") }),
+		"deployment_mode": headers["部署方式"], "platform": findHeader(headers, func(value string) bool { return strings.HasPrefix(value, "平台镜像版本") }),
+		"data_directory": headers["数据目录"], "config_directory": headers["配置目录"],
+		"dependencies": headers["数据库或关键依赖"], "backup_method": findHeader(headers, func(value string) bool { return strings.HasPrefix(value, "备份方式") }),
+		"auto_update": headers["自动更新"], "runbook": findHeader(headers, func(value string) bool {
+			return strings.Contains(value, "部署脚本") || strings.Contains(value, "运行手册")
+		}),
+		"last_verified": headers["最后核验日期"], "notes": headers["备注"],
+	}
+	var applications []Application
+	var warnings []string
+	seen := make(map[string]bool)
+	for rowNumber := headerNumber + 1; rowNumber <= maxRow(rows); rowNumber++ {
+		row := rows[rowNumber]
+		id := cellValue(row, columns["id"])
+		if id == "" {
+			continue
+		}
+		if seen[id] {
+			warnings = append(warnings, fmt.Sprintf("应用 ID %q 在工作簿中重复，重复行已跳过。", id))
+			continue
+		}
+		seen[id] = true
+		application := Application{
+			ID: id, Name: cellValue(row, columns["name"]), Status: cellValue(row, columns["status"]),
+			Purpose: cellValue(row, columns["purpose"]), ServerID: cellValue(row, columns["server_id"]),
+			URL: cellValue(row, columns["url"]), Port: cellValue(row, columns["port"]),
+			AdminUsername: cellValue(row, columns["admin_username"]), AdminSecret: cellValue(row, columns["admin_secret"]),
+			DeploymentMode: cellValue(row, columns["deployment_mode"]), Platform: cellValue(row, columns["platform"]),
+			DataDirectory: cellValue(row, columns["data_directory"]), ConfigDirectory: cellValue(row, columns["config_directory"]),
+			Dependencies: cellValue(row, columns["dependencies"]), BackupMethod: cellValue(row, columns["backup_method"]),
+			AutoUpdate: cellValue(row, columns["auto_update"]), Runbook: cellValue(row, columns["runbook"]),
+			LastVerified: excelDate(cellValue(row, columns["last_verified"])), Notes: cellValue(row, columns["notes"]),
+		}
+		if application.Name == "" {
+			warnings = append(warnings, fmt.Sprintf("应用 ID %q 缺少名称，确认导入时将跳过该应用。", id))
+			continue
+		}
+		applications = append(applications, application)
+	}
+	return applications, warnings, nil
+}
+
+func maxRow(rows map[int]map[int]string) int {
+	maximum := 0
+	for rowNumber := range rows {
+		if rowNumber > maximum {
+			maximum = rowNumber
+		}
+	}
+	return maximum
+}

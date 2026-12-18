@@ -1,0 +1,759 @@
+//go:build gui
+
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+)
+
+func openTestStore(t *testing.T) (*Store, string) {
+	t.Helper()
+	dataDir := t.TempDir()
+	store, err := OpenStore(dataDir)
+	if err != nil {
+		t.Fatalf("OpenStore() error = %v", err)
+	}
+	t.Cleanup(func() {
+		_ = store.DB.Close()
+	})
+	return store, dataDir
+}
+
+func saveTestServer(t *testing.T, store *Store, server Server) Server {
+	t.Helper()
+	saved, err := store.SaveServer(context.Background(), server)
+	if err != nil {
+		t.Fatalf("SaveServer() error = %v", err)
+	}
+	return saved
+}
+
+func TestMCPMetadataHidesCredentialsAndAccessRequiresTemporaryAuthorization(t *testing.T) {
+	store, _ := openTestStore(t)
+	saveTestServer(t, store, Server{
+		ID: "srv-test", Name: "测试服务器", Purpose: "只读元数据测试", AdminUsername: "admin", AdminPassword: "admin-only-secret",
+		SSHPublicKey:  "ssh-ed25519 public-key",
+		SSHPrivateKey: "private-key-secret", SSHKeyPassphrase: "key-passphrase-secret",
+	})
+	if _, err := store.SaveApplication(context.Background(), Application{
+		ID: "app-test", Name: "测试应用", AdminUsername: "app-admin", AdminSecret: "app-only-secret",
+	}); err != nil {
+		t.Fatalf("SaveApplication() error = %v", err)
+	}
+	mcp := &mcpServer{store: store}
+
+	serverParams, err := json.Marshal(map[string]any{"name": "search_servers", "arguments": map[string]string{"query": "测试服务器"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	serverResult, err := mcp.callTool(context.Background(), serverParams)
+	if err != nil {
+		t.Fatalf("search_servers error = %v", err)
+	}
+	serverText := serverResult.Content[0]["text"]
+	if strings.Contains(serverText, "admin-only-secret") ||
+		strings.Contains(serverText, "private-key-secret") || strings.Contains(serverText, "key-passphrase-secret") ||
+		strings.Contains(serverText, "public-key") || strings.Contains(serverText, `"admin_username"`) ||
+		strings.Contains(serverText, `"admin_password"`) || strings.Contains(serverText, `"ssh_private_key"`) {
+		t.Fatal("search_servers exposed credentials without authorization")
+	}
+	if !strings.Contains(serverText, "测试服务器") {
+		t.Fatal("search_servers omitted server metadata")
+	}
+	listParams, _ := json.Marshal(map[string]any{"name": "list_servers", "arguments": map[string]string{}})
+	listResult, err := mcp.callTool(context.Background(), listParams)
+	if err != nil {
+		t.Fatalf("list_servers error = %v", err)
+	}
+	listText := listResult.Content[0]["text"]
+	if !strings.Contains(listText, "测试服务器") || strings.Contains(listText, "private-key-secret") || strings.Contains(listText, "admin_username") {
+		t.Fatal("list_servers returned credentials or omitted the server name")
+	}
+
+	applicationParams, err := json.Marshal(map[string]any{"name": "search_applications", "arguments": map[string]string{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	applicationResult, err := mcp.callTool(context.Background(), applicationParams)
+	if err != nil {
+		t.Fatalf("search_applications error = %v", err)
+	}
+	applicationText := applicationResult.Content[0]["text"]
+	if strings.Contains(applicationText, "app-admin") || strings.Contains(applicationText, "app-only-secret") {
+		t.Fatal("search_applications exposed credentials without authorization")
+	}
+
+	definitions := mcpToolDefinitions()
+	if len(definitions) != 6 {
+		t.Fatalf("MCP tool count = %d, want 6 read and authorization tools", len(definitions))
+	}
+
+	code := "abc123"
+	hash := sha256.Sum256([]byte(code))
+	if err := store.SetMCPAuthorization(context.Background(), hex.EncodeToString(hash[:]), time.Now().Add(time.Minute)); err != nil {
+		t.Fatalf("SetMCPAuthorization() error = %v", err)
+	}
+	serverParams, _ = json.Marshal(map[string]any{"name": "get_server_access", "arguments": map[string]string{"query": "测试服务器"}})
+	if _, err := mcp.callTool(context.Background(), serverParams); err == nil {
+		t.Fatal("get_server_access succeeded without temporary authorization")
+	}
+	unlockParams, _ := json.Marshal(map[string]any{"name": "unlock_credentials", "arguments": map[string]string{"code": code}})
+	if _, err := mcp.callTool(context.Background(), unlockParams); err != nil {
+		t.Fatalf("unlock_credentials error = %v", err)
+	}
+	serverParams, _ = json.Marshal(map[string]any{"name": "get_server_access", "arguments": map[string]string{"query": "测试服务器"}})
+	accessResult, err := mcp.callTool(context.Background(), serverParams)
+	if err != nil {
+		t.Fatalf("get_server_access error = %v", err)
+	}
+	if !strings.Contains(accessResult.Content[0]["text"], "admin-only-secret") ||
+		!strings.Contains(accessResult.Content[0]["text"], "private-key-secret") ||
+		!strings.Contains(accessResult.Content[0]["text"], "key-passphrase-secret") {
+		t.Fatal("authorized get_server_access omitted credentials")
+	}
+	purposeParams, _ := json.Marshal(map[string]any{"name": "get_server_access", "arguments": map[string]string{"query": "只读元数据测试"}})
+	if _, err := mcp.callTool(context.Background(), purposeParams); err == nil {
+		t.Fatal("get_server_access accepted a purpose query")
+	}
+}
+
+func TestServerAccessMethodsSupportMultipleProtocolsAndCredentialFiltering(t *testing.T) {
+	store, _ := openTestStore(t)
+	server := saveTestServer(t, store, Server{
+		ID: "srv-multi", Name: "多协议服务器", PublicIPv4: "192.0.2.40",
+		AccessMethods: []ServerAccessMethod{
+			{ID: "access-ssh", Protocol: "SSH", Host: "192.0.2.40", Port: "22", Username: "linux", Password: "ssh-secret", Enabled: true, Primary: true},
+			{ID: "access-rdp", Protocol: "RDP", Host: "192.0.2.40", Port: "3389", Username: "Administrator", Password: "rdp-secret", Domain: "EXAMPLE", Enabled: true},
+			{ID: "access-disabled", Protocol: "VNC", Host: "192.0.2.40", Port: "5900", Password: "hidden-secret", Enabled: false},
+		},
+	})
+	if len(server.AccessMethods) != 3 {
+		t.Fatalf("saved access method count = %d, want 3", len(server.AccessMethods))
+	}
+	mcp := &mcpServer{store: store}
+	searchParams, _ := json.Marshal(map[string]any{"name": "search_servers", "arguments": map[string]string{"query": "3389"}})
+	searchResult, err := mcp.callTool(context.Background(), searchParams)
+	if err != nil {
+		t.Fatalf("search_servers by access port: %v", err)
+	}
+	searchText := searchResult.Content[0]["text"]
+	if !strings.Contains(searchText, "RDP") || !strings.Contains(searchText, "3389") || strings.Contains(searchText, "rdp-secret") || strings.Contains(searchText, "hidden-secret") {
+		t.Fatalf("unexpected non-secret access metadata: %s", searchText)
+	}
+	code := "multi-code"
+	hash := sha256.Sum256([]byte(code))
+	if err := store.SetMCPAuthorization(context.Background(), hex.EncodeToString(hash[:]), time.Now().Add(time.Minute)); err != nil {
+		t.Fatalf("SetMCPAuthorization() error = %v", err)
+	}
+	unlockParams, _ := json.Marshal(map[string]any{"name": "unlock_credentials", "arguments": map[string]string{"code": code}})
+	if _, err := mcp.callTool(context.Background(), unlockParams); err != nil {
+		t.Fatalf("unlock_credentials error = %v", err)
+	}
+	accessParams, _ := json.Marshal(map[string]any{"name": "get_server_access", "arguments": map[string]string{"query": "192.0.2.40", "protocol": "RDP"}})
+	accessResult, err := mcp.callTool(context.Background(), accessParams)
+	if err != nil {
+		t.Fatalf("get_server_access RDP: %v", err)
+	}
+	accessText := accessResult.Content[0]["text"]
+	if !strings.Contains(accessText, "rdp-secret") || !strings.Contains(accessText, "Administrator") || strings.Contains(accessText, "ssh-secret") || strings.Contains(accessText, "hidden-secret") {
+		t.Fatalf("unexpected RDP access result: %s", accessText)
+	}
+}
+
+func TestMCPCommandHelpAndValidation(t *testing.T) {
+	output, err := os.CreateTemp(t.TempDir(), "mcp-cli-*.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	originalStdout := os.Stdout
+	os.Stdout = output
+	defer func() { os.Stdout = originalStdout }()
+	if err := runMCPCommand("", []string{"help"}); err != nil {
+		t.Fatalf("help command: %v", err)
+	}
+	if err := runMCPCommand("", []string{"unknown"}); err == nil {
+		t.Fatal("unknown CLI command was accepted")
+	}
+	if _, err := output.Seek(0, 0); err != nil {
+		t.Fatal(err)
+	}
+	contents, err := io.ReadAll(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(contents), "infra-ai-manager-mcp.exe help") {
+		t.Fatal("help output omitted command usage")
+	}
+	if strings.Contains(string(contents), "服务器") || strings.Contains(string(contents), "凭据") {
+		t.Fatal("MCP help should use English text")
+	}
+	if err := output.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestMCPCommandListAndPasswd(t *testing.T) {
+	store, dataDir := openTestStore(t)
+	saveTestServer(t, store, Server{
+		ID: "srv-cli", Name: "CLI 测试服务器", PublicIPv4: "192.0.2.5", Purpose: "命令行测试",
+		AdminUsername: "admin", AdminPassword: "cli-password", SSHPrivateKey: "cli-private-key",
+	})
+	saveTestServer(t, store, Server{
+		ID: "srv-ip", Name: "IP 精确匹配服务器", PublicIPv4: "198.51.100.24", PrivateIP: "ZeroTier: 10.0.0.24",
+	})
+	ipMatches, err := store.ListServersByAccessQuery(context.Background(), "198.51.100.24")
+	if err != nil || len(ipMatches) != 1 || ipMatches[0].ID != "srv-ip" {
+		t.Fatalf("full IP lookup = %#v, err=%v", ipMatches, err)
+	}
+	partialMatches, err := store.ListServersByAccessQuery(context.Background(), "198.51.100")
+	if err != nil || len(partialMatches) != 0 {
+		t.Fatalf("partial IP lookup = %#v, err=%v", partialMatches, err)
+	}
+	code := "cli-code"
+	hash := sha256.Sum256([]byte(code))
+	if err := store.SetMCPAuthorization(context.Background(), hex.EncodeToString(hash[:]), time.Now().Add(time.Minute)); err != nil {
+		t.Fatalf("SetMCPAuthorization() error = %v", err)
+	}
+	if _, err := store.SaveApplication(context.Background(), Application{ID: "app-cli", Name: "CLI 测试应用", AdminUsername: "app-admin", AdminSecret: "app-password"}); err != nil {
+		t.Fatalf("SaveApplication() error = %v", err)
+	}
+	if err := store.DB.Close(); err != nil {
+		t.Fatalf("close writable database: %v", err)
+	}
+
+	output, err := os.CreateTemp(t.TempDir(), "mcp-cli-*.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	originalStdout := os.Stdout
+	os.Stdout = output
+	defer func() { os.Stdout = originalStdout }()
+	if err := runMCPCommand(dataDir, []string{"list"}); err != nil {
+		t.Fatalf("list command: %v", err)
+	}
+	if err := runMCPCommand(dataDir, []string{"passwd", "CLI 测试服务器", "--code", code}); err != nil {
+		t.Fatalf("passwd command: %v", err)
+	}
+	if err := runMCPCommand(dataDir, []string{"apps"}); err != nil {
+		t.Fatalf("apps command: %v", err)
+	}
+	if err := runMCPCommand(dataDir, []string{"app-passwd", "app-cli", "--code", code}); err != nil {
+		t.Fatalf("app-passwd command: %v", err)
+	}
+	if _, err := output.Seek(0, 0); err != nil {
+		t.Fatal(err)
+	}
+	contents, err := io.ReadAll(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(contents)
+	if !strings.Contains(text, "CLI 测试服务器") || !strings.Contains(text, "命令行测试") ||
+		!strings.Contains(text, "cli-password") || !strings.Contains(text, "cli-private-key") {
+		t.Fatal("CLI output omitted server metadata or authorized credentials")
+	}
+	if !strings.Contains(text, "CLI 测试应用") || !strings.Contains(text, "app-password") {
+		t.Fatal("CLI output omitted application metadata or authorized credentials")
+	}
+	if err := output.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSchemaV2MigratesSSHKeyFieldsWithoutLosingExistingCredentials(t *testing.T) {
+	store, dataDir := openTestStore(t)
+	saveTestServer(t, store, Server{ID: "srv-migration", Name: "迁移测试", AdminPassword: "keep-this-password"})
+	if _, err := store.DB.Exec(`ALTER TABLE servers DROP COLUMN ssh_key_passphrase`); err != nil {
+		t.Fatalf("prepare v2 schema: %v", err)
+	}
+	if _, err := store.DB.Exec(`ALTER TABLE servers DROP COLUMN ssh_private_key`); err != nil {
+		t.Fatalf("prepare v2 schema: %v", err)
+	}
+	if _, err := store.DB.Exec(`ALTER TABLE servers DROP COLUMN ssh_public_key`); err != nil {
+		t.Fatalf("prepare v2 schema: %v", err)
+	}
+	if _, err := store.DB.Exec(`PRAGMA user_version = 2`); err != nil {
+		t.Fatalf("mark v2 schema: %v", err)
+	}
+	if err := store.DB.Close(); err != nil {
+		t.Fatalf("close v2 database: %v", err)
+	}
+
+	migrated, err := OpenStore(dataDir)
+	if err != nil {
+		t.Fatalf("migrate v2 database: %v", err)
+	}
+	defer migrated.DB.Close()
+	server, err := migrated.GetServer(context.Background(), "srv-migration")
+	if err != nil {
+		t.Fatalf("read migrated server: %v", err)
+	}
+	if server.AdminPassword != "keep-this-password" {
+		t.Fatal("migration changed an existing password")
+	}
+	methods, err := migrated.ListServerAccessMethods(context.Background(), "srv-migration")
+	if err != nil {
+		t.Fatalf("read migrated access methods: %v", err)
+	}
+	if len(methods) != 1 || methods[0].Protocol != "SSH" || methods[0].Password != "keep-this-password" {
+		t.Fatalf("legacy SSH access was not migrated correctly: %#v", methods)
+	}
+	server.LoginMethod = "SSH 密钥"
+	server.SSHPublicKey = "ssh-ed25519 public"
+	server.SSHPrivateKey = "private key text"
+	server.SSHKeyPassphrase = "private key passphrase"
+	if _, err := migrated.SaveServer(context.Background(), server); err != nil {
+		t.Fatalf("save SSH key fields: %v", err)
+	}
+}
+
+func TestSchemaV7RemovesLegacyAgentFields(t *testing.T) {
+	store, dataDir := openTestStore(t)
+	saveTestServer(t, store, Server{ID: "srv-agent-migration", Name: "Agent 字段迁移"})
+	for _, statement := range []string{
+		`ALTER TABLE servers ADD COLUMN agent_username TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE servers ADD COLUMN agent_password TEXT NOT NULL DEFAULT ''`,
+		`UPDATE servers SET agent_username = 'legacy-agent', agent_password = 'legacy-secret' WHERE id = 'srv-agent-migration'`,
+		`PRAGMA user_version = 7`,
+	} {
+		if _, err := store.DB.Exec(statement); err != nil {
+			t.Fatalf("prepare v6 schema: %v", err)
+		}
+	}
+	if err := store.DB.Close(); err != nil {
+		t.Fatalf("close v7 database: %v", err)
+	}
+
+	migrated, err := OpenStore(dataDir)
+	if err != nil {
+		t.Fatalf("migrate v7 database: %v", err)
+	}
+	defer migrated.DB.Close()
+	for _, column := range []string{"agent_username", "agent_password"} {
+		hasColumn, err := migrated.DB.QueryContext(context.Background(), "PRAGMA table_info(servers)")
+		if err != nil {
+			t.Fatalf("inspect migrated server columns: %v", err)
+		}
+		found := false
+		for hasColumn.Next() {
+			var columnID, notNull, primaryKey int
+			var name, columnType string
+			var defaultValue any
+			if err := hasColumn.Scan(&columnID, &name, &columnType, &notNull, &defaultValue, &primaryKey); err != nil {
+				hasColumn.Close()
+				t.Fatalf("read migrated server column: %v", err)
+			}
+			if name == column {
+				found = true
+			}
+		}
+		hasColumn.Close()
+		if found {
+			t.Fatalf("legacy column %q remains after migration", column)
+		}
+	}
+}
+
+func TestDatabaseTablesUseCoreFirstColumnOrder(t *testing.T) {
+	store, _ := openTestStore(t)
+	tests := []struct {
+		table string
+		want  []string
+	}{
+		{
+			table: "servers",
+			want: []string{
+				"id", "name", "status", "type", "purpose", "public_ipv4", "public_ipv6", "private_ip",
+				"host_server_id", "provider", "region", "owner", "operating_system", "os_version", "cpu",
+				"memory_mb", "disk_gb", "ssh_port", "login_method", "admin_username", "admin_password",
+				"ssh_key_notes", "ssh_public_key", "ssh_private_key", "ssh_key_passphrase", "backup_location",
+				"last_verified", "notes", "created_at", "updated_at",
+			},
+		},
+		{
+			table: "applications",
+			want: []string{
+				"id", "name", "status", "purpose", "server_id", "url", "port", "admin_username", "admin_secret",
+				"deployment_mode", "platform", "data_directory", "config_directory", "dependencies", "backup_method",
+				"auto_update", "runbook", "last_verified", "notes", "created_at", "updated_at",
+			},
+		},
+		{
+			table: "server_access_methods",
+			want: []string{
+				"id", "server_id", "protocol", "auth_mode", "host", "port", "username", "domain", "enabled",
+				"is_primary", "password", "public_key", "private_key", "key_passphrase", "last_verified", "notes",
+				"created_at", "updated_at",
+			},
+		},
+	}
+	for _, test := range tests {
+		rows, err := store.DB.QueryContext(context.Background(), "PRAGMA table_info("+test.table+")")
+		if err != nil {
+			t.Fatalf("inspect %s columns: %v", test.table, err)
+		}
+		var got []string
+		for rows.Next() {
+			var columnID, notNull, primaryKey int
+			var name, columnType string
+			var defaultValue any
+			if err := rows.Scan(&columnID, &name, &columnType, &notNull, &defaultValue, &primaryKey); err != nil {
+				rows.Close()
+				t.Fatalf("read %s columns: %v", test.table, err)
+			}
+			got = append(got, name)
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			t.Fatalf("iterate %s columns: %v", test.table, err)
+		}
+		rows.Close()
+		if !reflect.DeepEqual(got, test.want) {
+			t.Fatalf("%s column order does not match the expected order", test.table)
+		}
+	}
+}
+
+func TestMCPMetadataUsesCoreFirstFieldOrder(t *testing.T) {
+	serverJSON, err := json.Marshal(serverMetadata(Server{
+		ID: "srv-order", Name: "Order test", Status: "active", Type: "cloud", Purpose: "primary workload",
+		PublicIPv4: "192.0.2.20", Provider: "Example", OperatingSystem: "Linux", Notes: "maintenance note",
+		AccessMethods: []ServerAccessMethod{{ID: "access-order", Protocol: "SSH", AuthMode: "key", Host: "192.0.2.20", Port: "22", Username: "root", PrivateKey: "must-not-appear"}},
+	}))
+	if err != nil {
+		t.Fatalf("encode ordered server metadata: %v", err)
+	}
+	serverText := string(serverJSON)
+	serverKeys := []string{`"id"`, `"name"`, `"status"`, `"type"`, `"purpose"`, `"public_ipv4"`, `"access_methods"`, `"provider"`, `"operating_system"`, `"notes"`, `"created_at"`}
+	previousIndex := -1
+	for _, key := range serverKeys {
+		index := strings.Index(serverText, key)
+		if index <= previousIndex {
+			t.Fatalf("server metadata field %s is missing or out of order: %s", key, serverText)
+		}
+		previousIndex = index
+	}
+	if strings.Contains(serverText, "must-not-appear") || strings.Contains(serverText, `"private_key"`) {
+		t.Fatal("server metadata included a private key")
+	}
+
+	applicationJSON, err := json.Marshal(applicationMetadata(Application{
+		ID: "app-order", Name: "Order test app", Status: "active", Purpose: "user-facing service",
+		ServerID: "srv-order", ServerName: "Order test", URL: "https://example.test",
+		DeploymentMode: "Docker", Notes: "maintenance note",
+	}))
+	if err != nil {
+		t.Fatalf("encode ordered application metadata: %v", err)
+	}
+	applicationText := string(applicationJSON)
+	applicationKeys := []string{`"id"`, `"name"`, `"status"`, `"purpose"`, `"server_id"`, `"server_name"`, `"url"`, `"port"`, `"deployment_mode"`, `"notes"`, `"created_at"`}
+	previousIndex = -1
+	for _, key := range applicationKeys {
+		index := strings.Index(applicationText, key)
+		if index <= previousIndex {
+			t.Fatalf("application metadata field %s is missing or out of order: %s", key, applicationText)
+		}
+		previousIndex = index
+	}
+}
+
+func TestSchemaV8MigrationReordersFieldsAndPreservesLinkedRecords(t *testing.T) {
+	store, dataDir := openTestStore(t)
+	parent := saveTestServer(t, store, Server{ID: "srv-migration-parent", Name: "迁移父服务器"})
+	child := saveTestServer(t, store, Server{
+		ID: "srv-migration-child", Name: "迁移子服务器", HostServerID: parent.ID,
+		PublicIPv4: "192.0.2.12",
+		AccessMethods: []ServerAccessMethod{
+			{ID: "access-migration-ssh", Protocol: "SSH", AuthMode: "key", Host: "192.0.2.12", Port: "2222", Username: "root", PrivateKey: "migration-key", Enabled: true, Primary: true},
+			{ID: "access-migration-rdp", Protocol: "RDP", Host: "192.0.2.12", Port: "3389", Username: "Administrator", Password: "migration-password", Enabled: true},
+		},
+	})
+	if _, err := store.SaveApplication(context.Background(), Application{
+		ID: "app-migration", Name: "迁移应用", Status: "运行中", ServerID: child.ID,
+		URL: "https://inventory.example.test", AdminUsername: "app-admin", AdminSecret: "app-secret",
+	}); err != nil {
+		t.Fatalf("save migration test application: %v", err)
+	}
+
+	// Recreate the schema-v8 physical column order while preserving the test rows.
+	tx, err := store.DB.BeginTx(context.Background(), nil)
+	if err != nil {
+		t.Fatalf("begin schema-v8 fixture setup: %v", err)
+	}
+	if _, err := tx.Exec(`PRAGMA defer_foreign_keys = ON`); err != nil {
+		t.Fatalf("defer fixture foreign keys: %v", err)
+	}
+	for _, statement := range []string{
+		`CREATE TABLE servers_v8 AS SELECT id, name, status, type, purpose, owner, provider, region, host_server_id,
+			public_ipv4, public_ipv6, private_ip, ssh_port, login_method, admin_username, admin_password,
+			ssh_key_notes, ssh_public_key, ssh_private_key, ssh_key_passphrase, operating_system, os_version,
+			cpu, memory_mb, disk_gb, backup_location, last_verified, notes, created_at, updated_at FROM servers`,
+		`CREATE TABLE applications_v8 AS SELECT id, name, status, purpose, server_id, url, port, admin_username,
+			admin_secret, deployment_mode, platform, data_directory, config_directory, dependencies, backup_method,
+			auto_update, runbook, last_verified, notes, created_at, updated_at FROM applications`,
+		`CREATE TABLE server_access_methods_v8 AS SELECT id, server_id, protocol, auth_mode, host, port, username,
+			password, domain, public_key, private_key, key_passphrase, enabled, is_primary, last_verified, notes,
+			created_at, updated_at FROM server_access_methods`,
+		`DROP TABLE server_access_methods`,
+		`DROP TABLE applications`,
+		`DROP TABLE servers`,
+		`ALTER TABLE servers_v8 RENAME TO servers`,
+		`ALTER TABLE applications_v8 RENAME TO applications`,
+		`ALTER TABLE server_access_methods_v8 RENAME TO server_access_methods`,
+		`PRAGMA user_version = 8`,
+	} {
+		if _, err := tx.Exec(statement); err != nil {
+			_ = tx.Rollback()
+			t.Fatalf("prepare schema-v8 migration fixture: %v", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatalf("commit schema-v8 fixture: %v", err)
+	}
+	if err := store.DB.Close(); err != nil {
+		t.Fatalf("close schema-v8 fixture: %v", err)
+	}
+
+	migrated, err := OpenStore(dataDir)
+	if err != nil {
+		t.Fatalf("migrate schema-v8 database: %v", err)
+	}
+	defer migrated.DB.Close()
+
+	var version int
+	if err := migrated.DB.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil || version != 9 {
+		t.Fatal("schema-v8 database was not upgraded to version 9")
+	}
+	childAfterMigration, err := migrated.GetServer(context.Background(), child.ID)
+	if err != nil || childAfterMigration.HostServerID != parent.ID || len(childAfterMigration.AccessMethods) != 2 {
+		t.Fatal("server hierarchy or access methods changed during migration")
+	}
+	if childAfterMigration.AccessMethods[0].ID != "access-migration-ssh" || childAfterMigration.AccessMethods[0].PrivateKey != "migration-key" ||
+		childAfterMigration.AccessMethods[1].ID != "access-migration-rdp" || childAfterMigration.AccessMethods[1].Password != "migration-password" {
+		t.Fatal("server access method values changed during migration")
+	}
+	application, err := migrated.GetApplication(context.Background(), "app-migration")
+	if err != nil || application.ServerID != child.ID || application.AdminSecret != "app-secret" {
+		t.Fatal("application relationship or access values changed during migration")
+	}
+	foreignKeys, err := migrated.DB.Query(`PRAGMA foreign_key_check`)
+	if err != nil {
+		t.Fatalf("check migrated foreign keys: %v", err)
+	}
+	if foreignKeys.Next() {
+		foreignKeys.Close()
+		t.Fatal("migration produced a foreign key violation")
+	}
+	if err := foreignKeys.Err(); err != nil {
+		foreignKeys.Close()
+		t.Fatalf("read migrated foreign key check: %v", err)
+	}
+	foreignKeys.Close()
+	backups, err := os.ReadDir(filepath.Join(dataDir, "backups"))
+	if err != nil || len(backups) == 0 {
+		t.Fatal("migration did not preserve a pre-migration backup")
+	}
+}
+
+func TestMCPStoreIsReadOnly(t *testing.T) {
+	store, dataDir := openTestStore(t)
+	saveTestServer(t, store, Server{ID: "srv-test", Name: "只读测试"})
+	if err := store.DB.Close(); err != nil {
+		t.Fatalf("close writable database: %v", err)
+	}
+
+	readOnly, err := OpenReadOnlyStore(dataDir)
+	if err != nil {
+		t.Fatalf("OpenReadOnlyStore() error = %v", err)
+	}
+	defer readOnly.DB.Close()
+	if _, err := readOnly.DB.Exec(`UPDATE servers SET name = '已修改' WHERE id = 'srv-test'`); err == nil {
+		t.Fatal("read-only MCP database accepted an update")
+	}
+	server, err := readOnly.GetServer(context.Background(), "srv-test")
+	if err != nil {
+		t.Fatalf("GetServer() from read-only database: %v", err)
+	}
+	if server.Name != "只读测试" {
+		t.Fatalf("server name = %q, want unchanged value", server.Name)
+	}
+}
+
+func TestConcurrentStoreStartupInitializesSchema(t *testing.T) {
+	dataDir := filepath.Join(t.TempDir(), "shared-data")
+	stores := make(chan *Store, 2)
+	errorsFound := make(chan error, 2)
+	for range 2 {
+		go func() {
+			store, err := OpenStore(dataDir)
+			if err != nil {
+				errorsFound <- err
+				return
+			}
+			stores <- store
+		}()
+	}
+	for range 2 {
+		select {
+		case err := <-errorsFound:
+			t.Fatalf("concurrent OpenStore() error = %v", err)
+		case store := <-stores:
+			if err := store.DB.Close(); err != nil {
+				t.Fatalf("close concurrent store: %v", err)
+			}
+		}
+	}
+}
+
+func TestLocalAPIRejectsNonLoopbackAndRedactsListCredentials(t *testing.T) {
+	store, _ := openTestStore(t)
+	saveTestServer(t, store, Server{
+		ID: "srv-test", Name: "测试服务器", AdminPassword: "admin-only-secret",
+	})
+	handler := newAppHandler(store)
+
+	blocked := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8765/api/servers", nil)
+	blocked.RemoteAddr = "198.51.100.9:4321"
+	blockedResponse := httptest.NewRecorder()
+	handler.ServeHTTP(blockedResponse, blocked)
+	if blockedResponse.Code != http.StatusForbidden {
+		t.Fatalf("non-loopback status = %d, want %d", blockedResponse.Code, http.StatusForbidden)
+	}
+
+	request := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8765/api/servers", nil)
+	request.RemoteAddr = "127.0.0.1:4321"
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("loopback status = %d, want %d", response.Code, http.StatusOK)
+	}
+	if strings.Contains(response.Body.String(), "admin-only-secret") {
+		t.Fatal("server list returned a credential")
+	}
+}
+
+func TestBackupAndRestoreRecoverEarlierDatabaseState(t *testing.T) {
+	store, dataDir := openTestStore(t)
+	server := saveTestServer(t, store, Server{ID: "srv-test", Name: "恢复测试", Status: "在用"})
+	backup, err := store.CreateBackup(context.Background(), "manual")
+	if err != nil {
+		t.Fatalf("CreateBackup() error = %v", err)
+	}
+	backupPath := filepath.Join(dataDir, "backups", backup.Name)
+	for _, suffix := range []string{"-wal", "-shm"} {
+		if _, err := os.Stat(backupPath + suffix); !os.IsNotExist(err) {
+			t.Fatalf("verified standalone backup has sidecar %q", suffix)
+		}
+	}
+	server.Status = "停用"
+	if _, err := store.SaveServer(context.Background(), server); err != nil {
+		t.Fatalf("update server before restore: %v", err)
+	}
+	if err := store.DB.Close(); err != nil {
+		t.Fatalf("close database before restore: %v", err)
+	}
+
+	if err := restoreDatabase(dataDir, backupPath); err != nil {
+		t.Fatalf("restoreDatabase() error = %v", err)
+	}
+	if err := checkDataDirectory(dataDir); err != nil {
+		t.Fatalf("checkDataDirectory() after restore = %v", err)
+	}
+
+	restored, err := OpenStore(dataDir)
+	if err != nil {
+		t.Fatalf("OpenStore() after restore: %v", err)
+	}
+	defer restored.DB.Close()
+	got, err := restored.GetServer(context.Background(), server.ID)
+	if err != nil {
+		t.Fatalf("GetServer() after restore: %v", err)
+	}
+	if got.Status != "在用" {
+		t.Fatalf("restored status = %q, want %q", got.Status, "在用")
+	}
+
+	preservedFiles, err := filepath.Glob(filepath.Join(dataDir, "servers.sqlite.pre-restore-*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(preservedFiles) != 1 {
+		t.Fatalf("preserved current database files = %d, want 1", len(preservedFiles))
+	}
+}
+
+func TestDailyBackupWorksBeforeRetentionLimit(t *testing.T) {
+	store, _ := openTestStore(t)
+	backup, err := store.CreateBackup(context.Background(), "daily")
+	if err != nil {
+		t.Fatalf("CreateBackup(daily) error = %v", err)
+	}
+	if backup.Kind != "daily" {
+		t.Fatalf("backup kind = %q, want %q", backup.Kind, "daily")
+	}
+}
+
+func TestImportAllowsUnlinkedRecordsAndPreservesCredentials(t *testing.T) {
+	store, _ := openTestStore(t)
+	result, err := store.CommitImport(context.Background(), ImportBundle{
+		Servers:      []Server{{ID: "srv-import", Name: "导入服务器", AdminUsername: "admin", AdminPassword: "admin-secret"}},
+		Applications: []Application{{ID: "app-import", Name: "未关联应用", AdminUsername: "app-admin", AdminSecret: "app-secret"}},
+	})
+	if err != nil {
+		t.Fatalf("CommitImport() error = %v", err)
+	}
+	if result.ServersAdded != 1 || result.ApplicationsAdded != 1 {
+		t.Fatalf("import counts = (%d, %d), want (1, 1)", result.ServersAdded, result.ApplicationsAdded)
+	}
+
+	server, err := store.GetServer(context.Background(), "srv-import")
+	if err != nil {
+		t.Fatalf("GetServer() after import: %v", err)
+	}
+	if server.HostServerID != "" {
+		t.Fatal("import should allow unlinked server")
+	}
+	if server.AdminUsername != "admin" || server.AdminPassword != "admin-secret" {
+		t.Fatal("import did not preserve server administrator credentials")
+	}
+
+	application, err := store.GetApplication(context.Background(), "app-import")
+	if err != nil {
+		t.Fatalf("GetApplication() after import: %v", err)
+	}
+	if application.ServerID != "" || application.AdminSecret != "app-secret" {
+		t.Fatal("import did not preserve an unlinked application and its credentials")
+	}
+}
+
+func TestRestoreRejectsInvalidBackupWithoutChangingDatabase(t *testing.T) {
+	store, dataDir := openTestStore(t)
+	server := saveTestServer(t, store, Server{ID: "srv-test", Name: "保持现状", Status: "在用"})
+	badBackup := filepath.Join(t.TempDir(), "broken.sqlite")
+	if err := os.WriteFile(badBackup, []byte("not a sqlite database"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := restoreDatabase(dataDir, badBackup); err == nil {
+		t.Fatal("restoreDatabase() accepted an invalid backup")
+	}
+	got, err := store.GetServer(context.Background(), server.ID)
+	if err != nil {
+		t.Fatalf("GetServer() after rejected restore: %v", err)
+	}
+	if got.Status != "在用" {
+		t.Fatalf("database changed after rejected restore: status = %q", got.Status)
+	}
+}

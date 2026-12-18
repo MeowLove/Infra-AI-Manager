@@ -1,0 +1,72 @@
+# Infra AI Manager
+
+Infra AI Manager is a local inventory for servers, applications, and connection methods. A Windows desktop application manages records and backups. A separate, read-only MCP server lets Codex, Claude, and other AI agents search inventory data and retrieve credentials after a short-lived user authorization.
+
+[简体中文](README_CN.md)
+
+The MCP server does not modify inventory records or open remote sessions. The AI agent uses the connection details with its own approved tools.
+
+## Features
+
+- Windows desktop GUI using Microsoft Edge WebView2
+- Portable SQLite database stored beside the application
+- Multiple connection methods per server, including SSH, RDP, VNC, WinRM, and web consoles
+- Separate MCP and one-shot CLI executables
+- Read-only MCP inventory tools with time-limited credential authorization
+- Local database integrity checks, backups, and restore support
+
+## Run
+
+Download and extract the Windows release package. Start `infra-ai-manager.exe` to open the desktop interface. Configure your MCP host to start `infra-ai-manager-mcp.exe` using standard stdio transport.
+
+The application creates its `data` directory beside the executable. Use `-data-dir <directory>` to select another data location. Keep the GUI and MCP executables pointed at the same data directory.
+
+Run `infra-ai-manager-mcp.exe help` for one-shot CLI commands. With no arguments, it waits for MCP JSON-RPC messages on stdin and writes protocol responses to stdout.
+
+### Codex configuration
+
+```toml
+[mcp_servers.infra-ai-manager]
+command = "C:\\path\\to\\infra-ai-manager-mcp.exe"
+args = []
+```
+
+### Claude Desktop configuration
+
+```json
+{
+  "mcpServers": {
+    "infra-ai-manager": {
+      "command": "C:\\path\\to\\infra-ai-manager-mcp.exe",
+      "args": []
+    }
+  }
+}
+```
+
+## Credential handling
+
+SQLite and its backups contain plaintext passwords and key material. The MCP process opens the database read-only. Ordinary list and search tools omit credentials. To retrieve credentials, generate a five-minute authorization code in the desktop application, provide it to the Agent when requested, and authorize that MCP process. Treat the data directory and backups as sensitive.
+
+See [MCP-REFERENCE.md](MCP-REFERENCE.md) for exact commands, query matching, tool inputs, and returned fields.
+
+## Build from source
+
+Requirements are Go 1.26 or later and Windows with the WebView2 Runtime for the desktop GUI.
+
+```powershell
+go test -tags gui ./...
+go test -tags mcp ./...
+go vet -tags gui ./...
+go vet -tags mcp ./...
+node --check web/app.js
+./build.ps1
+```
+
+The build script writes executables to `release/`. That directory is ignored by Git because binaries are generated artifacts. Runtime data is stored beside each executable in `release/data/` when launched from the build output.
+
+Build tags keep the MCP executable independent of WebView2 and the GUI write API.
+
+## License
+
+Infra AI Manager is distributed under the GNU General Public License v3.0. See [LICENSE](LICENSE).

@@ -1,0 +1,596 @@
+"use strict";
+
+const state = {
+  section: "servers",
+  summary: null,
+  pendingImportToken: "",
+};
+
+const view = document.querySelector("#view");
+const modal = document.querySelector("#modal");
+const modalContent = document.querySelector("#modal-content");
+const toast = document.querySelector("#toast");
+
+function escapeHTML(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  })[character]);
+}
+
+function formatDate(value) {
+  if (!value) return "—";
+  const date = new Date(value);
+  return Number.isNaN(date.valueOf()) ? value : date.toLocaleString("zh-CN", { hour12: false });
+}
+
+function formatBytes(value) {
+  if (value < 1024) return `${value} B`;
+  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
+  return `${(value / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+async function request(path, options = {}) {
+  const headers = new Headers(options.headers || {});
+  if (options.body && !(options.body instanceof FormData)) {
+    headers.set("Content-Type", "application/json");
+  }
+  const response = await fetch(path, { ...options, headers });
+  if (response.status === 204) return null;
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(payload.error || `请求失败（${response.status}）`);
+  return payload;
+}
+
+function notify(message, isError = false) {
+  toast.textContent = message;
+  toast.classList.toggle("is-error", isError);
+  toast.classList.add("is-visible");
+  window.clearTimeout(notify.timer);
+  notify.timer = window.setTimeout(() => toast.classList.remove("is-visible"), 3600);
+}
+
+async function refreshSummary() {
+  try {
+    const summary = await request("/api/summary");
+    state.summary = summary;
+    document.querySelector("#server-count").textContent = summary.servers;
+    document.querySelector("#application-count").textContent = summary.applications;
+    document.querySelector("#backup-summary").textContent = summary.latest_backup
+      ? `${formatDate(summary.latest_backup.created_at)} · ${formatBytes(summary.latest_backup.size)}`
+      : "尚无备份";
+    document.querySelector("#connection-state").textContent = "本机服务已连接";
+    document.querySelector("#connection-dot").classList.add("is-online");
+  } catch (error) {
+    document.querySelector("#connection-state").textContent = "连接失败";
+    document.querySelector("#connection-dot").classList.remove("is-online");
+    notify(error.message, true);
+  }
+}
+
+function setSection(section) {
+  state.section = section;
+  document.querySelectorAll(".nav-item").forEach((button) => {
+    button.classList.toggle("is-active", button.dataset.section === section);
+  });
+  const titles = {
+    servers: ["服务器", "新增服务器"],
+    applications: ["应用", "新增应用"],
+    backups: ["AI 授权与备份", "创建备份"],
+  };
+  document.querySelector("#page-title").textContent = titles[section][0];
+  document.querySelector("#primary-action").textContent = titles[section][1];
+  renderSection();
+}
+
+async function renderSection() {
+  try {
+    if (state.section === "servers") await renderServers();
+    if (state.section === "applications") await renderApplications();
+    if (state.section === "backups") await renderBackups();
+  } catch (error) {
+    view.innerHTML = `<div class="empty-state"><strong>读取失败</strong><p>${escapeHTML(error.message)}</p></div>`;
+  }
+}
+
+async function renderServers() {
+  const query = new URLSearchParams({ q: "", status: "" });
+  const records = await request(`/api/servers?${query}`);
+  view.innerHTML = `
+    <div class="view-heading">
+      <div><h2>服务器清单</h2><p>按名称、地址、用途或服务商查找服务器。</p></div>
+    </div>
+    <form class="filter-bar" id="server-filter">
+      <label class="search-field"><span>搜索</span><input name="q" type="search" placeholder="名称、IP、用途、服务商" autocomplete="off"></label>
+      <label class="filter-field"><span>状态</span><select name="status"><option value="">全部状态</option><option>在用</option><option>维护</option><option>停用</option><option>已销毁</option></select></label>
+      <button class="button button-secondary" type="submit">筛选</button>
+    </form>
+    <div class="table-frame">
+      <table>
+        <thead><tr><th>服务器</th><th>状态</th><th>首选连接</th><th>IP 地址</th><th>用途 / 类型</th><th>系统</th><th><span class="sr-only">操作</span></th></tr></thead>
+        <tbody id="server-rows">${records.map(serverRow).join("")}</tbody>
+      </table>
+      ${records.length ? "" : "<div class=\"empty-state\"><strong>暂无服务器</strong><p>导入现有 Excel 台账，或新增第一台服务器。</p></div>"}
+    </div>`;
+  document.querySelector("#server-filter").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const values = new FormData(event.currentTarget);
+    const params = new URLSearchParams({ q: values.get("q"), status: values.get("status") });
+    const filtered = await request(`/api/servers?${params}`);
+    document.querySelector("#server-rows").innerHTML = filtered.map(serverRow).join("");
+    document.querySelector(".table-frame .empty-state")?.remove();
+    if (!filtered.length) document.querySelector(".table-frame").insertAdjacentHTML("beforeend", "<div class=\"empty-state\"><strong>没有匹配项</strong><p>请调整搜索词或状态筛选。</p></div>");
+  });
+  if (!view.dataset.serverActionsBound) {
+    view.dataset.serverActionsBound = "true";
+    view.addEventListener("click", (event) => {
+      const editButton = event.target.closest("[data-edit-server]");
+      if (editButton) editServer(editButton.dataset.editServer);
+      const deleteButton = event.target.closest("[data-delete-server]");
+      if (deleteButton) deleteServer(deleteButton.dataset.deleteServer);
+      const copyButton = event.target.closest("[data-copy-text]");
+      if (copyButton) copyText(copyButton.dataset.copyText);
+    });
+  }
+}
+
+function serverRow(server) {
+  const address = server.public_ipv4 || server.public_ipv6 || server.private_ip || "—";
+  const methods = (server.access_methods || []).filter((method) => method.enabled !== false).map((method) => `${method.protocol}${method.port ? `:${method.port}` : ""}`).join(" · ");
+  const primary = (server.access_methods || []).find((method) => method.enabled !== false && method.primary);
+  const primaryCommand = primary ? connectionCommand(primary) : "";
+  const primaryAuthMode = primary?.protocol === "SSH" ? sshAuthModeLabels[primary.auth_mode] || "认证方式未指定" : "";
+  return `<tr>
+    <td><strong>${escapeHTML(server.name)}</strong><small class="mono">${escapeHTML(server.id)}</small></td>
+    <td><span class="status-chip">${escapeHTML(server.status || "未标记")}</span></td>
+    <td class="connection-cell"><span class="mono connection-summary">${escapeHTML(primaryCommand || "未设置首选连接")}</span>${primary ? `<small>${escapeHTML(primary.protocol)}${primaryAuthMode ? ` · ${escapeHTML(primaryAuthMode)}` : ""}${methods ? ` · ${escapeHTML(methods)}` : ""}</small>` : ""}</td>
+    <td class="mono">${escapeHTML(address)}</td>
+    <td>${escapeHTML(server.purpose || "—")}<small>${escapeHTML(server.type || "未标记类型")}</small></td>
+    <td>${escapeHTML(server.operating_system || "—")}<small>${escapeHTML(server.os_version || "")}</small></td>
+    <td class="table-actions">${primaryCommand ? `<button class="text-button" type="button" data-copy-text="${escapeHTML(primaryCommand)}" aria-label="复制首选连接信息">复制连接</button>` : ""}<button class="text-button" type="button" data-edit-server="${escapeHTML(server.id)}">详情 / 编辑</button><button class="text-button text-danger" type="button" data-delete-server="${escapeHTML(server.id)}">删除</button></td>
+  </tr>`;
+}
+
+const sshAuthModeLabels = {
+  password: "仅密码",
+  key: "仅密钥",
+  password_and_key: "密码 + 密钥",
+};
+
+const serverFieldGroups = [
+  { title: "基本信息", fields: [
+    ["name", "服务器名称", "required"],
+    ["status", "状态", "select", ["在用", "维护中", "已停用", "已销毁", "未知"]],
+    ["type", "类型", "select", ["云服务器", "物理服务器", "虚拟机", "网络设备", "其他"]],
+    ["purpose", "用途", "wide"], ["id", "服务器 ID"],
+  ] },
+  { title: "网络与位置", fields: [
+    ["public_ipv4", "公网 IPv4"], ["public_ipv6", "公网 IPv6"], ["private_ip", "内网 IP"],
+    ["provider", "服务商"], ["region", "地区 / 机房"], ["owner", "负责人"], ["host_server_id", "宿主机 ID"],
+  ] },
+  { title: "系统与资源", fields: [
+    ["operating_system", "操作系统"], ["os_version", "系统版本"], ["cpu", "CPU"],
+    ["memory_mb", "内存（MB）"], ["disk_gb", "磁盘（GB）"],
+  ] },
+  { title: "运维补充", fields: [
+    ["backup_location", "备份位置", "wide"], ["last_verified", "最后核验日期", "date"],
+    ["notes", "备注", "textarea"],
+  ] },
+];
+
+function renderFieldGroup(title, fields) {
+  return `<section class="form-section"><h3>${escapeHTML(title)}</h3><div class="form-grid">${fields}</div></section>`;
+}
+
+function fieldControl(field, record = {}) {
+  const [name, label, type = "text", choices = [], visibility = ""] = field;
+  const value = normalizeFieldValue(name, record[name] || "");
+  const required = type === "required" ? "required" : "";
+  const inputType = type === "password" || type === "date" ? type : "text";
+  const options = type === "select" ? [...new Set([...choices, ...(value ? [value] : [])])] : [];
+  const control = type === "select"
+    ? `<select name="${name}" ${required}><option value="" hidden ${value ? "" : "selected"}>请选择</option>${options.map((option) => `<option value="${escapeHTML(option)}" ${value === option ? "selected" : ""}>${escapeHTML(option)}</option>`).join("")}</select>`
+    : type === "textarea"
+    ? `<textarea name="${name}" rows="3">${escapeHTML(value)}</textarea>`
+    : type === "password"
+    ? `<div class="secret-control"><input name="${name}" type="password" value="${escapeHTML(value)}" ${required} autocomplete="off"><button class="secret-action" type="button" data-secret-action="toggle" data-secret-name="${name}">显示</button><button class="secret-action" type="button" data-secret-action="copy" data-secret-name="${name}">复制</button></div>`
+    : `<input name="${name}" type="${inputType}" value="${escapeHTML(type === "date" ? value.slice(0, 10) : value)}" ${required} autocomplete="off">`;
+  const visibilityAttribute = visibility ? ` data-field-visibility="${visibility}"` : "";
+  return `<label class="form-field ${type === "wide" || type === "textarea" ? "field-wide" : ""}"${visibilityAttribute}><span>${escapeHTML(label)}</span>${control}</label>`;
+}
+
+function normalizeFieldValue(name, value) {
+  if (value === "请选择") return "";
+  return value;
+}
+
+async function editServer(id = "") {
+  let record = {};
+  if (id) record = await request(`/api/servers/${encodeURIComponent(id)}`);
+  const [basicFields, networkFields, systemFields, operationsFields] = serverFieldGroups.map((group) =>
+    renderFieldGroup(group.title, group.fields.map((field) => fieldControl(field, record)).join("")));
+  openModal(id ? "编辑服务器" : "新增服务器", "server-form", `
+    ${basicFields}${networkFields}
+    <section class="access-method-editor" aria-labelledby="access-method-heading">
+      <div class="section-heading"><div><h3 id="access-method-heading">访问方式</h3><p>一台服务器可以保存多个 SSH、RDP、VNC、WinRM 或 Web Console 连接。凭据会保存到本机 SQLite。</p></div><button class="button button-secondary" id="add-access-method" type="button">新增访问方式</button></div>
+      <div id="access-method-list">${(record.access_methods || []).map((method, index) => accessMethodCard(method, index)).join("")}</div>
+    </section>
+    ${systemFields}${operationsFields}
+    <p class="form-note">凭据保存在本机 SQLite 中，当前版本为明文。MCP 默认只返回台账信息，读取账号和密码需要桌面程序生成的临时授权码。</p>
+    <div class="modal-actions"><button class="button button-secondary" type="button" data-close>取消</button><button class="button button-primary" type="submit">保存服务器</button></div>`);
+  const form = document.querySelector("#server-form");
+  bindAccessMethodEditor(form);
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const payload = Object.fromEntries(new FormData(form));
+    payload.access_methods = collectAccessMethods(form);
+    const result = await request(id ? `/api/servers/${encodeURIComponent(id)}` : "/api/servers", {
+      method: id ? "PUT" : "POST", body: JSON.stringify(payload),
+    });
+    closeModal();
+    notify("服务器已保存");
+    await refreshSummary();
+    await renderSection();
+  });
+}
+
+const accessProtocols = ["SSH", "RDP", "VNC", "WinRM", "Web Console", "Other"];
+
+function accessMethodCard(method = {}, index) {
+  const value = (name) => escapeHTML(method[name] ?? "");
+  const selectedProtocol = method.protocol || "SSH";
+  const selectedAuthMode = method.auth_mode || "password";
+  const summary = `${selectedProtocol}${selectedProtocol === "SSH" ? ` · ${sshAuthModeLabels[selectedAuthMode] || "认证方式未指定"}` : ""}${method.primary ? " · 首选" : ""}`;
+  const command = connectionCommand(method);
+  return `<article class="access-method-card" data-access-method data-id="${value("id")}">
+    <div class="access-method-bar"><button class="access-method-summary" type="button" data-toggle-access aria-expanded="true">${escapeHTML(`访问方式 ${index + 1} · ${summary}`)}</button>
+      <div class="access-method-actions"><button class="text-button" type="button" data-copy-connection>复制连接</button><button class="text-button" type="button" data-copy-input="access_${index}_username">复制账号</button><button class="text-button" type="button" data-copy-input="access_${index}_password">复制密码</button><button class="text-button text-danger" type="button" data-remove-access>删除</button></div>
+    </div>
+    <div class="access-method-content" hidden>
+    <div class="form-grid">
+      <label class="form-field"><span>协议</span><select name="access_${index}_protocol">${accessProtocols.map((protocol) => `<option value="${escapeHTML(protocol)}" ${selectedProtocol === protocol ? "selected" : ""}>${escapeHTML(protocol)}</option>`).join("")}</select></label>
+      <label class="form-field ${selectedProtocol === "SSH" ? "" : "is-hidden"}" data-ssh-auth-field><span>SSH 认证方式</span><select name="access_${index}_auth_mode"><option value="password" ${selectedAuthMode === "password" ? "selected" : ""}>仅密码</option><option value="key" ${selectedAuthMode === "key" ? "selected" : ""}>仅密钥</option><option value="password_and_key" ${selectedAuthMode === "password_and_key" ? "selected" : ""}>密码 + 密钥</option></select></label>
+      <label class="form-field"><span>主机 / 地址</span><input name="access_${index}_host" value="${value("host")}" autocomplete="off"></label>
+      <label class="form-field"><span>端口</span><input name="access_${index}_port" value="${value("port")}" autocomplete="off"></label>
+      <label class="form-field"><span>用户名</span><input name="access_${index}_username" value="${value("username")}" autocomplete="off"></label>
+      <label class="form-field"><span>密码</span><div class="secret-control"><input name="access_${index}_password" type="password" value="${value("password")}" autocomplete="off"><button class="secret-action" type="button" data-secret-action="toggle" data-secret-name="access_${index}_password">显示</button><button class="secret-action" type="button" data-secret-action="copy" data-secret-name="access_${index}_password">复制</button></div></label>
+      <label class="form-field"><span>域 / 工作组</span><input name="access_${index}_domain" value="${value("domain")}" autocomplete="off"></label>
+      <label class="form-field"><span>启用</span><input name="access_${index}_enabled" type="checkbox" ${method.enabled !== false ? "checked" : ""}></label>
+      <label class="form-field"><span>首选方式</span><input name="access_${index}_primary" type="checkbox" ${method.primary ? "checked" : ""}></label>
+      <label class="form-field field-wide"><span>公钥</span><textarea name="access_${index}_public_key" rows="2">${value("public_key")}</textarea></label>
+      <label class="form-field field-wide"><span>私钥</span><textarea name="access_${index}_private_key" rows="3">${value("private_key")}</textarea></label>
+      <label class="form-field"><span>私钥口令</span><div class="secret-control"><input name="access_${index}_key_passphrase" type="password" value="${value("key_passphrase")}" autocomplete="off"><button class="secret-action" type="button" data-secret-action="toggle" data-secret-name="access_${index}_key_passphrase">显示</button><button class="secret-action" type="button" data-secret-action="copy" data-secret-name="access_${index}_key_passphrase">复制</button></div></label>
+      <label class="form-field field-wide"><span>备注</span><textarea name="access_${index}_notes" rows="2">${value("notes")}</textarea></label>
+    </div>
+  </article>`;
+}
+
+function connectionCommand(method = {}) {
+  const host = String(method.host || "").trim();
+  const port = String(method.port || "").trim();
+  const username = String(method.username || "").trim();
+  if (!host) return "";
+  switch (method.protocol) {
+    case "SSH": return `ssh${port ? ` -p ${port}` : ""} ${username ? `${username}@` : ""}${host}`;
+    case "RDP": return `mstsc /v:${host}${port ? `:${port}` : ""}`;
+    case "VNC": return `vnc://${host}${port ? `:${port}` : ""}`;
+    case "WinRM": return `Enter-PSSession -ComputerName ${host}${port ? ` -Port ${port}` : ""}`;
+    case "Web Console": return /^https?:\/\//i.test(host) ? host : `https://${host}${port ? `:${port}` : ""}`;
+    default: return `${host}${port ? `:${port}` : ""}`;
+  }
+}
+
+function bindAccessMethodEditor(form) {
+  const list = form.querySelector("#access-method-list");
+  const add = () => {
+    const index = list.querySelectorAll("[data-access-method]").length;
+    list.insertAdjacentHTML("beforeend", accessMethodCard({ protocol: "SSH", enabled: true }, index));
+    const card = list.lastElementChild;
+    card.querySelector("[data-remove-access]").addEventListener("click", () => card.remove());
+    bindSecretControls(card);
+    bindAccessMethodActions(card);
+    bindSSHAuthVisibility(card);
+  };
+  form.querySelector("#add-access-method").addEventListener("click", add);
+  list.querySelectorAll("[data-remove-access]").forEach((button) => button.addEventListener("click", () => button.closest("[data-access-method]").remove()));
+  list.querySelectorAll("[data-access-method]").forEach((card) => {
+    bindAccessMethodActions(card);
+    bindSSHAuthVisibility(card);
+  });
+  if (!list.children.length) add();
+}
+
+function collectAccessMethods(form) {
+  return [...form.querySelectorAll("[data-access-method]")].map((card) => {
+    const value = (suffix) => card.querySelector(`[name$="_${suffix}"]`)?.value || "";
+    return {
+      id: card.dataset.id || "",
+      protocol: value("protocol"), host: value("host"), port: value("port"), username: value("username"),
+      auth_mode: value("auth_mode"),
+      password: value("password"), domain: value("domain"), public_key: value("public_key"),
+      private_key: value("private_key"), key_passphrase: value("key_passphrase"), notes: value("notes"),
+      enabled: Boolean(card.querySelector('[name$="_enabled"]')?.checked),
+      primary: Boolean(card.querySelector('[name$="_primary"]')?.checked),
+    };
+  });
+}
+
+function bindAccessMethodActions(card) {
+  card.querySelector("[data-toggle-access]")?.addEventListener("click", () => {
+    const content = card.querySelector(".access-method-content");
+    if (content) {
+      content.hidden = !content.hidden;
+      card.querySelector("[data-toggle-access]")?.setAttribute("aria-expanded", String(!content.hidden));
+    }
+  });
+  card.querySelector("[data-copy-connection]")?.addEventListener("click", () => {
+    const value = (suffix) => card.querySelector(`[name$="_${suffix}"]`)?.value || "";
+    copyText(connectionCommand({ protocol: value("protocol"), host: value("host"), port: value("port"), username: value("username") }));
+  });
+  card.querySelectorAll("[data-copy-input]").forEach((button) => button.addEventListener("click", () => {
+    const input = card.querySelector(`[name="${CSS.escape(button.dataset.copyInput)}"]`);
+    if (input?.value) copyText(input.value);
+    else notify("当前没有可复制的内容", true);
+  }));
+}
+
+function bindSSHAuthVisibility(card) {
+  const protocol = card.querySelector('[name$="_protocol"]');
+  const authField = card.querySelector("[data-ssh-auth-field]");
+  protocol?.addEventListener("change", () => authField?.classList.toggle("is-hidden", protocol.value !== "SSH"));
+}
+
+async function copyText(value) {
+  if (!value) {
+    notify("当前没有可复制的内容", true);
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(value);
+    notify("已复制到剪贴板");
+  } catch {
+    notify("复制失败，请检查桌面应用的剪贴板权限", true);
+  }
+}
+
+async function deleteServer(id) {
+  if (!window.confirm("删除服务器前会自动创建备份。确认删除这台服务器吗？")) return;
+  await request(`/api/servers/${encodeURIComponent(id)}`, { method: "DELETE" });
+  notify("服务器已删除，删除前备份已创建");
+  await refreshSummary();
+  await renderSection();
+}
+
+async function renderApplications() {
+  const applications = await request("/api/applications");
+  view.innerHTML = `
+    <div class="view-heading"><div><h2>应用清单</h2><p>记录部署信息，并关联所属服务器。</p></div></div>
+    <form class="filter-bar" id="application-filter">
+      <label class="search-field"><span>搜索</span><input name="q" type="search" placeholder="名称、用途、地址或服务器" autocomplete="off"></label>
+      <button class="button button-secondary" type="submit">筛选</button>
+    </form>
+    <div class="table-frame">
+      <table><thead><tr><th>应用</th><th>状态</th><th>访问地址</th><th>所属服务器</th><th>用途</th><th>部署方式</th><th><span class="sr-only">操作</span></th></tr></thead>
+      <tbody id="application-rows">${applications.map(applicationRow).join("")}</tbody></table>
+      ${applications.length ? "" : "<div class=\"empty-state\"><strong>暂无应用</strong><p>可以新增应用并关联服务器。</p></div>"}
+    </div>`;
+  document.querySelector("#application-filter").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const params = new URLSearchParams({ q: new FormData(event.currentTarget).get("q") });
+    const filtered = await request(`/api/applications?${params}`);
+    document.querySelector("#application-rows").innerHTML = filtered.map(applicationRow).join("");
+    document.querySelector(".table-frame .empty-state")?.remove();
+    if (!filtered.length) document.querySelector(".table-frame").insertAdjacentHTML("beforeend", "<div class=\"empty-state\"><strong>没有匹配项</strong><p>请调整搜索词。</p></div>");
+    bindApplicationActions();
+  });
+  bindApplicationActions();
+}
+
+function applicationRow(application) {
+  return `<tr>
+    <td><strong>${escapeHTML(application.name)}</strong><small class="mono">${escapeHTML(application.id)}</small></td>
+    <td><span class="status-chip">${escapeHTML(application.status || "未标记")}</span></td>
+    <td class="mono">${escapeHTML(application.url || application.port || "—")}</td>
+    <td>${escapeHTML(application.server_name || "未关联")}</td>
+    <td>${escapeHTML(application.purpose || "—")}</td>
+    <td>${escapeHTML(application.deployment_mode || "—")}</td>
+    <td class="table-actions"><button class="text-button" type="button" data-edit-application="${escapeHTML(application.id)}">详情 / 编辑</button><button class="text-button text-danger" type="button" data-delete-application="${escapeHTML(application.id)}">删除</button></td>
+  </tr>`;
+}
+
+function bindApplicationActions() {
+  view.querySelectorAll("[data-edit-application]").forEach((button) => button.addEventListener("click", () => editApplication(button.dataset.editApplication)));
+  view.querySelectorAll("[data-delete-application]").forEach((button) => button.addEventListener("click", () => deleteApplication(button.dataset.deleteApplication)));
+}
+
+const applicationFieldGroups = [
+  { title: "基本信息", fields: [
+    ["name", "应用名称", "required"], ["status", "状态"], ["purpose", "用途", "wide"], ["id", "应用 ID"],
+  ] },
+  { title: "连接信息", fields: [
+    ["server_id", "所属服务器", "server-select"], ["url", "域名 / 访问地址"], ["port", "对外端口"],
+    ["admin_username", "应用管理员账号"], ["admin_secret", "应用管理员密码", "password"],
+  ] },
+  { title: "部署信息", fields: [
+    ["deployment_mode", "部署方式"], ["platform", "平台 / 镜像版本"], ["data_directory", "数据目录"],
+    ["config_directory", "配置目录"], ["dependencies", "数据库 / 关键依赖", "wide"],
+  ] },
+  { title: "运维补充", fields: [
+    ["backup_method", "备份方式"], ["auto_update", "自动更新"], ["runbook", "部署脚本 / 运行手册", "wide"],
+    ["last_verified", "最后核验日期", "date"], ["notes", "备注", "textarea"],
+  ] },
+];
+
+async function applicationFieldControl(field, record, servers) {
+  const [name, label, type = "text"] = field;
+  if (type === "server-select") {
+    const options = [`<option value="">未关联</option>`, ...servers.map((server) => `<option value="${escapeHTML(server.id)}" ${server.id === record.server_id ? "selected" : ""}>${escapeHTML(server.name)} · ${escapeHTML(server.id)}</option>`)].join("");
+    return `<label class="form-field"><span>${escapeHTML(label)}</span><select name="server_id">${options}</select></label>`;
+  }
+  return fieldControl(field, record);
+}
+
+async function editApplication(id = "") {
+  const [record, servers] = await Promise.all([
+    id ? request(`/api/applications/${encodeURIComponent(id)}`) : Promise.resolve({}),
+    request("/api/servers"),
+  ]);
+  const controls = await Promise.all(applicationFieldGroups.map(async (group) => {
+    const fields = await Promise.all(group.fields.map((field) => applicationFieldControl(field, record, servers)));
+    return renderFieldGroup(group.title, fields.join(""));
+  }));
+  openModal(id ? "编辑应用" : "新增应用", "application-form", `
+    ${controls.join("")}
+    <p class="form-note">应用账号信息会保存在本机 SQLite 中。MCP 的普通搜索只返回应用元数据，读取账号和密码需要桌面程序生成的临时授权码。</p>
+    <div class="modal-actions"><button class="button button-secondary" type="button" data-close>取消</button><button class="button button-primary" type="submit">保存应用</button></div>`);
+  const form = document.querySelector("#application-form");
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const payload = Object.fromEntries(new FormData(form));
+    await request(id ? `/api/applications/${encodeURIComponent(id)}` : "/api/applications", {
+      method: id ? "PUT" : "POST", body: JSON.stringify(payload),
+    });
+    closeModal();
+    notify("应用已保存");
+    await refreshSummary();
+    await renderSection();
+  });
+}
+
+async function deleteApplication(id) {
+  if (!window.confirm("删除应用记录吗？删除前会自动创建备份。")) return;
+  await request(`/api/applications/${encodeURIComponent(id)}`, { method: "DELETE" });
+  notify("应用已删除，删除前备份已创建");
+  await refreshSummary();
+  await renderSection();
+}
+
+async function renderBackups() {
+  const backups = await request("/api/backups");
+  view.innerHTML = `
+    <div class="view-heading"><div><h2>MCP 凭据临时授权</h2><p>需要 Agent 读取账号或密码时，在此生成一次性授权码。授权码五分钟内有效。</p></div><button class="button button-primary" id="create-mcp-code" type="button">生成授权码</button></div>
+    <div id="mcp-authorization-result" class="import-panel"><p>未生成授权码。</p></div>
+    <div class="view-heading section-heading"><div><h2>SQLite 备份</h2><p>每日保留最近 14 份；删除记录前会另建手动备份。</p></div><button class="button button-secondary" id="create-backup" type="button">立即备份</button></div>
+    <div class="table-frame"><table><thead><tr><th>文件</th><th>类型</th><th>创建时间</th><th>大小</th><th><span class="sr-only">操作</span></th></tr></thead>
+      <tbody>${backups.map(backupRow).join("")}</tbody></table>
+      ${backups.length ? "" : "<div class=\"empty-state\"><strong>暂无备份</strong><p>启动本机台账后会创建每日备份。</p></div>"}
+    </div>
+    <div class="recovery-note"><h3>备份与恢复</h3><p>备份包含台账中的密码，并以明文保存。请将下载的备份复制到另一块磁盘或受控存储位置。</p><p>恢复时先关闭台账程序，再运行项目 README 中的 <code>-restore</code> 命令。恢复前会校验数据库，当前文件会保留为 <code>.pre-restore</code>。</p></div>`;
+  document.querySelector("#create-mcp-code").addEventListener("click", createMCPAuthorization);
+  document.querySelector("#create-backup").addEventListener("click", createBackup);
+}
+
+async function createMCPAuthorization() {
+  const result = await request("/api/mcp/authorization", { method: "POST" });
+  document.querySelector("#mcp-authorization-result").innerHTML = `<div class="success-panel"><strong>临时授权码</strong><p class="mono authorization-code">${escapeHTML(result.code)}</p><p>请将此码提供给当前 Agent。五分钟后过期。新码生成后，旧码立即失效。</p></div>`;
+}
+
+function backupRow(backup) {
+  return `<tr><td><strong class="mono">${escapeHTML(backup.name)}</strong></td><td>${backup.kind === "daily" ? "每日" : "手动"}</td><td>${escapeHTML(formatDate(backup.created_at))}</td><td>${formatBytes(backup.size)}</td><td><a class="text-button" href="/api/backups/${encodeURIComponent(backup.name)}" download>下载</a></td></tr>`;
+}
+
+async function createBackup() {
+  await request("/api/backups", { method: "POST" });
+  notify("备份已创建并通过完整性检查");
+  await refreshSummary();
+  await renderBackups();
+}
+
+async function previewImport(event) {
+  event.preventDefault();
+  const formData = new FormData(event.currentTarget);
+  const preview = await request("/api/import/preview", { method: "POST", body: formData });
+  state.pendingImportToken = preview.token;
+  const warnings = preview.warnings.map((warning) => `<li>${escapeHTML(warning)}</li>`).join("");
+  const servers = preview.servers.map((server) => `<tr><td>${escapeHTML(server.name)}</td><td class="mono">${escapeHTML(server.id)}</td><td>${escapeHTML(server.status)}</td><td>${escapeHTML(server.public_ipv4 || "—")}</td></tr>`).join("");
+  const applications = preview.applications.map((application) => `<tr><td>${escapeHTML(application.name)}</td><td class="mono">${escapeHTML(application.id)}</td><td>${escapeHTML(application.server_id || "未关联")}</td><td>${escapeHTML(application.url || "—")}</td></tr>`).join("");
+  document.querySelector("#import-result").innerHTML = `
+    <div class="import-preview">
+      <div class="preview-heading"><strong>预览结果</strong><span>${preview.server_count} 台服务器 · ${preview.application_count} 个应用</span></div>
+      ${warnings ? `<ul class="warning-list">${warnings}</ul>` : ""}
+      <details><summary>服务器（${preview.server_count}）</summary><div class="preview-table"><table><thead><tr><th>名称</th><th>ID</th><th>状态</th><th>公网 IPv4</th></tr></thead><tbody>${servers}</tbody></table></div></details>
+      <details><summary>应用（${preview.application_count}）</summary><div class="preview-table"><table><thead><tr><th>名称</th><th>ID</th><th>服务器 ID</th><th>访问地址</th></tr></thead><tbody>${applications}</tbody></table></div></details>
+      <div class="modal-actions"><button class="button button-secondary" id="cancel-import" type="button">取消预览</button><button class="button button-primary" id="commit-import" type="button">确认导入</button></div>
+    </div>`;
+  document.querySelector("#cancel-import").addEventListener("click", () => {
+    state.pendingImportToken = "";
+    document.querySelector("#import-result").replaceChildren();
+  });
+  document.querySelector("#commit-import").addEventListener("click", commitImport);
+}
+
+async function commitImport() {
+  if (!state.pendingImportToken) return;
+  const result = await request("/api/import/commit", {
+    method: "POST", body: JSON.stringify({ token: state.pendingImportToken }),
+  });
+  state.pendingImportToken = "";
+  document.querySelector("#import-result").innerHTML = `<div class="success-panel"><strong>导入完成</strong><p>新增 ${result.servers_added} 台服务器、${result.applications_added} 个应用，跳过 ${result.skipped} 条记录。</p></div>`;
+  notify("工作簿数据已导入");
+  await refreshSummary();
+}
+
+function openModal(title, formID, body) {
+  modalContent.innerHTML = `<form id="${formID}" class="record-form"><div class="modal-heading"><div><p class="eyebrow">INFRASTRUCTURE INVENTORY</p><h2 id="modal-title">${escapeHTML(title)}</h2></div><button class="icon-button" type="button" data-close aria-label="关闭">×</button></div>${body}</form>`;
+  modal.showModal();
+  modalContent.querySelectorAll("[data-close]").forEach((button) => button.addEventListener("click", closeModal));
+  bindSecretControls(modalContent);
+}
+
+function bindSecretControls(container) {
+  container.querySelectorAll("[data-secret-action]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      const input = container.querySelector(`[name="${CSS.escape(button.dataset.secretName)}"]`);
+      if (!input) return;
+      if (button.dataset.secretAction === "toggle") {
+        const visible = input.type === "text";
+        input.type = visible ? "password" : "text";
+        button.textContent = visible ? "显示" : "隐藏";
+        return;
+      }
+      if (!input.value) {
+        notify("当前没有可复制的内容", true);
+        return;
+      }
+      try {
+        await navigator.clipboard.writeText(input.value);
+      } catch {
+        const temporary = document.createElement("textarea");
+        temporary.value = input.value;
+        temporary.style.position = "fixed";
+        temporary.style.opacity = "0";
+        container.appendChild(temporary);
+        temporary.select();
+        const copied = document.execCommand("copy");
+        temporary.remove();
+        if (!copied) {
+          notify("复制失败，请手动选择并复制", true);
+          return;
+        }
+      }
+      const originalText = button.textContent;
+      button.textContent = "已复制";
+      window.setTimeout(() => { button.textContent = originalText; }, 1400);
+    });
+  });
+}
+
+function closeModal() {
+  if (modal.open) modal.close();
+}
+
+document.querySelectorAll(".nav-item").forEach((button) => button.addEventListener("click", () => setSection(button.dataset.section)));
+document.querySelector("#primary-action").addEventListener("click", () => {
+  if (state.section === "servers") editServer();
+  if (state.section === "applications") editApplication();
+  if (state.section === "backups") createBackup();
+});
+modal.addEventListener("click", (event) => {
+  if (event.target === modal) closeModal();
+});
+modal.addEventListener("close", () => modalContent.replaceChildren());
+
+refreshSummary().then(() => setSection("servers"));

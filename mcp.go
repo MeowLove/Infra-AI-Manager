@@ -1,0 +1,497 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+	"sync"
+	"time"
+)
+
+type mcpRequest struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      json.RawMessage `json:"id"`
+	Method  string          `json:"method"`
+	Params  json.RawMessage `json:"params"`
+}
+
+type mcpResponse struct {
+	JSONRPC string       `json:"jsonrpc"`
+	ID      any          `json:"id"`
+	Result  any          `json:"result,omitempty"`
+	Error   *mcpRPCError `json:"error,omitempty"`
+}
+
+type mcpRPCError struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+}
+
+type mcpToolResult struct {
+	Content []map[string]string `json:"content"`
+	IsError bool                `json:"isError,omitempty"`
+}
+
+type serverListResult struct {
+	Name          string                       `json:"name"`
+	Status        string                       `json:"status"`
+	Type          string                       `json:"type"`
+	Purpose       string                       `json:"purpose"`
+	PublicIPv4    string                       `json:"public_ipv4"`
+	PublicIPv6    string                       `json:"public_ipv6"`
+	PrivateIP     string                       `json:"private_ip"`
+	AccessMethods []accessMethodMetadataResult `json:"access_methods"`
+}
+
+type serverMetadataResult struct {
+	ID              string                       `json:"id"`
+	Name            string                       `json:"name"`
+	Status          string                       `json:"status"`
+	Type            string                       `json:"type"`
+	Purpose         string                       `json:"purpose"`
+	PublicIPv4      string                       `json:"public_ipv4"`
+	PublicIPv6      string                       `json:"public_ipv6"`
+	PrivateIP       string                       `json:"private_ip"`
+	AccessMethods   []accessMethodMetadataResult `json:"access_methods"`
+	HostServerID    string                       `json:"host_server_id"`
+	Provider        string                       `json:"provider"`
+	Region          string                       `json:"region"`
+	Owner           string                       `json:"owner"`
+	OperatingSystem string                       `json:"operating_system"`
+	OSVersion       string                       `json:"os_version"`
+	SSHPort         string                       `json:"ssh_port"`
+	LoginMethod     string                       `json:"login_method"`
+	CPU             string                       `json:"cpu"`
+	MemoryMB        string                       `json:"memory_mb"`
+	DiskGB          string                       `json:"disk_gb"`
+	BackupLocation  string                       `json:"backup_location"`
+	LastVerified    string                       `json:"last_verified"`
+	Notes           string                       `json:"notes"`
+	CreatedAt       string                       `json:"created_at"`
+	UpdatedAt       string                       `json:"updated_at"`
+}
+
+type accessMethodMetadataResult struct {
+	ID       string `json:"id"`
+	Protocol string `json:"protocol"`
+	AuthMode string `json:"auth_mode"`
+	Host     string `json:"host"`
+	Port     string `json:"port"`
+	Domain   string `json:"domain"`
+	Primary  string `json:"primary"`
+	Notes    string `json:"notes"`
+}
+
+type serverAccessResult struct {
+	ID            string                     `json:"id"`
+	Name          string                     `json:"name"`
+	PublicIPv4    string                     `json:"public_ipv4"`
+	PublicIPv6    string                     `json:"public_ipv6"`
+	PrivateIP     string                     `json:"private_ip"`
+	AccessMethods []serverAccessMethodResult `json:"access_methods"`
+}
+
+type serverAccessMethodResult struct {
+	ID            string `json:"id"`
+	Protocol      string `json:"protocol"`
+	AuthMode      string `json:"auth_mode"`
+	Host          string `json:"host"`
+	Port          string `json:"port"`
+	Username      string `json:"username"`
+	Domain        string `json:"domain"`
+	Primary       string `json:"primary"`
+	Password      string `json:"password"`
+	PublicKey     string `json:"public_key"`
+	PrivateKey    string `json:"private_key"`
+	KeyPassphrase string `json:"key_passphrase"`
+	LastVerified  string `json:"last_verified"`
+	Notes         string `json:"notes"`
+}
+
+type applicationMetadataResult struct {
+	ID              string `json:"id"`
+	Name            string `json:"name"`
+	Status          string `json:"status"`
+	Purpose         string `json:"purpose"`
+	ServerID        string `json:"server_id"`
+	ServerName      string `json:"server_name"`
+	URL             string `json:"url"`
+	Port            string `json:"port"`
+	DeploymentMode  string `json:"deployment_mode"`
+	Platform        string `json:"platform"`
+	DataDirectory   string `json:"data_directory"`
+	ConfigDirectory string `json:"config_directory"`
+	Dependencies    string `json:"dependencies"`
+	BackupMethod    string `json:"backup_method"`
+	AutoUpdate      string `json:"auto_update"`
+	Runbook         string `json:"runbook"`
+	LastVerified    string `json:"last_verified"`
+	Notes           string `json:"notes"`
+	CreatedAt       string `json:"created_at"`
+	UpdatedAt       string `json:"updated_at"`
+}
+
+type applicationAccessResult struct {
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	ServerID      string `json:"server_id"`
+	ServerName    string `json:"server_name"`
+	URL           string `json:"url"`
+	Port          string `json:"port"`
+	AdminUsername string `json:"admin_username"`
+	AdminSecret   string `json:"admin_secret"`
+}
+
+type credentialUnlockResult struct {
+	Status    string `json:"status"`
+	ExpiresIn string `json:"expires_in"`
+}
+
+type mcpServer struct {
+	store           *Store
+	authorizationMu sync.Mutex
+	authorizedUntil time.Time
+}
+
+func runMCP(dataDir string) error {
+	server, err := newReadOnlyMCPServer(dataDir)
+	if err != nil {
+		return err
+	}
+	defer server.store.DB.Close()
+	return serveStdioMCP(context.Background(), os.Stdin, os.Stdout, server.handle)
+}
+
+func serveStdioMCP(ctx context.Context, input io.Reader, output io.Writer, handler func(context.Context, mcpRequest) (any, *mcpRPCError, bool)) error {
+	scanner := bufio.NewScanner(input)
+	scanner.Buffer(make([]byte, 64*1024), 8*1024*1024)
+	writer := bufio.NewWriter(output)
+	for scanner.Scan() {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		var request mcpRequest
+		if err := json.Unmarshal(scanner.Bytes(), &request); err != nil {
+			if err := writeMCPResponse(writer, mcpResponse{JSONRPC: "2.0", ID: nil, Error: &mcpRPCError{Code: -32700, Message: "Parse error"}}); err != nil {
+				return err
+			}
+			continue
+		}
+		if request.JSONRPC != "2.0" || request.Method == "" {
+			if len(request.ID) != 0 {
+				if err := writeMCPResponse(writer, mcpResponse{JSONRPC: "2.0", ID: requestID(request.ID), Error: &mcpRPCError{Code: -32600, Message: "Invalid request"}}); err != nil {
+					return err
+				}
+			}
+			continue
+		}
+		result, rpcError, notification := handler(ctx, request)
+		if notification || len(request.ID) == 0 || string(request.ID) == "null" {
+			continue
+		}
+		response := mcpResponse{JSONRPC: "2.0", ID: requestID(request.ID), Result: result, Error: rpcError}
+		if err := writeMCPResponse(writer, response); err != nil {
+			return err
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		return fmt.Errorf("read MCP input: %w", err)
+	}
+	return nil
+}
+
+func writeMCPResponse(writer *bufio.Writer, response mcpResponse) error {
+	encoded, err := json.Marshal(response)
+	if err != nil {
+		return fmt.Errorf("encode MCP response: %w", err)
+	}
+	if _, err := writer.Write(append(encoded, '\n')); err != nil {
+		return fmt.Errorf("write MCP response: %w", err)
+	}
+	return writer.Flush()
+}
+
+func requestID(raw json.RawMessage) any {
+	var value any
+	if err := json.Unmarshal(raw, &value); err != nil {
+		return nil
+	}
+	return value
+}
+
+func (s *mcpServer) handle(ctx context.Context, request mcpRequest) (any, *mcpRPCError, bool) {
+	if strings.HasPrefix(request.Method, "notifications/") {
+		return nil, nil, true
+	}
+	switch request.Method {
+	case "initialize":
+		var params struct {
+			ProtocolVersion string `json:"protocolVersion"`
+		}
+		_ = json.Unmarshal(request.Params, &params)
+		version := params.ProtocolVersion
+		if version == "" {
+			version = "2025-11-25"
+		}
+		return map[string]any{
+			"protocolVersion": version,
+			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
+			"serverInfo":      map[string]string{"name": "infra-ai-manager", "version": "0.1.0"},
+			"instructions":    "Use list_servers, search_servers, or search_applications for inventory metadata. To read credentials, ask the user for a desktop authorization code, call unlock_credentials, then call get_server_access or get_application_access.",
+		}, nil, false
+	case "ping":
+		return map[string]any{}, nil, false
+	case "tools/list":
+		return map[string]any{"tools": mcpToolDefinitions()}, nil, false
+	case "tools/call":
+		result, err := s.callTool(ctx, request.Params)
+		if err != nil {
+			return mcpToolResult{Content: []map[string]string{{"type": "text", "text": err.Error()}}, IsError: true}, nil, false
+		}
+		return result, nil, false
+	default:
+		return nil, &mcpRPCError{Code: -32601, Message: "Method not found"}, false
+	}
+}
+
+func mcpToolDefinitions() []map[string]any {
+	return []map[string]any{
+		{
+			"name":        "list_servers",
+			"description": "List server names, IP addresses, purposes, statuses, types, and enabled connection methods with SSH authentication mode. Never returns account credentials.",
+			"inputSchema": objectSchema(map[string]any{}, nil),
+		},
+		{
+			"name":        "search_servers",
+			"description": "Search server metadata by hostname, server ID, IP address, purpose, provider, or region. Results include non-secret connection protocol and SSH authentication mode. Credential fields are omitted. Use get_server_access after authorization to read credentials.",
+			"inputSchema": objectSchema(map[string]any{"query": stringSchema("Hostname, server ID, IP address, purpose, provider, or region")}, []string{"query"}),
+		},
+		{
+			"name":        "search_applications",
+			"description": "Search application metadata. Account and password fields are omitted. Use get_application_access after authorization to read credentials.",
+			"inputSchema": objectSchema(map[string]any{
+				"query":     stringSchema("Optional application name, application ID, purpose, URL, or server name search text"),
+				"server_id": stringSchema("Optional server ID to limit results"),
+			}, nil),
+		},
+		{
+			"name":        "unlock_credentials",
+			"description": "Unlock credential queries in this MCP process for five minutes using the short-lived code shown by the desktop application. Ask the user for the code first.",
+			"inputSchema": objectSchema(map[string]any{"code": stringSchema("Short-lived code shown by the desktop app")}, []string{"code"}),
+		},
+		{
+			"name":        "get_server_access",
+			"description": "Return all enabled connection methods, usernames, and secrets for one uniquely matched server. Each SSH method includes auth_mode: password, key, or password_and_key. Provide a full hostname, server ID, or IP address. Optionally set protocol to SSH, RDP, VNC, Web Console, WinRM, or Other. Requires temporary authorization.",
+			"inputSchema": objectSchema(map[string]any{"query": stringSchema("Full hostname, server ID, or public/private IPv4 or IPv6 address"), "protocol": stringSchema("Optional protocol filter such as SSH, RDP, VNC, Web Console, WinRM, or Other")}, []string{"query"}),
+		},
+		{
+			"name":        "get_application_access",
+			"description": "Return login details for one uniquely matched application. Prefer the application ID returned by search_applications. Requires temporary authorization.",
+			"inputSchema": objectSchema(map[string]any{"query": stringSchema("Search by application name, application ID, purpose, URL, or server name. Prefer the application ID from search_applications to identify one result.")}, []string{"query"}),
+		},
+	}
+}
+
+func objectSchema(properties map[string]any, required []string) map[string]any {
+	schema := map[string]any{"type": "object", "properties": properties, "additionalProperties": false}
+	if len(required) > 0 {
+		schema["required"] = required
+	}
+	return schema
+}
+
+func stringSchema(description string) map[string]string {
+	return map[string]string{"type": "string", "description": description}
+}
+
+func (s *mcpServer) callTool(ctx context.Context, raw json.RawMessage) (mcpToolResult, error) {
+	var params struct {
+		Name      string          `json:"name"`
+		Arguments json.RawMessage `json:"arguments"`
+	}
+	if err := json.Unmarshal(raw, &params); err != nil {
+		return mcpToolResult{}, errors.New("tool call arguments are invalid")
+	}
+	var args map[string]string
+	if len(params.Arguments) > 0 {
+		if err := json.Unmarshal(params.Arguments, &args); err != nil {
+			return mcpToolResult{}, errors.New("tool call arguments must be strings")
+		}
+	}
+	var value any
+	switch params.Name {
+	case "list_servers":
+		servers, err := s.store.ListServers(ctx, "", "")
+		if err != nil {
+			return mcpToolResult{}, err
+		}
+		items := make([]serverListResult, 0, len(servers))
+		for _, server := range servers {
+			items = append(items, serverListResult{
+				Name: server.Name, Status: server.Status, Type: server.Type, Purpose: server.Purpose,
+				PublicIPv4: server.PublicIPv4, PublicIPv6: server.PublicIPv6, PrivateIP: server.PrivateIP,
+				AccessMethods: accessMethodMetadata(server.AccessMethods),
+			})
+		}
+		value = items
+	case "search_servers":
+		query := strings.TrimSpace(args["query"])
+		if query == "" {
+			return mcpToolResult{}, errors.New("search_servers requires a query. Use list_servers to see all servers")
+		}
+		servers, err := s.store.ListServers(ctx, query, "")
+		if err != nil {
+			return mcpToolResult{}, err
+		}
+		items := make([]serverMetadataResult, 0, len(servers))
+		for _, server := range servers {
+			items = append(items, serverMetadata(server))
+		}
+		value = items
+	case "search_applications":
+		applications, err := s.store.ListApplications(ctx, strings.TrimSpace(args["query"]), strings.TrimSpace(args["server_id"]))
+		if err != nil {
+			return mcpToolResult{}, err
+		}
+		items := make([]applicationMetadataResult, 0, len(applications))
+		for _, application := range applications {
+			items = append(items, applicationMetadata(application))
+		}
+		value = items
+	case "unlock_credentials":
+		hash := sha256.Sum256([]byte(strings.TrimSpace(args["code"])))
+		valid, err := s.store.VerifyMCPAuthorization(ctx, hex.EncodeToString(hash[:]), time.Now())
+		if err != nil {
+			return mcpToolResult{}, err
+		}
+		if !valid {
+			return mcpToolResult{}, errors.New("authorization code is invalid or expired. Generate a new code in the desktop app")
+		}
+		s.authorizationMu.Lock()
+		s.authorizedUntil = time.Now().Add(5 * time.Minute)
+		s.authorizationMu.Unlock()
+		value = credentialUnlockResult{Status: "authorized", ExpiresIn: "5 minutes"}
+	case "get_server_access":
+		if !s.credentialsAuthorized() {
+			return mcpToolResult{}, errors.New("credential access is not authorized. Ask the user for the code shown by the desktop app, then call unlock_credentials")
+		}
+		servers, err := s.store.ListServersByAccessQuery(ctx, args["query"])
+		if err != nil {
+			return mcpToolResult{}, err
+		}
+		if len(servers) != 1 {
+			return mcpToolResult{}, fmt.Errorf("matched %d servers. Use search_servers to find the full hostname, server ID, or IP", len(servers))
+		}
+		server := servers[0]
+		value = serverAccessMetadata(server, strings.TrimSpace(args["protocol"]))
+	case "get_application_access":
+		if !s.credentialsAuthorized() {
+			return mcpToolResult{}, errors.New("credential access is not authorized. Ask the user for the code shown by the desktop app, then call unlock_credentials")
+		}
+		query := strings.TrimSpace(args["query"])
+		if query == "" {
+			return mcpToolResult{}, errors.New("get_application_access requires a query. Use search_applications to find the application ID")
+		}
+		applications := make([]Application, 0, 1)
+		if application, err := s.store.GetApplication(ctx, query); err == nil {
+			applications = append(applications, application)
+		} else if !errors.Is(err, ErrNotFound) {
+			return mcpToolResult{}, err
+		} else {
+			var listErr error
+			applications, listErr = s.store.ListApplications(ctx, query, "")
+			if listErr != nil {
+				return mcpToolResult{}, listErr
+			}
+		}
+		if len(applications) != 1 {
+			return mcpToolResult{}, fmt.Errorf("matched %d applications. Use search_applications to find the application ID", len(applications))
+		}
+		application := applications[0]
+		value = applicationAccessResult{
+			ID: application.ID, Name: application.Name, ServerID: application.ServerID,
+			ServerName: application.ServerName, URL: application.URL, Port: application.Port,
+			AdminUsername: application.AdminUsername, AdminSecret: application.AdminSecret,
+		}
+	default:
+		return mcpToolResult{}, fmt.Errorf("unknown tool %q", params.Name)
+	}
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		return mcpToolResult{}, fmt.Errorf("encode tool result: %w", err)
+	}
+	return mcpToolResult{Content: []map[string]string{{"type": "text", "text": string(encoded)}}}, nil
+}
+
+func (s *mcpServer) credentialsAuthorized() bool {
+	s.authorizationMu.Lock()
+	defer s.authorizationMu.Unlock()
+	return time.Now().Before(s.authorizedUntil)
+}
+
+func serverMetadata(server Server) serverMetadataResult {
+	return serverMetadataResult{
+		ID: server.ID, Name: server.Name, Status: server.Status, Type: server.Type, Purpose: server.Purpose,
+		PublicIPv4: server.PublicIPv4, PublicIPv6: server.PublicIPv6, PrivateIP: server.PrivateIP,
+		AccessMethods: accessMethodMetadata(server.AccessMethods), HostServerID: server.HostServerID,
+		Provider: server.Provider, Region: server.Region, Owner: server.Owner,
+		OperatingSystem: server.OperatingSystem, OSVersion: server.OSVersion,
+		SSHPort: server.SSHPort, LoginMethod: server.LoginMethod, CPU: server.CPU,
+		MemoryMB: server.MemoryMB, DiskGB: server.DiskGB, BackupLocation: server.BackupLocation,
+		LastVerified: server.LastVerified, Notes: server.Notes,
+		CreatedAt: server.CreatedAt, UpdatedAt: server.UpdatedAt,
+	}
+}
+
+func accessMethodMetadata(methods []ServerAccessMethod) []accessMethodMetadataResult {
+	items := make([]accessMethodMetadataResult, 0, len(methods))
+	for _, method := range methods {
+		if !method.Enabled {
+			continue
+		}
+		items = append(items, accessMethodMetadataResult{
+			ID: method.ID, Protocol: method.Protocol, AuthMode: method.AuthMode, Host: method.Host, Port: method.Port,
+			Domain: method.Domain, Primary: fmt.Sprintf("%t", method.Primary), Notes: method.Notes,
+		})
+	}
+	return items
+}
+
+func serverAccessMetadata(server Server, protocol string) serverAccessResult {
+	methods := make([]serverAccessMethodResult, 0, len(server.AccessMethods))
+	for _, method := range server.AccessMethods {
+		if !method.Enabled || (protocol != "" && !strings.EqualFold(method.Protocol, protocol)) {
+			continue
+		}
+		methods = append(methods, serverAccessMethodResult{
+			ID: method.ID, Protocol: method.Protocol, AuthMode: method.AuthMode, Host: method.Host, Port: method.Port,
+			Username: method.Username, Domain: method.Domain, Primary: fmt.Sprintf("%t", method.Primary),
+			Password: method.Password, PublicKey: method.PublicKey, PrivateKey: method.PrivateKey,
+			KeyPassphrase: method.KeyPassphrase, LastVerified: method.LastVerified, Notes: method.Notes,
+		})
+	}
+	return serverAccessResult{
+		ID: server.ID, Name: server.Name, PublicIPv4: server.PublicIPv4, PublicIPv6: server.PublicIPv6,
+		PrivateIP: server.PrivateIP, AccessMethods: methods,
+	}
+}
+
+func applicationMetadata(application Application) applicationMetadataResult {
+	return applicationMetadataResult{
+		ID: application.ID, Name: application.Name, Status: application.Status, Purpose: application.Purpose,
+		ServerID: application.ServerID, ServerName: application.ServerName, URL: application.URL, Port: application.Port,
+		DeploymentMode: application.DeploymentMode, Platform: application.Platform,
+		DataDirectory: application.DataDirectory, ConfigDirectory: application.ConfigDirectory,
+		Dependencies: application.Dependencies, BackupMethod: application.BackupMethod,
+		AutoUpdate: application.AutoUpdate, Runbook: application.Runbook,
+		LastVerified: application.LastVerified, Notes: application.Notes,
+		CreatedAt: application.CreatedAt, UpdatedAt: application.UpdatedAt,
+	}
+}

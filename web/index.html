@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-Hans">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f8fafc">
+    <title>Infra AI Manager</title>
+    <link rel="stylesheet" href="/assets/styles.css">
+    <script src="/assets/app.js" defer></script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar" aria-label="主导航">
+        <a class="brand" href="/" aria-label="Infra AI Manager home">
+          <span class="brand-mark" aria-hidden="true">I</span>
+          <span>
+            <strong>Infra AI Manager</strong>
+            <small>Local inventory for AI agents</small>
+          </span>
+        </a>
+
+        <nav class="nav-list">
+          <button class="nav-item is-active" type="button" data-section="servers">
+            <span class="nav-indicator" aria-hidden="true"></span>服务器
+          </button>
+          <button class="nav-item" type="button" data-section="applications">
+            <span class="nav-indicator" aria-hidden="true"></span>应用
+          </button>
+          <button class="nav-item" type="button" data-section="backups">
+            <span class="nav-indicator" aria-hidden="true"></span>AI 授权与备份
+          </button>
+        </nav>
+
+        <div class="sidebar-footer">
+          <span class="status-dot" id="connection-dot" aria-hidden="true"></span>
+          <span id="connection-state" role="status">正在连接</span>
+        </div>
+      </aside>
+
+      <main class="main-shell">
+        <header class="topbar">
+          <div>
+            <p class="eyebrow">INFRASTRUCTURE INVENTORY</p>
+            <h1 id="page-title">服务器</h1>
+          </div>
+          <div class="topbar-actions">
+            <button class="button button-primary" id="primary-action" type="button">新增服务器</button>
+          </div>
+        </header>
+
+        <div class="privacy-note" role="note">
+          <span class="note-mark" aria-hidden="true">i</span>
+          <p>台账、数据库和备份以明文保存。MCP 默认只读非敏感台账信息，账号和密码需要临时授权后读取。</p>
+        </div>
+
+        <section class="summary-strip" id="summary-strip" aria-label="台账概况">
+          <div class="summary-card"><span>服务器</span><strong id="server-count">—</strong></div>
+          <div class="summary-card"><span>应用</span><strong id="application-count">—</strong></div>
+          <div class="summary-card summary-card-wide"><span>最近备份</span><strong id="backup-summary">—</strong></div>
+        </section>
+
+        <section class="view" id="view" aria-live="polite"></section>
+      </main>
+    </div>
+
+    <dialog class="modal" id="modal" aria-labelledby="modal-title">
+      <div class="modal-content" id="modal-content"></div>
+    </dialog>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </body>
+</html>

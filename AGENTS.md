@@ -1,0 +1,29 @@
+# Project Instructions
+
+## Scope and language
+
+- This repository is the standalone Infra AI Manager project.
+- Write project files only inside this repository.
+- Use English for canonical documentation and user-facing project instructions. Keep `README_CN.md` aligned with `README.md` when behavior, setup, or security guidance changes.
+- Never add real server names, addresses, usernames, passwords, private keys, authorization codes, production database files, or backups to source control.
+
+## Architecture
+
+- Preserve the separate `gui` and `mcp` Go build-tag entry points.
+- The GUI may manage inventory records and local backups. MCP must remain read-only for inventory and must not execute SSH, RDP, or other remote sessions.
+- Credential retrieval requires the existing short-lived desktop authorization flow.
+- Keep data beside the executable by default and preserve `-data-dir` behavior for portable deployments.
+
+## Data protection
+
+- Treat SQLite, WAL/SHM files, backups, WebView2 user data, logs, and release executables as local runtime artifacts.
+- Keep runtime data and generated binaries excluded through `.gitignore`.
+- Before schema migrations, preserve the existing verified backup and transactional migration behavior.
+- Do not print real inventory rows or credentials in test output, logs, or handoff notes.
+
+## Verification
+
+- For Go changes, run the affected build-tag tests and matching `go vet` checks.
+- For browser UI JavaScript changes, run `node --check web/app.js` and inspect the resulting GUI when feasible.
+- Run `git diff --check` on changed paths before committing.
+- Review the staged file list and ensure runtime data, binaries, and unrelated files are absent before pushing.
