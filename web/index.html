@@ -77,6 +77,17 @@
     <dialog class="modal" id="modal" aria-labelledby="modal-title">
       <div class="modal-content" id="modal-content"></div>
     </dialog>
+    <dialog class="confirm-dialog" id="discard-dialog" aria-labelledby="discard-dialog-title" aria-describedby="discard-dialog-description">
+      <div class="confirm-dialog-content">
+        <p class="eyebrow">未保存内容</p>
+        <h2 id="discard-dialog-title">放弃未保存的更改？</h2>
+        <p id="discard-dialog-description">已填写的内容将会丢失。你可以继续编辑，或确认放弃这些更改。</p>
+        <div class="modal-actions">
+          <button class="button button-secondary" type="button" data-keep-editing>继续编辑</button>
+          <button class="button button-danger" type="button" data-discard-changes>放弃更改</button>
+        </div>
+      </div>
+    </dialog>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
   </body>
 </html>

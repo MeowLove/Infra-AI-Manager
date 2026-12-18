@@ -8,9 +8,17 @@ const state = {
   authorizationTimer: null,
 };
 
+const modalState = {
+  form: null,
+  initialSnapshot: "",
+  isDirty: false,
+  opener: null,
+};
+
 const view = document.querySelector("#view");
 const modal = document.querySelector("#modal");
 const modalContent = document.querySelector("#modal-content");
+const discardDialog = document.querySelector("#discard-dialog");
 const toast = document.querySelector("#toast");
 
 function escapeHTML(value) {
@@ -386,13 +394,20 @@ function bindAccessMethodEditor(form) {
     const protocol = defaultAccessProtocol(serverAddressFields(form).operating_system);
     list.insertAdjacentHTML("beforeend", accessMethodCard({ protocol, port: accessDefaultPorts[protocol], address_mode: "primary", enabled: true, primary: !list.children.length }, index));
     const card = list.lastElementChild;
-    card.querySelector("[data-remove-access]").addEventListener("click", () => card.remove());
+    card.querySelector("[data-remove-access]").addEventListener("click", () => {
+      card.remove();
+      updateModalDirtyState();
+    });
     bindSecretControls(card);
     bindAccessMethodActions(card);
     bindSSHAuthVisibility(card);
+    updateModalDirtyState();
   };
   form.querySelector("#add-access-method").addEventListener("click", add);
-  list.querySelectorAll("[data-remove-access]").forEach((button) => button.addEventListener("click", () => button.closest("[data-access-method]").remove()));
+  list.querySelectorAll("[data-remove-access]").forEach((button) => button.addEventListener("click", () => {
+    button.closest("[data-access-method]").remove();
+    updateModalDirtyState();
+  }));
   list.querySelectorAll("[data-access-method]").forEach((card) => {
     bindAccessMethodActions(card);
     bindSSHAuthVisibility(card);
@@ -844,10 +859,77 @@ async function commitImport() {
 }
 
 function openModal(title, formID, body) {
-  modalContent.innerHTML = `<form id="${formID}" class="record-form"><div class="modal-heading"><div><p class="eyebrow">INFRASTRUCTURE INVENTORY</p><h2 id="modal-title">${escapeHTML(title)}</h2></div><button class="icon-button" type="button" data-close aria-label="关闭">×</button></div>${body}</form>`;
+  modalState.opener = document.activeElement;
+  modalContent.innerHTML = `<form id="${formID}" class="record-form"><div class="modal-heading"><div><p class="eyebrow">INFRASTRUCTURE INVENTORY</p><h2 id="modal-title">${escapeHTML(title)}</h2><p class="modal-unsaved" data-modal-unsaved hidden>未保存</p></div><div class="modal-heading-actions"><button class="button button-secondary modal-expand" type="button" data-expand-modal aria-pressed="false">展开</button><button class="icon-button" type="button" data-close aria-label="关闭">×</button></div></div>${body}</form>`;
+  bindModalForm(modalContent.querySelector("form"));
   modal.showModal();
-  modalContent.querySelectorAll("[data-close]").forEach((button) => button.addEventListener("click", closeModal));
+  modalContent.querySelectorAll("[data-close]").forEach((button) => button.addEventListener("click", requestModalClose));
+  modalContent.querySelector("[data-expand-modal]").addEventListener("click", toggleModalSize);
   bindSecretControls(modalContent);
+}
+
+function formSnapshot(form) {
+  if (!form?.elements) return "";
+  return JSON.stringify(Array.from(form.elements)
+    .filter((control) => control.name)
+    .map((control) => ({
+      name: control.name,
+      type: control.type || "",
+      value: control.type === "checkbox" || control.type === "radio"
+        ? Boolean(control.checked)
+        : String(control.value ?? ""),
+    })));
+}
+
+function updateModalDirtyState() {
+  if (!modalState.form) return;
+  modalState.isDirty = formSnapshot(modalState.form) !== modalState.initialSnapshot;
+  const indicator = modal.querySelector("[data-modal-unsaved]");
+  if (indicator) indicator.hidden = !modalState.isDirty;
+}
+
+function bindModalForm(form) {
+  modalState.form = form;
+  modalState.initialSnapshot = formSnapshot(form);
+  modalState.isDirty = false;
+  form.addEventListener("input", updateModalDirtyState);
+  form.addEventListener("change", updateModalDirtyState);
+}
+
+function toggleModalSize(event) {
+  const expanded = modal.classList.toggle("is-expanded");
+  event.currentTarget.ariaPressed = String(expanded);
+  event.currentTarget.textContent = expanded ? "还原" : "展开";
+  event.currentTarget.title = expanded ? "还原编辑窗口大小" : "展开编辑窗口";
+}
+
+function closeDiscardDialog() {
+  if (discardDialog?.open) discardDialog.close();
+}
+
+function keepEditing() {
+  closeDiscardDialog();
+  modalState.form?.querySelector("input, select, textarea")?.focus();
+}
+
+function discardChanges() {
+  closeDiscardDialog();
+  modalState.isDirty = false;
+  closeModal();
+}
+
+function requestModalClose() {
+  if (!modal.open) return;
+  if (!modalState.isDirty) {
+    closeModal();
+    return;
+  }
+  if (discardDialog?.showModal) {
+    if (!discardDialog.open) discardDialog.showModal();
+    discardDialog.querySelector("[data-keep-editing]")?.focus();
+    return;
+  }
+  if (window.confirm("放弃未保存的更改吗？已填写的内容将会丢失。")) discardChanges();
 }
 
 function bindSecretControls(container) {
@@ -899,9 +981,33 @@ document.querySelector("#primary-action").addEventListener("click", () => {
   if (state.section === "backups") createBackup();
 });
 modal.addEventListener("click", (event) => {
-  if (event.target === modal) closeModal();
+  if (event.target === modal) requestModalClose();
 });
-modal.addEventListener("close", () => modalContent.replaceChildren());
+modal.addEventListener("cancel", (event) => {
+  event.preventDefault();
+  requestModalClose();
+});
+modal.addEventListener("close", () => {
+  closeDiscardDialog();
+  modal.classList.remove("is-expanded");
+  modalContent.replaceChildren();
+  const opener = modalState.opener;
+  modalState.form = null;
+  modalState.initialSnapshot = "";
+  modalState.isDirty = false;
+  modalState.opener = null;
+  opener?.focus?.();
+});
+
+discardDialog?.addEventListener("click", (event) => {
+  if (event.target === discardDialog) keepEditing();
+});
+discardDialog?.addEventListener("cancel", (event) => {
+  event.preventDefault();
+  keepEditing();
+});
+discardDialog?.querySelector?.("[data-keep-editing]")?.addEventListener("click", keepEditing);
+discardDialog?.querySelector?.("[data-discard-changes]")?.addEventListener("click", discardChanges);
 
 refreshSummary().then(() => setSection("servers"));
 checkWebView2StorageReminder();
