@@ -146,7 +146,7 @@ func OpenReadOnlyStore(dataDir string) (*Store, error) {
 	dbPath := filepath.Join(absoluteDir, "servers.sqlite")
 	if info, err := os.Stat(dbPath); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return nil, fmt.Errorf("SQLite inventory does not exist. Start the desktop app first: %w", err)
+			return nil, fmt.Errorf("SQLite inventory not found in data directory %s. Start the GUI once to initialize servers.sqlite, or configure the MCP host with -data-dir <directory> pointing to the directory containing the existing database: %w", absoluteDir, err)
 		}
 		return nil, fmt.Errorf("check SQLite database: %w", err)
 	} else if !info.Mode().IsRegular() {

@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
 	"os"
@@ -21,7 +22,10 @@ Common commands:
   infra-ai-manager-mcp.exe search <query>
   infra-ai-manager-mcp.exe passwd <hostname|server-id|IP> --code <code>
   infra-ai-manager-mcp.exe apps [query]
-  infra-ai-manager-mcp.exe app-passwd <application-id|name> --code <code>`
+  infra-ai-manager-mcp.exe app-passwd <application-id|name> --code <code>
+
+The MCP server requires an existing data directory initialized by the GUI.
+Use -data-dir <directory> when it is not beside this executable.`
 
 func main() {
 	dataDir, arguments, err := parseMCPArgs(os.Args[1:])
@@ -38,8 +42,22 @@ func main() {
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
+		waitForConsoleAfterMissingInventory(err)
 		os.Exit(1)
 	}
+}
+
+func waitForConsoleAfterMissingInventory(err error) {
+	if !errors.Is(err, os.ErrNotExist) {
+		return
+	}
+	stdin, stdinErr := os.Stdin.Stat()
+	stderr, stderrErr := os.Stderr.Stat()
+	if stdinErr != nil || stderrErr != nil || stdin.Mode()&os.ModeCharDevice == 0 || stderr.Mode()&os.ModeCharDevice == 0 {
+		return
+	}
+	fmt.Fprintln(os.Stderr, "Press Enter to close this window.")
+	_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
 }
 
 func parseMCPArgs(arguments []string) (string, []string, error) {

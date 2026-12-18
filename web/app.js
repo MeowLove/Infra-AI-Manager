@@ -79,7 +79,8 @@ function setSection(section) {
   const titles = {
     servers: ["服务器", "新增服务器"],
     applications: ["应用", "新增应用"],
-    backups: ["AI 授权与备份", "创建备份"],
+    "ai-authorization": ["AI 授权", "生成授权码"],
+    backups: ["备份/恢复", "立即备份"],
   };
   document.querySelector("#page-title").textContent = titles[section][0];
   document.querySelector("#primary-action").textContent = titles[section][1];
@@ -108,6 +109,7 @@ async function renderSection() {
   try {
     if (state.section === "servers") await renderServers();
     if (state.section === "applications") await renderApplications();
+    if (state.section === "ai-authorization") await renderAIAuthorization();
     if (state.section === "backups") await renderBackups();
   } catch (error) {
     view.innerHTML = `<div class="empty-state"><strong>读取失败</strong><p>${escapeHTML(error.message)}</p></div>`;
@@ -508,17 +510,13 @@ async function deleteApplication(id) {
 async function renderBackups() {
   const backups = await request("/api/backups");
   view.innerHTML = `
-    <div class="view-heading"><div><h2>MCP 凭据临时授权</h2><p>需要 Agent 读取账号或密码时，在此生成一次性授权码。授权码五分钟内有效。</p></div><button class="button button-primary" id="create-mcp-code" type="button">生成授权码</button></div>
-    <div id="mcp-authorization-result" class="import-panel"><p>未生成授权码。</p></div>
-    <div class="view-heading section-heading"><div><h2>SQLite 备份</h2><p>每日保留最近 14 份；删除记录前会另建手动备份。</p></div><button class="button button-secondary" id="create-backup" type="button">立即备份</button></div>
+    <div class="view-heading"><div><h2>SQLite 备份</h2><p>每日保留最近 14 份；删除记录前会另建手动备份。</p></div></div>
     <div class="table-frame"><table><thead><tr><th>文件</th><th>类型</th><th>创建时间</th><th>大小</th><th><span class="sr-only">操作</span></th></tr></thead>
       <tbody>${backups.map(backupRow).join("")}</tbody></table>
       ${backups.length ? "" : "<div class=\"empty-state\"><strong>暂无备份</strong><p>启动本机台账后会创建每日备份。</p></div>"}
     </div>
-    <div class="recovery-note"><h3>备份与恢复</h3><p>备份包含台账中的密码，并以明文保存。请将下载的备份复制到另一块磁盘或受控存储位置。</p><p>恢复时先关闭台账程序，再运行项目 README 中的 <code>-restore</code> 命令。恢复前会校验数据库，当前文件会保留为 <code>.pre-restore</code>。</p></div>
+    <div class="recovery-note"><h3>恢复说明</h3><p>备份包含台账中的密码，并以明文保存。请将下载的备份复制到另一块磁盘或受控存储位置。</p><p>恢复时先关闭台账程序，再运行项目 README 中的 <code>-restore</code> 命令。恢复前会校验数据库，当前文件会保留为 <code>.pre-restore</code>。</p></div>
     <div class="recovery-note"><h3>WebView2 存储</h3><div id="webview2-storage"><p>正在统计占用…</p></div></div>`;
-  document.querySelector("#create-mcp-code").addEventListener("click", createMCPAuthorization);
-  document.querySelector("#create-backup").addEventListener("click", createBackup);
   const storagePanel = document.querySelector("#webview2-storage");
   try {
     const storage = await request("/api/webview2/storage");
@@ -530,6 +528,12 @@ async function renderBackups() {
   } catch (error) {
     storagePanel.innerHTML = `<p class="form-error">${escapeHTML(error.message)}</p>`;
   }
+}
+
+function renderAIAuthorization() {
+  view.innerHTML = `
+    <div class="view-heading"><div><h2>MCP 凭据临时授权</h2><p>需要 Agent 读取账号或密码时，在此生成一次性授权码。授权码五分钟内有效。</p></div></div>
+    <div id="mcp-authorization-result" class="import-panel"><p>未生成授权码。</p></div>`;
 }
 
 async function createMCPAuthorization() {
@@ -635,6 +639,7 @@ document.querySelectorAll(".nav-item").forEach((button) => button.addEventListen
 document.querySelector("#primary-action").addEventListener("click", () => {
   if (state.section === "servers") editServer();
   if (state.section === "applications") editApplication();
+  if (state.section === "ai-authorization") createMCPAuthorization();
   if (state.section === "backups") createBackup();
 });
 modal.addEventListener("click", (event) => {

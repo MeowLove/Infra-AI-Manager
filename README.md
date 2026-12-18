@@ -19,13 +19,13 @@ The MCP server does not modify inventory records or open remote sessions. The AI
 
 Download and extract the Windows release package. Start `infra-ai-manager.exe` to open the desktop interface. Configure your MCP host to start `infra-ai-manager-mcp.exe` using standard stdio transport.
 
-The application creates its `data` directory beside the executable. Use `-data-dir <directory>` to select another data location. Keep the GUI and MCP executables pointed at the same data directory.
+The desktop GUI creates and initializes its `data` directory beside the executable. The MCP server is read-only and requires an existing `servers.sqlite`. Start the GUI once to initialize the database, or configure the MCP host with `-data-dir <directory>` pointing to the directory containing the database. Keep the GUI and MCP executables pointed at the same data directory.
 
-Run `infra-ai-manager-mcp.exe help` for one-shot CLI commands. With no arguments, it waits for MCP JSON-RPC messages on stdin and writes protocol responses to stdout.
+Run `infra-ai-manager-mcp.exe help` for one-shot CLI commands. With no arguments, it waits for MCP JSON-RPC messages on stdin and writes protocol responses to stdout. For a custom database location, set the MCP host's `args` to `["-data-dir", "<directory>"]`, pointing to the directory that contains `servers.sqlite`.
 
 ### WebView2 storage
 
-The desktop GUI reuses `<data-dir>/webview2/profile/` across launches. Multiple desktop windows using the same data directory share this profile. The **AI authorization and backups** page shows the total logical file size and location of the `webview2` directory, including historical per-launch subdirectories.
+The desktop GUI reuses `<data-dir>/webview2/profile/` across launches. Multiple desktop windows using the same data directory share this profile. The **Backups/Restore** page shows the total logical file size and location of the `webview2` directory, including historical per-launch subdirectories.
 
 At startup, usage above 500 MiB triggers a dismissible reminder. SQLite stores the last reminder time, with an interval of at least 30 days shared across launches and concurrent windows. Storage inspection runs separately from inventory loading. A failed inspection can be retried by reopening the storage page.
 

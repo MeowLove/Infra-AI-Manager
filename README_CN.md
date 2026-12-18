@@ -19,13 +19,13 @@ MCP 不会修改台账，也不会连接或操作远程主机。Agent 使用用�
 
 下载并解压 Windows 发布包。运行 `infra-ai-manager.exe` 打开桌面程序。将 MCP 主机配置为通过标准 stdio 方式启动 `infra-ai-manager-mcp.exe`。
 
-程序默认在可执行文件旁创建 `data` 目录。使用 `-data-dir <目录>` 指定其他数据位置。GUI 和 MCP 必须指向同一个数据目录。
+桌面 GUI 会在可执行文件旁创建并初始化 `data` 目录。MCP 以只读方式运行，需要已存在的 `servers.sqlite`。请先启动 GUI 初始化数据库，或在 MCP 主机配置中使用 `-data-dir <目录>` 指向包含该数据库的目录。GUI 和 MCP 必须指向同一个数据目录。
 
-运行 `infra-ai-manager-mcp.exe help` 查看单次 CLI 命令。MCP 程序不带参数时，会等待 stdin 中的 JSON-RPC 消息，并将协议响应写入 stdout。
+运行 `infra-ai-manager-mcp.exe help` 查看单次 CLI 命令。MCP 程序不带参数时，会等待 stdin 中的 JSON-RPC 消息，并将协议响应写入 stdout。数据库位于自定义目录时，请将 MCP 主机的 `args` 设置为 `["-data-dir", "<目录>"]`，并指向包含 `servers.sqlite` 的目录。
 
 ### WebView2 存储
 
-桌面 GUI 在每次启动时复用 `<data-dir>/webview2/profile/`。使用同一数据目录的多个桌面窗口共享该用户数据目录。“AI 授权与备份”页面显示整个 `webview2` 目录的文件逻辑总大小和路径，包含历史上按次启动生成的子目录。
+桌面 GUI 在每次启动时复用 `<data-dir>/webview2/profile/`。使用同一数据目录的多个桌面窗口共享该用户数据目录。“备份/恢复”页面显示整个 `webview2` 目录的文件逻辑总大小和路径，包含历史上按次启动生成的子目录。
 
 启动时，总占用超过 500 MiB 会显示可忽略的提醒。上次提醒时间保存在 SQLite 中，多次启动和并发窗口共用至少 30 天的提醒间隔。存储统计与台账加载分别执行。统计失败时，可重新进入存储页面重试。
 
