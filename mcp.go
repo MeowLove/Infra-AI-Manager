@@ -42,6 +42,7 @@ type serverListResult struct {
 	Status        string                       `json:"status"`
 	Type          string                       `json:"type"`
 	Purpose       string                       `json:"purpose"`
+	PrimaryIPType string                       `json:"primary_ip_type"`
 	PublicIPv4    string                       `json:"public_ipv4"`
 	PublicIPv6    string                       `json:"public_ipv6"`
 	PrivateIP     string                       `json:"private_ip"`
@@ -54,6 +55,7 @@ type serverMetadataResult struct {
 	Status          string                       `json:"status"`
 	Type            string                       `json:"type"`
 	Purpose         string                       `json:"purpose"`
+	PrimaryIPType   string                       `json:"primary_ip_type"`
 	PublicIPv4      string                       `json:"public_ipv4"`
 	PublicIPv6      string                       `json:"public_ipv6"`
 	PrivateIP       string                       `json:"private_ip"`
@@ -77,19 +79,21 @@ type serverMetadataResult struct {
 }
 
 type accessMethodMetadataResult struct {
-	ID       string `json:"id"`
-	Protocol string `json:"protocol"`
-	AuthMode string `json:"auth_mode"`
-	Host     string `json:"host"`
-	Port     string `json:"port"`
-	Domain   string `json:"domain"`
-	Primary  string `json:"primary"`
-	Notes    string `json:"notes"`
+	ID          string `json:"id"`
+	Protocol    string `json:"protocol"`
+	AuthMode    string `json:"auth_mode"`
+	AddressMode string `json:"address_mode"`
+	Host        string `json:"host"`
+	Port        string `json:"port"`
+	Domain      string `json:"domain"`
+	Primary     string `json:"primary"`
+	Notes       string `json:"notes"`
 }
 
 type serverAccessResult struct {
 	ID            string                     `json:"id"`
 	Name          string                     `json:"name"`
+	PrimaryIPType string                     `json:"primary_ip_type"`
 	PublicIPv4    string                     `json:"public_ipv4"`
 	PublicIPv6    string                     `json:"public_ipv6"`
 	PrivateIP     string                     `json:"private_ip"`
@@ -100,6 +104,7 @@ type serverAccessMethodResult struct {
 	ID            string `json:"id"`
 	Protocol      string `json:"protocol"`
 	AuthMode      string `json:"auth_mode"`
+	AddressMode   string `json:"address_mode"`
 	Host          string `json:"host"`
 	Port          string `json:"port"`
 	Username      string `json:"username"`
@@ -334,9 +339,9 @@ func (s *mcpServer) callTool(ctx context.Context, raw json.RawMessage) (mcpToolR
 		items := make([]serverListResult, 0, len(servers))
 		for _, server := range servers {
 			items = append(items, serverListResult{
-				Name: server.Name, Status: server.Status, Type: server.Type, Purpose: server.Purpose,
+				Name: server.Name, Status: server.Status, Type: server.Type, Purpose: server.Purpose, PrimaryIPType: server.PrimaryIPType,
 				PublicIPv4: server.PublicIPv4, PublicIPv6: server.PublicIPv6, PrivateIP: server.PrivateIP,
-				AccessMethods: accessMethodMetadata(server.AccessMethods),
+				AccessMethods: accessMethodMetadata(server),
 			})
 		}
 		value = items
@@ -454,9 +459,9 @@ func (s *mcpServer) checkAuthorizationScope(ctx context.Context, kind, resourceI
 
 func serverMetadata(server Server) serverMetadataResult {
 	return serverMetadataResult{
-		ID: server.ID, Name: server.Name, Status: server.Status, Type: server.Type, Purpose: server.Purpose,
+		ID: server.ID, Name: server.Name, Status: server.Status, Type: server.Type, Purpose: server.Purpose, PrimaryIPType: server.PrimaryIPType,
 		PublicIPv4: server.PublicIPv4, PublicIPv6: server.PublicIPv6, PrivateIP: server.PrivateIP,
-		AccessMethods: accessMethodMetadata(server.AccessMethods), HostServerID: server.HostServerID,
+		AccessMethods: accessMethodMetadata(server), HostServerID: server.HostServerID,
 		Provider: server.Provider, Region: server.Region, Owner: server.Owner,
 		OperatingSystem: server.OperatingSystem, OSVersion: server.OSVersion,
 		SSHPort: server.SSHPort, LoginMethod: server.LoginMethod, CPU: server.CPU,
@@ -466,18 +471,25 @@ func serverMetadata(server Server) serverMetadataResult {
 	}
 }
 
-func accessMethodMetadata(methods []ServerAccessMethod) []accessMethodMetadataResult {
-	items := make([]accessMethodMetadataResult, 0, len(methods))
-	for _, method := range methods {
+func accessMethodMetadata(server Server) []accessMethodMetadataResult {
+	items := make([]accessMethodMetadataResult, 0, len(server.AccessMethods))
+	for _, method := range server.AccessMethods {
 		if !method.Enabled {
 			continue
 		}
 		items = append(items, accessMethodMetadataResult{
-			ID: method.ID, Protocol: method.Protocol, AuthMode: method.AuthMode, Host: method.Host, Port: method.Port,
+			ID: method.ID, Protocol: method.Protocol, AuthMode: method.AuthMode, AddressMode: method.AddressMode, Host: effectiveAccessHost(server, method), Port: method.Port,
 			Domain: method.Domain, Primary: fmt.Sprintf("%t", method.Primary), Notes: method.Notes,
 		})
 	}
 	return items
+}
+
+func effectiveAccessHost(server Server, method ServerAccessMethod) string {
+	if method.AddressMode == "primary" {
+		return server.PrimaryIP()
+	}
+	return method.Host
 }
 
 func serverAccessMetadata(server Server, protocol string) serverAccessResult {
@@ -487,14 +499,14 @@ func serverAccessMetadata(server Server, protocol string) serverAccessResult {
 			continue
 		}
 		methods = append(methods, serverAccessMethodResult{
-			ID: method.ID, Protocol: method.Protocol, AuthMode: method.AuthMode, Host: method.Host, Port: method.Port,
+			ID: method.ID, Protocol: method.Protocol, AuthMode: method.AuthMode, AddressMode: method.AddressMode, Host: effectiveAccessHost(server, method), Port: method.Port,
 			Username: method.Username, Domain: method.Domain, Primary: fmt.Sprintf("%t", method.Primary),
 			Password: method.Password, PublicKey: method.PublicKey, PrivateKey: method.PrivateKey,
 			KeyPassphrase: method.KeyPassphrase, LastVerified: method.LastVerified, Notes: method.Notes,
 		})
 	}
 	return serverAccessResult{
-		ID: server.ID, Name: server.Name, PublicIPv4: server.PublicIPv4, PublicIPv6: server.PublicIPv6,
+		ID: server.ID, Name: server.Name, PrimaryIPType: server.PrimaryIPType, PublicIPv4: server.PublicIPv4, PublicIPv6: server.PublicIPv6,
 		PrivateIP: server.PrivateIP, AccessMethods: methods,
 	}
 }

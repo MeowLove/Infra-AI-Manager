@@ -158,10 +158,10 @@ async function renderServers() {
 }
 
 function serverRow(server) {
-  const address = server.public_ipv4 || server.public_ipv6 || server.private_ip || "—";
+  const address = primaryServerAddress(server) || "—";
   const methods = (server.access_methods || []).filter((method) => method.enabled !== false).map((method) => `${method.protocol}${method.port ? `:${method.port}` : ""}`).join(" · ");
   const primary = (server.access_methods || []).find((method) => method.enabled !== false && method.primary);
-  const primaryCommand = primary ? connectionCommand(primary) : "";
+  const primaryCommand = primary ? connectionCommand(primary, server) : "";
   const primaryAuthMode = primary?.protocol === "SSH" ? sshAuthModeLabels[primary.auth_mode] || "认证方式未指定" : "";
   return `<tr>
     <td><strong>${escapeHTML(server.name)}</strong><small class="mono">${escapeHTML(server.id)}</small></td>
@@ -188,6 +188,7 @@ const serverFieldGroups = [
     ["purpose", "用途", "wide"], ["id", "服务器 ID"],
   ] },
   { title: "网络与位置", fields: [
+    ["primary_ip_type", "主要 IP 类型", "select", [["", "自动选择（兼容旧数据）"], ["ipv4", "公网 IPv4"], ["ipv6", "公网 IPv6"], ["private", "内网 IP"]]],
     ["public_ipv4", "公网 IPv4"], ["public_ipv6", "公网 IPv6"], ["private_ip", "内网 IP"],
     ["provider", "服务商"], ["region", "地区 / 机房"], ["owner", "负责人"], ["host_server_id", "宿主机 ID"],
   ] },
@@ -210,9 +211,10 @@ function fieldControl(field, record = {}) {
   const value = normalizeFieldValue(name, record[name] || "");
   const required = type === "required" ? "required" : "";
   const inputType = type === "password" || type === "date" ? type : "text";
-  const options = type === "select" ? [...new Set([...choices, ...(value ? [value] : [])])] : [];
+  const options = new Map(choices.map((option) => Array.isArray(option) ? option : [option, option]));
+  if (value && !options.has(value)) options.set(value, value);
   const control = type === "select"
-    ? `<select name="${name}" ${required}><option value="" hidden ${value ? "" : "selected"}>请选择</option>${options.map((option) => `<option value="${escapeHTML(option)}" ${value === option ? "selected" : ""}>${escapeHTML(option)}</option>`).join("")}</select>`
+    ? `<select name="${name}" ${required}>${options.has("") ? "" : `<option value="" hidden ${value ? "" : "selected"}>请选择</option>`}${[...options].map(([option, label]) => `<option value="${escapeHTML(option)}" ${value === option ? "selected" : ""}>${escapeHTML(label)}</option>`).join("")}</select>`
     : type === "textarea"
     ? `<textarea name="${name}" rows="3">${escapeHTML(value)}</textarea>`
     : type === "password"
@@ -228,17 +230,17 @@ function normalizeFieldValue(name, value) {
 }
 
 async function editServer(id = "") {
-  let record = {};
+  let record = { primary_ip_type: "ipv4" };
   if (id) record = await request(`/api/servers/${encodeURIComponent(id)}`);
   const [basicFields, networkFields, systemFields, operationsFields] = serverFieldGroups.map((group) =>
     renderFieldGroup(group.title, group.fields.map((field) => fieldControl(field, record)).join("")));
   openModal(id ? "编辑服务器" : "新增服务器", "server-form", `
-    ${basicFields}${networkFields}
+    ${basicFields}${networkFields}${systemFields}
     <section class="access-method-editor" aria-labelledby="access-method-heading">
       <div class="section-heading"><div><h3 id="access-method-heading">访问方式</h3><p>一台服务器可以保存多个 SSH、RDP、VNC、WinRM 或 Web Console 连接。凭据会保存到本机 SQLite。</p></div><button class="button button-secondary" id="add-access-method" type="button">新增访问方式</button></div>
       <div id="access-method-list">${(record.access_methods || []).map((method, index) => accessMethodCard(method, index)).join("")}</div>
     </section>
-    ${systemFields}${operationsFields}
+    ${operationsFields}
     <p class="form-note">凭据保存在本机 SQLite 中，当前版本为明文。MCP 默认只返回台账信息，读取账号和密码需要桌面程序生成的临时授权码。</p>
     <p class="form-error" role="alert" hidden></p>
     <div class="modal-actions"><button class="button button-secondary" type="button" data-close>取消</button><button class="button button-primary" type="submit">保存服务器</button></div>`);
@@ -281,6 +283,7 @@ function accessMethodCard(method = {}, index) {
   const value = (name) => escapeHTML(method[name] ?? "");
   const selectedProtocol = method.protocol || "SSH";
   const selectedAuthMode = method.auth_mode || "password";
+  const selectedAddressMode = method.address_mode || (method.host ? "custom" : "primary");
   const summary = `${selectedProtocol}${selectedProtocol === "SSH" ? ` · ${sshAuthModeLabels[selectedAuthMode] || "认证方式未指定"}` : ""}${method.primary ? " · 首选" : ""}`;
   return `<article class="access-method-card" data-access-method data-id="${value("id")}">
     <div class="access-method-bar"><button class="access-method-summary" type="button" data-toggle-access aria-expanded="false">${escapeHTML(`访问方式 ${index + 1} · ${summary}`)}</button>
@@ -290,7 +293,8 @@ function accessMethodCard(method = {}, index) {
     <div class="form-grid">
       <label class="form-field"><span>协议</span><select name="access_${index}_protocol">${accessProtocols.map((protocol) => `<option value="${escapeHTML(protocol)}" ${selectedProtocol === protocol ? "selected" : ""}>${escapeHTML(protocol)}</option>`).join("")}</select></label>
       <label class="form-field ${selectedProtocol === "SSH" ? "" : "is-hidden"}" data-ssh-auth-field><span>SSH 认证方式</span><select name="access_${index}_auth_mode"><option value="password" ${selectedAuthMode === "password" ? "selected" : ""}>仅密码</option><option value="key" ${selectedAuthMode === "key" ? "selected" : ""}>仅密钥</option><option value="password_and_key" ${selectedAuthMode === "password_and_key" ? "selected" : ""}>密码 + 密钥</option></select></label>
-      <label class="form-field"><span>主机 / 地址</span><input name="access_${index}_host" value="${value("host")}" autocomplete="off"></label>
+      <label class="form-field"><span>地址来源</span><select name="access_${index}_address_mode"><option value="primary" ${selectedAddressMode === "primary" ? "selected" : ""}>使用服务器主要 IP</option><option value="custom" ${selectedAddressMode === "custom" ? "selected" : ""}>自定义地址</option></select></label>
+      <label class="form-field" data-custom-address><span>自定义地址</span><input name="access_${index}_host" value="${value("host")}" autocomplete="off"></label>
       <label class="form-field"><span>端口</span><input name="access_${index}_port" value="${value("port")}" autocomplete="off"></label>
       <label class="form-field"><span>用户名</span><input name="access_${index}_username" value="${value("username")}" autocomplete="off"></label>
       <label class="form-field"><span>密码</span><div class="secret-control"><input name="access_${index}_password" type="password" value="${value("password")}" autocomplete="off"><button class="secret-action" type="button" data-secret-action="toggle" data-secret-name="access_${index}_password">显示</button><button class="secret-action" type="button" data-secret-action="copy" data-secret-name="access_${index}_password">复制</button></div></label>
@@ -301,24 +305,53 @@ function accessMethodCard(method = {}, index) {
       <label class="form-field field-wide"><span>私钥</span><textarea name="access_${index}_private_key" rows="3">${value("private_key")}</textarea></label>
       <label class="form-field"><span>私钥口令</span><div class="secret-control"><input name="access_${index}_key_passphrase" type="password" value="${value("key_passphrase")}" autocomplete="off"><button class="secret-action" type="button" data-secret-action="toggle" data-secret-name="access_${index}_key_passphrase">显示</button><button class="secret-action" type="button" data-secret-action="copy" data-secret-name="access_${index}_key_passphrase">复制</button></div></label>
       <label class="form-field field-wide"><span>备注</span><textarea name="access_${index}_notes" rows="2">${value("notes")}</textarea></label>
+      <p class="form-note field-wide" data-address-preview></p>
     </div>
     </div>
   </article>`;
 }
 
-function connectionCommand(method = {}) {
-  const host = String(method.host || "").trim();
+function primaryServerAddress(server = {}) {
+  for (const [type, field] of [["ipv4", "public_ipv4"], ["ipv6", "public_ipv6"], ["private", "private_ip"]]) {
+    if (server.primary_ip_type && server.primary_ip_type !== type) continue;
+    const address = String(server[field] || "").trim();
+    const ipv4 = /^(\d{1,3}\.){3}\d{1,3}$/.test(address) && address.split(".").every((part) => Number(part) <= 255 && String(Number(part)) === part);
+    const zoneIndex = address.indexOf("%");
+    const ipv6Address = zoneIndex < 0 ? address : address.slice(0, zoneIndex);
+    let ipv6 = false;
+    if (/^[0-9a-f:.]+$/i.test(ipv6Address) && (zoneIndex < 0 || zoneIndex < address.length - 1)) {
+      try { ipv6 = ipv6Address.includes(":") && new URL(`http://[${ipv6Address}]/`).hostname.startsWith("["); } catch {}
+    }
+    if ((type !== "ipv6" && ipv4) || (type !== "ipv4" && ipv6)) return address;
+  }
+  return "";
+}
+
+function connectionCommand(method = {}, server = {}) {
+  const host = String(method.address_mode === "primary" ? primaryServerAddress(server) : method.host || "").trim();
   const port = String(method.port || "").trim();
   const username = String(method.username || "").trim();
   if (!host) return "";
+  const bareHost = host.replace(/^\[(.*)\]$/, "$1");
+  const endpointHost = bareHost.includes(":") ? `[${bareHost}]` : bareHost;
   switch (method.protocol) {
-    case "SSH": return `ssh${port ? ` -p ${port}` : ""} ${username ? `${username}@` : ""}${host}`;
-    case "RDP": return `mstsc /v:${host}${port ? `:${port}` : ""}`;
-    case "VNC": return `vnc://${host}${port ? `:${port}` : ""}`;
-    case "WinRM": return `Enter-PSSession -ComputerName ${host}${port ? ` -Port ${port}` : ""}`;
-    case "Web Console": return /^https?:\/\//i.test(host) ? host : `https://${host}${port ? `:${port}` : ""}`;
-    default: return `${host}${port ? `:${port}` : ""}`;
+    case "SSH": return `ssh${port ? ` -p ${port}` : ""} ${username ? `${username}@` : ""}${bareHost}`;
+    case "RDP": return `mstsc /v:${endpointHost}${port ? `:${port}` : ""}`;
+    case "VNC": return `vnc://${endpointHost}${port ? `:${port}` : ""}`;
+    case "WinRM": return `Enter-PSSession -ComputerName ${bareHost}${port ? ` -Port ${port}` : ""}`;
+    case "Web Console": return /^https?:\/\//i.test(host) ? host : `https://${endpointHost}${port ? `:${port}` : ""}`;
+    default: return `${endpointHost}${port ? `:${port}` : ""}`;
   }
+}
+
+function defaultAccessProtocol(operatingSystem = "") {
+  return /windows/i.test(String(operatingSystem)) ? "RDP" : "SSH";
+}
+
+const accessDefaultPorts = { SSH: "22", RDP: "3389", VNC: "5900", WinRM: "5985", "Web Console": "443" };
+
+function serverAddressFields(form) {
+  return Object.fromEntries(["primary_ip_type", "public_ipv4", "public_ipv6", "private_ip", "operating_system"].map((name) => [name, form.querySelector(`[name="${name}"]`)?.value || ""]));
 }
 
 function bindAccessMethodEditor(form) {
@@ -326,7 +359,8 @@ function bindAccessMethodEditor(form) {
   let nextIndex = list.querySelectorAll("[data-access-method]").length;
   const add = () => {
     const index = nextIndex++;
-    list.insertAdjacentHTML("beforeend", accessMethodCard({ protocol: "SSH", enabled: true }, index));
+    const protocol = defaultAccessProtocol(serverAddressFields(form).operating_system);
+    list.insertAdjacentHTML("beforeend", accessMethodCard({ protocol, port: accessDefaultPorts[protocol], address_mode: "primary", enabled: true, primary: !list.children.length }, index));
     const card = list.lastElementChild;
     card.querySelector("[data-remove-access]").addEventListener("click", () => card.remove());
     bindSecretControls(card);
@@ -339,7 +373,15 @@ function bindAccessMethodEditor(form) {
     bindAccessMethodActions(card);
     bindSSHAuthVisibility(card);
   });
-  if (!list.children.length) add();
+  form.addEventListener("input", () => list.querySelectorAll("[data-access-method]").forEach(updateAccessAddressPreview));
+  form.addEventListener("change", () => list.querySelectorAll("[data-access-method]").forEach(updateAccessAddressPreview));
+}
+
+function updateAccessAddressPreview(card) {
+  const primary = card.querySelector('[name$="_address_mode"]').value === "primary";
+  card.querySelector("[data-custom-address]").classList.toggle("is-hidden", primary);
+  const host = primary ? primaryServerAddress(serverAddressFields(card.closest("form"))) : card.querySelector('[name$="_host"]').value.trim();
+  card.querySelector("[data-address-preview]").textContent = host ? `当前连接地址 ${host}` : primary ? "请在所选主要 IP 字段填写有效的单个 IP 地址。" : "请填写自定义地址。";
 }
 
 function collectAccessMethods(form) {
@@ -347,7 +389,7 @@ function collectAccessMethods(form) {
     const value = (suffix) => card.querySelector(`[name$="_${suffix}"]`)?.value || "";
     return {
       id: card.dataset.id || "",
-      protocol: value("protocol"), host: value("host"), port: value("port"), username: value("username"),
+      protocol: value("protocol"), address_mode: value("address_mode"), host: value("host"), port: value("port"), username: value("username"),
       auth_mode: value("auth_mode"),
       password: value("password"), domain: value("domain"), public_key: value("public_key"),
       private_key: value("private_key"), key_passphrase: value("key_passphrase"), notes: value("notes"),
@@ -358,6 +400,7 @@ function collectAccessMethods(form) {
 }
 
 function bindAccessMethodActions(card) {
+  updateAccessAddressPreview(card);
   card.querySelector("[data-toggle-access]")?.addEventListener("click", () => {
     const content = card.querySelector(".access-method-content");
     if (content) {
@@ -367,7 +410,10 @@ function bindAccessMethodActions(card) {
   });
   card.querySelector("[data-copy-connection]")?.addEventListener("click", () => {
     const value = (suffix) => card.querySelector(`[name$="_${suffix}"]`)?.value || "";
-    copyText(connectionCommand({ protocol: value("protocol"), host: value("host"), port: value("port"), username: value("username") }));
+    const server = serverAddressFields(card.closest("form"));
+    const command = connectionCommand({ protocol: value("protocol"), address_mode: value("address_mode"), host: value("host"), port: value("port"), username: value("username") }, server);
+    if (command) copyText(command);
+    else notify("请先补全有效的连接地址", true);
   });
   card.querySelectorAll("[data-copy-input]").forEach((button) => button.addEventListener("click", () => {
     const input = card.querySelector(`[name="${CSS.escape(button.dataset.copyInput)}"]`);
@@ -379,7 +425,13 @@ function bindAccessMethodActions(card) {
 function bindSSHAuthVisibility(card) {
   const protocol = card.querySelector('[name$="_protocol"]');
   const authField = card.querySelector("[data-ssh-auth-field]");
-  protocol?.addEventListener("change", () => authField?.classList.toggle("is-hidden", protocol.value !== "SSH"));
+  let previousProtocol = protocol?.value;
+  protocol?.addEventListener("change", () => {
+    authField?.classList.toggle("is-hidden", protocol.value !== "SSH");
+    const port = card.querySelector('[name$="_port"]');
+    if (!port.value || port.value === accessDefaultPorts[previousProtocol]) port.value = accessDefaultPorts[protocol.value] || "";
+    previousProtocol = protocol.value;
+  });
 }
 
 async function copyText(value) {

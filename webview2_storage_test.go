@@ -137,7 +137,10 @@ func TestWebView2ReminderIsClaimedOnceAcrossStores(t *testing.T) {
 func TestSchemaV9MigratesReminderStateWithBackup(t *testing.T) {
 	store, dataDir := openTestStore(t)
 	saveTestServer(t, store, Server{ID: "srv-profile-migration", Name: "Profile migration test"})
-	if _, err := store.DB.Exec(`DROP TABLE webview2_storage_reminder; PRAGMA user_version = 9`); err != nil {
+	if _, err := store.DB.Exec(`DROP TABLE webview2_storage_reminder;
+		ALTER TABLE servers DROP COLUMN primary_ip_type;
+		ALTER TABLE server_access_methods DROP COLUMN address_mode;
+		PRAGMA user_version = 9`); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.DB.Close(); err != nil {

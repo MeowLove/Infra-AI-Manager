@@ -11,6 +11,7 @@ The MCP server does not modify inventory records or open remote sessions. The AI
 - Windows desktop GUI using Microsoft Edge WebView2
 - Portable SQLite database stored beside the application
 - Multiple connection methods per server, including SSH, RDP, VNC, WinRM, and web consoles
+- Select a server's primary IP type and let individual connections follow it or use a custom address
 - Separate MCP and one-shot CLI executables
 - Read-only MCP inventory tools with multiple, scoped, time-limited credential authorizations
 - Local database integrity checks, backups, and restore support
@@ -22,6 +23,14 @@ Download and extract the Windows release package. Start `infra-ai-manager.exe` t
 The desktop GUI creates and initializes its `data` directory beside the executable. The MCP server is read-only and requires an existing `servers.sqlite`. Start the GUI once to initialize the database, or configure the MCP host with `-data-dir <directory>` pointing to the directory containing the database. Keep the GUI and MCP executables pointed at the same data directory.
 
 Run `infra-ai-manager-mcp.exe help` for one-shot CLI commands. With no arguments, it waits for MCP JSON-RPC messages on stdin and writes protocol responses to stdout. For a custom database location, set the MCP host's `args` to `["-data-dir", "<directory>"]`, pointing to the directory that contains `servers.sqlite`.
+
+### Connection addresses
+
+Choose public IPv4, public IPv6, or private IP as the server's primary IP type. The selected field must contain one valid IP address. A connection using **Server primary IP** follows changes to that address. A connection using **Custom address** keeps its own IP, hostname, or web-console URL. If the selected primary address is missing or invalid, the GUI displays a prompt and cannot copy a connection command until the address is corrected. MCP and CLI return an empty connection `host` in that case.
+
+Existing connections migrate to **Custom address** to preserve their saved targets. Switch a connection to **Server primary IP** when it should follow the server setting. Existing servers initially use automatic selection of the first valid public IPv4, public IPv6, or private IP. Select an explicit type to control which address is used.
+
+When adding a connection, Windows suggests RDP on port 3389. Other operating systems suggest SSH on port 22. You can select any supported protocol. Changing the operating system preserves existing connection protocols. IPv6 endpoints include brackets where the connection format requires them.
 
 ### WebView2 storage
 

@@ -1,11 +1,18 @@
 package main
 
+import (
+	"errors"
+	"net/netip"
+	"strings"
+)
+
 type Server struct {
 	ID               string               `json:"id"`
 	Name             string               `json:"name"`
 	Status           string               `json:"status"`
 	Type             string               `json:"type"`
 	Purpose          string               `json:"purpose"`
+	PrimaryIPType    string               `json:"primary_ip_type"`
 	PublicIPv4       string               `json:"public_ipv4"`
 	PublicIPv6       string               `json:"public_ipv6"`
 	PrivateIP        string               `json:"private_ip"`
@@ -34,11 +41,57 @@ type Server struct {
 	UpdatedAt        string               `json:"updated_at"`
 }
 
+func (s Server) PrimaryIP() string {
+	for _, candidate := range []struct{ kind, value string }{
+		{"ipv4", s.PublicIPv4}, {"ipv6", s.PublicIPv6}, {"private", s.PrivateIP},
+	} {
+		if s.PrimaryIPType != "" && s.PrimaryIPType != candidate.kind {
+			continue
+		}
+		value := strings.TrimSpace(candidate.value)
+		address, err := netip.ParseAddr(value)
+		if err == nil && (candidate.kind == "private" || candidate.kind == "ipv4" && address.Is4() || candidate.kind == "ipv6" && address.Is6()) {
+			return value
+		}
+	}
+	return ""
+}
+
+func normalizePrimaryIPType(value string) (string, error) {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "":
+		return "", nil
+	case "ipv4":
+		return "ipv4", nil
+	case "ipv6":
+		return "ipv6", nil
+	case "private", "内网ip", "内网 ip":
+		return "private", nil
+	default:
+		return "", errors.New("主要 IP 类型必须是 ipv4、ipv6 或 private")
+	}
+}
+
+func normalizeAddressMode(mode, host string) (string, error) {
+	switch strings.TrimSpace(mode) {
+	case "primary", "custom":
+		return strings.TrimSpace(mode), nil
+	case "":
+		if strings.TrimSpace(host) == "" {
+			return "primary", nil
+		}
+		return "custom", nil
+	default:
+		return "", errors.New("连接地址来源必须是 primary 或 custom")
+	}
+}
+
 type ServerAccessMethod struct {
 	ID            string `json:"id"`
 	ServerID      string `json:"server_id"`
 	Protocol      string `json:"protocol"`
 	AuthMode      string `json:"auth_mode"`
+	AddressMode   string `json:"address_mode"`
 	Host          string `json:"host"`
 	Port          string `json:"port"`
 	Username      string `json:"username"`
@@ -111,6 +164,7 @@ type ServerSummary struct {
 	Status          string `json:"status"`
 	Type            string `json:"type"`
 	Purpose         string `json:"purpose"`
+	PrimaryIPType   string `json:"primary_ip_type"`
 	PublicIPv4      string `json:"public_ipv4"`
 	PublicIPv6      string `json:"public_ipv6"`
 	PrivateIP       string `json:"private_ip"`

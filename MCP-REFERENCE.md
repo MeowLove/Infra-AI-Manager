@@ -21,6 +21,8 @@ inventory and maintenance fields.
 `--data-dir <dir>` may be placed before the command for any CLI command. It
 selects the directory containing `servers.sqlite`.
 
+Connections include `address_mode` before `host`. Its value is `primary` or `custom`. Server responses include `primary_ip_type` before their IP fields, with `ipv4`, `ipv6`, `private`, or an empty string for legacy automatic selection. For `primary` connections, `host` is resolved from the current server address. An unavailable or invalid primary IP produces an empty `host`. Agents should request an address correction before connecting. Custom hosts retain their saved value.
+
 ## MCP protocol methods
 
 `initialize`, `ping`, `notifications/*`, and `tools/list` are protocol control

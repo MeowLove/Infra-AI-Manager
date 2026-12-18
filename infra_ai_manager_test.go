@@ -235,7 +235,9 @@ func TestLegacyMCPAuthorizationMigrationPreservesActiveCodeScope(t *testing.T) {
 	if _, err := store.DB.Exec(`INSERT INTO mcp_authorization (id, code_hash, expires_at) VALUES (1, ?, ?)`, mcpCodeHash(code), time.Now().Add(time.Minute).UTC().Format(time.RFC3339)); err != nil {
 		t.Fatalf("insert legacy authorization: %v", err)
 	}
-	if _, err := store.DB.Exec(`PRAGMA user_version = 10`); err != nil {
+	if _, err := store.DB.Exec(`ALTER TABLE servers DROP COLUMN primary_ip_type;
+		ALTER TABLE server_access_methods DROP COLUMN address_mode;
+		PRAGMA user_version = 10`); err != nil {
 		t.Fatalf("set legacy schema version: %v", err)
 	}
 	if err := store.DB.Close(); err != nil {
@@ -248,8 +250,8 @@ func TestLegacyMCPAuthorizationMigrationPreservesActiveCodeScope(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = migrated.DB.Close() })
 	var version int
-	if err := migrated.DB.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil || version != 11 {
-		t.Fatalf("migrated schema version = %d, err=%v, want 11", version, err)
+	if err := migrated.DB.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil || version != schemaVersion {
+		t.Fatalf("migrated schema version = %d, err=%v, want %d", version, err, schemaVersion)
 	}
 	authorizationID, _, err := migrated.verifyMCPAuthorization(context.Background(), mcpCodeHash(code), time.Now())
 	if err != nil || authorizationID == "" {
@@ -336,7 +338,9 @@ func TestMCPCommandListAndPasswd(t *testing.T) {
 	store, dataDir := openTestStore(t)
 	saveTestServer(t, store, Server{
 		ID: "srv-cli", Name: "CLI 测试服务器", PublicIPv4: "192.0.2.5", Purpose: "命令行测试",
+		PrimaryIPType: "ipv6", PublicIPv6: "2001:db8::5",
 		AdminUsername: "admin", AdminPassword: "cli-password", SSHPrivateKey: "cli-private-key",
+		AccessMethods: []ServerAccessMethod{{Protocol: "SSH", AddressMode: "primary", Port: "22", Enabled: true, Primary: true, Password: "cli-password", PrivateKey: "cli-private-key"}},
 	})
 	saveTestServer(t, store, Server{
 		ID: "srv-ip", Name: "IP 精确匹配服务器", PublicIPv4: "198.51.100.24", PrivateIP: "ZeroTier: 10.0.0.24",
@@ -362,6 +366,7 @@ func TestMCPCommandListAndPasswd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer output.Close()
 	originalStdout := os.Stdout
 	os.Stdout = output
 	defer func() { os.Stdout = originalStdout }()
@@ -385,6 +390,11 @@ func TestMCPCommandListAndPasswd(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(contents)
+	if strings.Count(text, `"primary_ip_type":"ipv6"`) != 2 ||
+		strings.Count(text, `"address_mode":"primary"`) < 2 ||
+		strings.Count(text, `"host":"2001:db8::5"`) != 2 {
+		t.Fatal("CLI list/passwd omitted primary IP selection or resolved connection host")
+	}
 	if !strings.Contains(text, "CLI 测试服务器") || !strings.Contains(text, "命令行测试") ||
 		!strings.Contains(text, "cli-password") || !strings.Contains(text, "cli-private-key") {
 		t.Fatal("CLI output omitted server metadata or authorized credentials")
@@ -504,7 +514,7 @@ func TestDatabaseTablesUseCoreFirstColumnOrder(t *testing.T) {
 				"host_server_id", "provider", "region", "owner", "operating_system", "os_version", "cpu",
 				"memory_mb", "disk_gb", "ssh_port", "login_method", "admin_username", "admin_password",
 				"ssh_key_notes", "ssh_public_key", "ssh_private_key", "ssh_key_passphrase", "backup_location",
-				"last_verified", "notes", "created_at", "updated_at",
+				"last_verified", "notes", "created_at", "updated_at", "primary_ip_type",
 			},
 		},
 		{
@@ -520,7 +530,7 @@ func TestDatabaseTablesUseCoreFirstColumnOrder(t *testing.T) {
 			want: []string{
 				"id", "server_id", "protocol", "auth_mode", "host", "port", "username", "domain", "enabled",
 				"is_primary", "password", "public_key", "private_key", "key_passphrase", "last_verified", "notes",
-				"created_at", "updated_at",
+				"created_at", "updated_at", "address_mode",
 			},
 		},
 	}

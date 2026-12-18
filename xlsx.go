@@ -393,7 +393,9 @@ func parseServerRows(rows map[int]map[int]string) ([]Server, []string, error) {
 	}
 	columns := map[string]int{
 		"id": headers["id"], "name": headers["名称"], "status": headers["状态"], "type": headers["类型"],
-		"purpose": headers["用途"], "owner": headers["负责人"],
+		"purpose": headers["用途"], "primary_ip_type": findHeader(headers, func(value string) bool {
+			return strings.Contains(value, "主要ip类型") || strings.Contains(value, "主ip类型")
+		}), "owner": headers["负责人"],
 		"provider": findHeader(headers, func(value string) bool {
 			return strings.Contains(value, "服务商") || strings.Contains(value, "厂商")
 		}),
@@ -413,7 +415,7 @@ func parseServerRows(rows map[int]map[int]string) ([]Server, []string, error) {
 	var servers []Server
 	var warnings []string
 	if findHeader(headers, func(value string) bool { return strings.Contains(value, "ai临时测试密码") }) > 0 {
-	warnings = append(warnings, "工作簿中的 AI 临时测试密码字段不会导入。原工作簿不会被修改。")
+		warnings = append(warnings, "工作簿中的 AI 临时测试密码字段不会导入。原工作簿不会被修改。")
 	}
 	seen := make(map[string]bool)
 	for rowNumber := headerNumber + 1; rowNumber <= maxRow(rows); rowNumber++ {
@@ -431,7 +433,7 @@ func parseServerRows(rows map[int]map[int]string) ([]Server, []string, error) {
 			ID: id, Name: cellValue(row, columns["name"]), Status: cellValue(row, columns["status"]),
 			Type: cellValue(row, columns["type"]), Purpose: cellValue(row, columns["purpose"]),
 			Owner: cellValue(row, columns["owner"]), Provider: cellValue(row, columns["provider"]),
-			Region: cellValue(row, columns["region"]), HostServerID: cellValue(row, columns["host_server_id"]),
+			Region: cellValue(row, columns["region"]), PrimaryIPType: cellValue(row, columns["primary_ip_type"]), HostServerID: cellValue(row, columns["host_server_id"]),
 			PublicIPv4: cellValue(row, columns["public_ipv4"]), PublicIPv6: cellValue(row, columns["public_ipv6"]),
 			PrivateIP: cellValue(row, columns["private_ip"]), SSHPort: cellValue(row, columns["ssh_port"]),
 			LoginMethod: cellValue(row, columns["login_method"]), AdminUsername: cellValue(row, columns["admin_username"]),

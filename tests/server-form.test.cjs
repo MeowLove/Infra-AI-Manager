@@ -35,6 +35,7 @@ function serverForm(methods = []) {
   const context = vm.createContext({
     document: { querySelector(selector) { return selector === "#server-form" ? form : element; }, querySelectorAll() { return []; } },
     Headers,
+    URL,
     FormData: class extends Map { constructor(form) { super(form.values); } },
     fetch: async (url, options = {}) => {
       if (!options.method) return { ok: true, json: async () => ({ access_methods: methods }) };
@@ -120,4 +121,107 @@ test("collapsed access cards have balanced containers", () => {
   assert.equal((html.match(/<div\b/g) || []).length, (html.match(/<\/div>/g) || []).length);
   assert.match(html, /aria-expanded="false"/);
   assert.match(html, /class="access-method-content" hidden/);
+});
+
+test("primary addresses follow the selected family without fallback", () => {
+  const { context } = serverForm();
+  const server = { primary_ip_type: "ipv6", public_ipv4: "WARP mapping", public_ipv6: "2001:db8::10", private_ip: "10.0.0.10" };
+  assert.equal(context.primaryServerAddress(server), "2001:db8::10");
+  server.public_ipv6 = "";
+  assert.equal(context.primaryServerAddress(server), "");
+  server.primary_ip_type = "ipv6";
+  for (const invalidAddress of ["::1]/path#[", "fe80::1%", "[2001:db8::1]"]) {
+    server.public_ipv6 = invalidAddress;
+    assert.equal(context.primaryServerAddress(server), "");
+  }
+  server.public_ipv6 = "fe80::1%eth0";
+  assert.equal(context.primaryServerAddress(server), "fe80::1%eth0");
+  server.primary_ip_type = "private";
+  assert.equal(context.primaryServerAddress(server), "10.0.0.10");
+  server.primary_ip_type = "";
+  server.public_ipv6 = "2001:db8::20";
+  assert.equal(context.primaryServerAddress(server), "2001:db8::20");
+  server.primary_ip_type = "ipv4";
+  server.public_ipv4 = "999.2.3.4";
+  assert.equal(context.primaryServerAddress(server), "");
+});
+
+test("connection commands resolve primary IPs and preserve custom targets", () => {
+  const { context } = serverForm();
+  const server = { primary_ip_type: "ipv6", public_ipv6: "2001:db8::10" };
+  const method = { address_mode: "primary", host: "unused.example.test", username: "root", port: "1022" };
+  const command = (protocol, port) => context.connectionCommand({ ...method, protocol, port }, server);
+  assert.equal(command("SSH", "1022"), "ssh -p 1022 root@2001:db8::10");
+  assert.equal(command("RDP", "3389"), "mstsc /v:[2001:db8::10]:3389");
+  assert.equal(command("VNC", "5900"), "vnc://[2001:db8::10]:5900");
+  assert.equal(command("WinRM", "5985"), "Enter-PSSession -ComputerName 2001:db8::10 -Port 5985");
+  assert.equal(command("Web Console", "443"), "https://[2001:db8::10]:443");
+  server.public_ipv6 = "2001:db8::20";
+  assert.equal(command("SSH", "1022"), "ssh -p 1022 root@2001:db8::20");
+  assert.equal(context.connectionCommand({ ...method, protocol: "SSH", address_mode: "custom" }, server), "ssh -p 1022 root@unused.example.test");
+  assert.equal(context.connectionCommand({ protocol: "Web Console", address_mode: "custom", host: "https://console.example.test/path", port: "443" }, server), "https://console.example.test/path");
+  server.public_ipv6 = "";
+  assert.equal(command("SSH", "1022"), "");
+});
+
+test("new connections use the current OS suggestion without changing existing methods", () => {
+  const { context } = serverForm();
+  vm.runInContext(source.slice(source.indexOf("function bindAccessMethodEditor("), source.indexOf("function updateAccessAddressPreview(")), context);
+  const fields = { operating_system: "Windows Server 2025" };
+  const list = {
+    children: [{}],
+    querySelectorAll() { return []; },
+    insertAdjacentHTML(position, html) { this.html = html; this.children.push({}); },
+    lastElementChild: { querySelector() { return { addEventListener() {} }; } },
+  };
+  const button = { addEventListener(name, handler) { this[name] = handler; } };
+  const form = {
+    querySelector(selector) {
+      if (selector === "#access-method-list") return list;
+      if (selector === "#add-access-method") return button;
+      const name = selector.match(/name="(.*?)"/)[1];
+      return { value: fields[name] || "" };
+    },
+    addEventListener() {},
+  };
+  vm.runInContext("bindSecretControls = () => {}; bindAccessMethodActions = () => {}; bindSSHAuthVisibility = () => {};", context);
+  context.bindAccessMethodEditor(form);
+  assert.equal(list.html, undefined);
+  button.click();
+  assert.match(list.html, /value="RDP" selected/);
+  assert.match(list.html, /_port" value="3389"/);
+  assert.match(list.html, /value="primary" selected/);
+  fields.operating_system = "Linux";
+  button.click();
+  assert.match(list.html, /value="SSH" selected/);
+  assert.match(list.html, /_port" value="22"/);
+});
+
+test("copy connection reads the current form address and mode", () => {
+  const { context } = serverForm();
+  let copied;
+  let click;
+  context.copyText = (value) => { copied = value; };
+  context.updateAccessAddressPreview = () => {};
+  const fields = { primary_ip_type: "ipv6", public_ipv6: "2001:db8::30" };
+  const values = { protocol: "SSH", address_mode: "primary", host: "custom.example.test", port: "1022", username: "root" };
+  const form = { querySelector(selector) { return { value: fields[selector.match(/name="(.*?)"/)[1]] || "" }; } };
+  const card = {
+    closest() { return form; },
+    querySelectorAll() { return []; },
+    querySelector(selector) {
+      if (selector === "[data-copy-connection]") return { addEventListener(name, handler) { click = handler; } };
+      if (selector === "[data-toggle-access]") return null;
+      return { value: values[selector.match(/_([a-z_]+)"/)[1]] || "" };
+    },
+  };
+  context.bindAccessMethodActions(card);
+  click();
+  assert.equal(copied, "ssh -p 1022 root@2001:db8::30");
+  fields.public_ipv6 = "2001:db8::40";
+  click();
+  assert.equal(copied, "ssh -p 1022 root@2001:db8::40");
+  values.address_mode = "custom";
+  click();
+  assert.equal(copied, "ssh -p 1022 root@custom.example.test");
 });

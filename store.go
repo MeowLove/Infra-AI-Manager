@@ -19,7 +19,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 11
+const schemaVersion = 12
 
 type Store struct {
 	DB        *sql.DB
@@ -472,6 +472,28 @@ func (s *Store) ensureSchema(ctx context.Context) error {
 		if _, err := tx.ExecContext(ctx, `PRAGMA user_version = 11`); err != nil {
 			return fmt.Errorf("update SQLite schema version: %w", err)
 		}
+		if err := tx.Commit(); err != nil {
+			return fmt.Errorf("commit scoped authorization migration: %w", err)
+		}
+		version = 11
+	}
+	if version == 11 {
+		tx, err := s.DB.BeginTx(ctx, nil)
+		if err != nil {
+			return fmt.Errorf("begin primary IP schema migration: %w", err)
+		}
+		defer tx.Rollback()
+		for _, statement := range []string{
+			`ALTER TABLE servers ADD COLUMN primary_ip_type TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE server_access_methods ADD COLUMN address_mode TEXT NOT NULL DEFAULT 'custom'`,
+		} {
+			if _, err := tx.ExecContext(ctx, statement); err != nil {
+				return fmt.Errorf("add primary IP fields: %w", err)
+			}
+		}
+		if _, err := tx.ExecContext(ctx, "PRAGMA user_version = 12"); err != nil {
+			return fmt.Errorf("update SQLite schema version: %w", err)
+		}
 		return tx.Commit()
 	}
 	statements := []string{
@@ -505,7 +527,8 @@ func (s *Store) ensureSchema(ctx context.Context) error {
 			last_verified TEXT NOT NULL DEFAULT '',
 			notes TEXT NOT NULL DEFAULT '',
 			created_at TEXT NOT NULL,
-			updated_at TEXT NOT NULL
+			updated_at TEXT NOT NULL,
+			primary_ip_type TEXT NOT NULL DEFAULT ''
 		)`,
 		`CREATE TABLE IF NOT EXISTS applications (
 			id TEXT PRIMARY KEY,
@@ -546,7 +569,8 @@ func (s *Store) ensureSchema(ctx context.Context) error {
 			username TEXT NOT NULL DEFAULT '', domain TEXT NOT NULL DEFAULT '',
 			enabled INTEGER NOT NULL DEFAULT 1, is_primary INTEGER NOT NULL DEFAULT 0,
 			password TEXT NOT NULL DEFAULT '', public_key TEXT NOT NULL DEFAULT '', private_key TEXT NOT NULL DEFAULT '', key_passphrase TEXT NOT NULL DEFAULT '',
-			last_verified TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+			last_verified TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+			address_mode TEXT NOT NULL DEFAULT 'custom'
 		)`,
 		`CREATE INDEX IF NOT EXISTS server_access_methods_server_id_idx ON server_access_methods(server_id)`,
 		webView2ReminderSchema,
@@ -872,7 +896,7 @@ func (s *Store) GetServer(ctx context.Context, id string) (Server, error) {
 }
 
 func (s *Store) listServerAccessMethods(ctx context.Context, serverID string) ([]ServerAccessMethod, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT id, server_id, protocol, auth_mode, host, port, username, domain,
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, server_id, protocol, auth_mode, address_mode, host, port, username, domain,
 		enabled, is_primary, password, public_key, private_key, key_passphrase, last_verified, notes, created_at, updated_at
 		FROM server_access_methods WHERE server_id = ? ORDER BY is_primary DESC, protocol COLLATE NOCASE, id`, serverID)
 	if err != nil {
@@ -883,7 +907,7 @@ func (s *Store) listServerAccessMethods(ctx context.Context, serverID string) ([
 	for rows.Next() {
 		var method ServerAccessMethod
 		var enabled, primary int
-		if err := rows.Scan(&method.ID, &method.ServerID, &method.Protocol, &method.AuthMode, &method.Host, &method.Port,
+		if err := rows.Scan(&method.ID, &method.ServerID, &method.Protocol, &method.AuthMode, &method.AddressMode, &method.Host, &method.Port,
 			&method.Username, &method.Domain, &enabled, &primary, &method.Password, &method.PublicKey,
 			&method.PrivateKey, &method.KeyPassphrase, &method.LastVerified, &method.Notes,
 			&method.CreatedAt, &method.UpdatedAt); err != nil {
@@ -912,6 +936,11 @@ func (s *Store) SaveServerAccessMethod(ctx context.Context, method ServerAccessM
 		return ServerAccessMethod{}, errors.New("访问方式协议不能为空")
 	}
 	method.AuthMode = strings.TrimSpace(method.AuthMode)
+	var err error
+	method.AddressMode, err = normalizeAddressMode(method.AddressMode, method.Host)
+	if err != nil {
+		return ServerAccessMethod{}, err
+	}
 	if method.Protocol == "SSH" {
 		if method.AuthMode == "" {
 			method.AuthMode = "password"
@@ -936,17 +965,17 @@ func (s *Store) SaveServerAccessMethod(ctx context.Context, method ServerAccessM
 	}
 	method.CreatedAt = createdAt
 	method.UpdatedAt = utcNow()
-	_, err := s.DB.ExecContext(ctx, `INSERT INTO server_access_methods
-		(id, server_id, protocol, auth_mode, host, port, username, domain, enabled, is_primary,
+	_, err = s.DB.ExecContext(ctx, `INSERT INTO server_access_methods
+		(id, server_id, protocol, auth_mode, address_mode, host, port, username, domain, enabled, is_primary,
 		password, public_key, private_key, key_passphrase, last_verified, notes, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET server_id=excluded.server_id, protocol=excluded.protocol,
-		auth_mode=excluded.auth_mode, host=excluded.host, port=excluded.port, username=excluded.username,
+		auth_mode=excluded.auth_mode, address_mode=excluded.address_mode, host=excluded.host, port=excluded.port, username=excluded.username,
 		domain=excluded.domain, enabled=excluded.enabled, is_primary=excluded.is_primary,
 		password=excluded.password, public_key=excluded.public_key, private_key=excluded.private_key,
 		key_passphrase=excluded.key_passphrase,
 		last_verified=excluded.last_verified, notes=excluded.notes, updated_at=excluded.updated_at`,
-		method.ID, method.ServerID, method.Protocol, method.AuthMode, method.Host, method.Port, method.Username,
+		method.ID, method.ServerID, method.Protocol, method.AuthMode, method.AddressMode, method.Host, method.Port, method.Username,
 		method.Domain, boolInt(method.Enabled), boolInt(method.Primary), method.Password, method.PublicKey,
 		method.PrivateKey, method.KeyPassphrase, method.LastVerified, method.Notes, method.CreatedAt, method.UpdatedAt)
 	if err != nil {
@@ -986,7 +1015,7 @@ func boolInt(value bool) int {
 	return 0
 }
 
-const serverColumns = `id, name, status, type, purpose, public_ipv4, public_ipv6, private_ip, COALESCE(host_server_id, ''),
+const serverColumns = `id, name, status, type, purpose, primary_ip_type, public_ipv4, public_ipv6, private_ip, COALESCE(host_server_id, ''),
 	provider, region, owner, operating_system, os_version, cpu, memory_mb, disk_gb,
 	ssh_port, login_method, admin_username, admin_password, ssh_key_notes, ssh_public_key, ssh_private_key, ssh_key_passphrase,
 	backup_location, last_verified, notes,
@@ -999,7 +1028,7 @@ type rowScanner interface {
 func scanServer(row rowScanner) (Server, error) {
 	var server Server
 	err := row.Scan(
-		&server.ID, &server.Name, &server.Status, &server.Type, &server.Purpose,
+		&server.ID, &server.Name, &server.Status, &server.Type, &server.Purpose, &server.PrimaryIPType,
 		&server.PublicIPv4, &server.PublicIPv6, &server.PrivateIP, &server.HostServerID,
 		&server.Provider, &server.Region, &server.Owner, &server.OperatingSystem, &server.OSVersion,
 		&server.CPU, &server.MemoryMB, &server.DiskGB, &server.SSHPort, &server.LoginMethod,
@@ -1011,6 +1040,11 @@ func scanServer(row rowScanner) (Server, error) {
 }
 
 func (s *Store) SaveServer(ctx context.Context, server Server) (Server, error) {
+	var err error
+	server.PrimaryIPType, err = normalizePrimaryIPType(server.PrimaryIPType)
+	if err != nil {
+		return Server{}, err
+	}
 	server.Name = strings.TrimSpace(server.Name)
 	if server.Name == "" {
 		return Server{}, errors.New("服务器名称不能为空")
@@ -1044,14 +1078,18 @@ func (s *Store) SaveServer(ctx context.Context, server Server) (Server, error) {
 		return Server{}, fmt.Errorf("begin save server: %w", err)
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO servers (
-		id, name, status, type, purpose, public_ipv4, public_ipv6, private_ip, host_server_id,
+		id, name, status, type, purpose, primary_ip_type, public_ipv4, public_ipv6, private_ip, host_server_id,
 		provider, region, owner, operating_system, os_version, cpu, memory_mb, disk_gb,
 		ssh_port, login_method, admin_username, admin_password, ssh_key_notes, ssh_public_key, ssh_private_key, ssh_key_passphrase,
 		backup_location, last_verified, notes,
 		created_at, updated_at
-	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''),
+		?, ?, ?, ?, ?, ?, ?, ?,
+		?, ?, ?, ?, ?, ?, ?, ?,
+		?, ?, ?, ?, ?)
 	ON CONFLICT(id) DO UPDATE SET
 		name=excluded.name, status=excluded.status, type=excluded.type, purpose=excluded.purpose,
+		primary_ip_type=excluded.primary_ip_type,
 		public_ipv4=excluded.public_ipv4, public_ipv6=excluded.public_ipv6, private_ip=excluded.private_ip,
 		host_server_id=excluded.host_server_id, provider=excluded.provider, region=excluded.region, owner=excluded.owner,
 		operating_system=excluded.operating_system, os_version=excluded.os_version, cpu=excluded.cpu,
@@ -1062,7 +1100,7 @@ func (s *Store) SaveServer(ctx context.Context, server Server) (Server, error) {
 		ssh_key_passphrase=excluded.ssh_key_passphrase,
 		backup_location=excluded.backup_location,
 		last_verified=excluded.last_verified, notes=excluded.notes, updated_at=excluded.updated_at`,
-		server.ID, server.Name, server.Status, server.Type, server.Purpose,
+		server.ID, server.Name, server.Status, server.Type, server.Purpose, server.PrimaryIPType,
 		server.PublicIPv4, server.PublicIPv6, server.PrivateIP, server.HostServerID,
 		server.Provider, server.Region, server.Owner, server.OperatingSystem, server.OSVersion,
 		server.CPU, server.MemoryMB, server.DiskGB, server.SSHPort, server.LoginMethod,
@@ -1130,13 +1168,7 @@ func ensureLegacyAccessMethodTx(ctx context.Context, tx *sql.Tx, server Server) 
 	} else if strings.Contains(strings.ToUpper(server.LoginMethod), "VNC") {
 		protocol = "VNC"
 	}
-	host := server.PublicIPv4
-	if host == "" {
-		host = server.PublicIPv6
-	}
-	if host == "" {
-		host = server.PrivateIP
-	}
+	host := ""
 	port := server.SSHPort
 	if port == "" {
 		port = "22"
@@ -1150,9 +1182,9 @@ func ensureLegacyAccessMethodTx(ctx context.Context, tx *sql.Tx, server Server) 
 	}
 	now := utcNow()
 	_, err = tx.ExecContext(ctx, `INSERT INTO server_access_methods
-		(id, server_id, protocol, auth_mode, host, port, username, domain, enabled, is_primary,
+		(id, server_id, protocol, auth_mode, address_mode, host, port, username, domain, enabled, is_primary,
 		password, public_key, private_key, key_passphrase, notes, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, '', 1, 1, ?, ?, ?, ?, ?, ?, ?)`, id, server.ID, protocol, authMode, host, port,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', 1, 1, ?, ?, ?, ?, ?, ?, ?)`, id, server.ID, protocol, authMode, "primary", host, port,
 		server.AdminUsername, server.AdminPassword, server.SSHPublicKey, server.SSHPrivateKey,
 		server.SSHKeyPassphrase, server.SSHKeyNotes, now, now)
 	if err != nil {
@@ -1170,6 +1202,11 @@ func replaceServerAccessMethodsTx(ctx context.Context, tx *sql.Tx, serverID stri
 			method.Protocol = "Other"
 		}
 		method.AuthMode = strings.TrimSpace(method.AuthMode)
+		var err error
+		method.AddressMode, err = normalizeAddressMode(method.AddressMode, method.Host)
+		if err != nil {
+			return err
+		}
 		if method.Protocol == "SSH" && method.AuthMode == "" {
 			switch {
 			case method.PrivateKey != "" && method.Password != "":
@@ -1204,11 +1241,11 @@ func replaceServerAccessMethodsTx(ctx context.Context, tx *sql.Tx, serverID stri
 		if method.Primary {
 			primary = 1
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO server_access_methods
-			(id, server_id, protocol, auth_mode, host, port, username, domain, enabled, is_primary,
+		_, err = tx.ExecContext(ctx, `INSERT INTO server_access_methods
+			(id, server_id, protocol, auth_mode, address_mode, host, port, username, domain, enabled, is_primary,
 			password, public_key, private_key, key_passphrase, last_verified, notes, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, method.ID, serverID,
-			method.Protocol, method.AuthMode, method.Host, method.Port, method.Username, method.Domain,
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, method.ID, serverID,
+			method.Protocol, method.AuthMode, method.AddressMode, method.Host, method.Port, method.Username, method.Domain,
 			enabled, primary, method.Password, method.PublicKey, method.PrivateKey, method.KeyPassphrase,
 			method.LastVerified, method.Notes, now, method.UpdatedAt)
 		if err != nil {

@@ -53,6 +53,10 @@ func (s *Store) CommitImport(ctx context.Context, bundle ImportBundle) (ImportRe
 			return ImportResult{}, insertErr
 		}
 		if added {
+			if err := ensureLegacyAccessMethodTx(ctx, tx, server); err != nil {
+				tx.Rollback()
+				return ImportResult{}, err
+			}
 			result.ServersAdded++
 		} else {
 			result.Skipped++
@@ -92,6 +96,11 @@ func (s *Store) CommitImport(ctx context.Context, bundle ImportBundle) (ImportRe
 }
 
 func insertServerIfNew(ctx context.Context, tx *sql.Tx, server Server) (bool, error) {
+	var err error
+	server.PrimaryIPType, err = normalizePrimaryIPType(server.PrimaryIPType)
+	if err != nil {
+		return false, err
+	}
 	now := utcNow()
 	if server.Status == "" {
 		server.Status = "在用"
@@ -103,14 +112,18 @@ func insertServerIfNew(ctx context.Context, tx *sql.Tx, server Server) (bool, er
 		server.LoginMethod = "SSH 密码"
 	}
 	result, err := tx.ExecContext(ctx, `INSERT INTO servers (
-		id, name, status, type, purpose, owner, provider, region, host_server_id,
+		id, name, status, type, purpose, primary_ip_type, owner, provider, region, host_server_id,
 		public_ipv4, public_ipv6, private_ip, ssh_port, login_method, admin_username, admin_password,
 		ssh_key_notes, ssh_public_key, ssh_private_key, ssh_key_passphrase,
 		operating_system, os_version, cpu, memory_mb, disk_gb, backup_location, last_verified, notes,
 		created_at, updated_at
-	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''),
+		?, ?, ?, ?, ?, ?, ?,
+		?, ?, ?, ?,
+		?, ?, ?, ?, ?, ?, ?, ?,
+		?, ?)
 	ON CONFLICT(id) DO NOTHING`,
-		server.ID, server.Name, server.Status, server.Type, server.Purpose, server.Owner, server.Provider,
+		server.ID, server.Name, server.Status, server.Type, server.Purpose, server.PrimaryIPType, server.Owner, server.Provider,
 		server.Region, server.HostServerID, server.PublicIPv4, server.PublicIPv6, server.PrivateIP,
 		server.SSHPort, server.LoginMethod, server.AdminUsername, server.AdminPassword,
 		server.SSHKeyNotes, server.SSHPublicKey, server.SSHPrivateKey, server.SSHKeyPassphrase,
