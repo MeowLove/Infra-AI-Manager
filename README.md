@@ -65,6 +65,8 @@ args = []
 
 SQLite and its backups contain plaintext passwords and key material. The MCP process opens the database read-only. Ordinary list and search tools omit credentials and remain available without a code. In the desktop application's **AI Authorization** page, select one or more servers and applications for each five-minute code. Provide the code to the Agent when requested. A server selection grants server connection credentials only. Application credentials require their own application selection. Multiple codes can remain active at the same time, and each can be revoked immediately. Treat the data directory and backups as sensitive.
 
+Search resources by name or ID, select the required cards, and review the selection totals. An optional purpose helps identify the authorization later. Choose **Generate authorization code**, then **Copy authorization code**. The code appears only in the current view. The active authorizations list shows the scope and expiry time, with an action to revoke each code.
+
 See [MCP-REFERENCE.md](MCP-REFERENCE.md) for exact commands, query matching, tool inputs, and returned fields.
 
 ## Build from source
