@@ -16,6 +16,8 @@
 
 ## Data protection
 
+- Treat `CXT-IAM/` as a local-only build and personal-use directory. Keep its executables, inventory data, backups, and runtime state out of GitHub.
+- Build personal-use binaries into `CXT-IAM/` only when this does not overwrite its existing data. Keep source changes in the repository root.
 - Treat SQLite, WAL/SHM files, backups, WebView2 user data, logs, and release executables as local runtime artifacts.
 - Keep runtime data and generated binaries excluded through `.gitignore`.
 - Before schema migrations, preserve the existing verified backup and transactional migration behavior.
