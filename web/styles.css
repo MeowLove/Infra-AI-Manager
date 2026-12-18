@@ -132,6 +132,9 @@ td small { margin-top: 3px; color: #64748b; font-size: 11px; }
 .secret-action:hover { background: #f1f5f9; }
 .form-note { margin: 10px 0 0; color: #475569; font-size: 12px; }
 .form-error { margin: 12px 0 0; padding: 10px 12px; border: 1px solid #fecaca; border-radius: 5px; color: #991b1b; background: #fef2f2; font-size: 13px; }
+.storage-reminder { margin-bottom: 18px; padding: 14px; border: 1px solid #fcd34d; border-radius: 6px; color: #78350f; background: #fffbeb; }
+.storage-reminder p { margin: 0 0 10px; font-size: 13px; }
+.storage-reminder-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .success-panel { margin-top: 16px; padding: 13px; border: 1px solid #a7f3d0; border-radius: 5px; background: #ecfdf5; }
 .success-panel strong { color: #065f46; }
 .success-panel p { margin: 6px 0 0; color: #334155; font-size: 13px; }

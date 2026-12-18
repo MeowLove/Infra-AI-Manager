@@ -23,6 +23,14 @@ The application creates its `data` directory beside the executable. Use `-data-d
 
 Run `infra-ai-manager-mcp.exe help` for one-shot CLI commands. With no arguments, it waits for MCP JSON-RPC messages on stdin and writes protocol responses to stdout.
 
+### WebView2 storage
+
+The desktop GUI reuses `<data-dir>/webview2/profile/` across launches. Multiple desktop windows using the same data directory share this profile. The **AI authorization and backups** page shows the total logical file size and location of the `webview2` directory, including historical per-launch subdirectories.
+
+At startup, usage above 500 MiB triggers a dismissible reminder. SQLite stores the last reminder time, with an interval of at least 30 days shared across launches and concurrent windows. Storage inspection runs separately from inventory loading. A failed inspection can be retried by reopening the storage page.
+
+For manual cleanup, close all desktop windows using that data directory and wait for their WebView2 processes to exit. Move historical `<process-id>-<random>` subdirectories to a controlled backup location before verifying the application again. Rebuilding `profile/` resets browser caches, preferences, and local storage. Limit cleanup to the displayed `webview2` directory.
+
 ### Codex configuration
 
 ```toml
@@ -60,6 +68,7 @@ go test -tags mcp ./...
 go vet -tags gui ./...
 go vet -tags mcp ./...
 node --check web/app.js
+node --test tests/*.test.cjs
 ./build.ps1
 ```
 

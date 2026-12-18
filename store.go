@@ -19,7 +19,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 9
+const schemaVersion = 10
 
 type Store struct {
 	DB        *sql.DB
@@ -418,7 +418,21 @@ func (s *Store) ensureSchema(ctx context.Context) error {
 		if err := s.migrateSchemaV9(ctx); err != nil {
 			return err
 		}
-		return nil
+		version = 9
+	}
+	if version == 9 {
+		tx, err := s.DB.BeginTx(ctx, nil)
+		if err != nil {
+			return fmt.Errorf("begin desktop reminder migration: %w", err)
+		}
+		defer tx.Rollback()
+		if _, err := tx.ExecContext(ctx, webView2ReminderSchema); err != nil {
+			return fmt.Errorf("create desktop reminder state: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, `PRAGMA user_version = 10`); err != nil {
+			return fmt.Errorf("update SQLite schema version: %w", err)
+		}
+		return tx.Commit()
 	}
 	statements := []string{
 		`CREATE TABLE IF NOT EXISTS servers (
@@ -492,6 +506,7 @@ func (s *Store) ensureSchema(ctx context.Context) error {
 			last_verified TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL
 		)`,
 		`CREATE INDEX IF NOT EXISTS server_access_methods_server_id_idx ON server_access_methods(server_id)`,
+		webView2ReminderSchema,
 	}
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {

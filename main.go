@@ -128,6 +128,10 @@ func runDesktopApp(dataDir, listenAddress string) error {
 		return fmt.Errorf("打开台账失败。可用 -check 检查数据库，或用 -restore 从备份恢复: %w", err)
 	}
 	defer store.DB.Close()
+	profileDir, err := prepareWebView2Profile(store.DataDir)
+	if err != nil {
+		return err
+	}
 
 	if _, err := store.CreateBackup(context.Background(), "daily"); err != nil {
 		log.Printf("每日备份未创建: %v", err)
@@ -152,15 +156,6 @@ func runDesktopApp(dataDir, listenAddress string) error {
 	go func() {
 		serveErr <- server.Serve(listener)
 	}()
-	profileRoot := filepath.Join(store.DataDir, "webview2")
-	if err := os.MkdirAll(profileRoot, 0o700); err != nil {
-		return fmt.Errorf("create WebView2 profile directory: %w", err)
-	}
-	profileDir, err := os.MkdirTemp(profileRoot, fmt.Sprintf("%d-", os.Getpid()))
-	if err != nil {
-		return fmt.Errorf("create WebView2 profile: %w", err)
-	}
-	defer os.RemoveAll(profileDir)
 	view := newDesktopWindow(profileDir)
 	if view == nil {
 		return errors.New("无法启动 Edge WebView2。请确认 Microsoft Edge WebView2 Runtime 已安装")

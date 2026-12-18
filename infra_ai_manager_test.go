@@ -533,8 +533,8 @@ func TestSchemaV8MigrationReordersFieldsAndPreservesLinkedRecords(t *testing.T) 
 	defer migrated.DB.Close()
 
 	var version int
-	if err := migrated.DB.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil || version != 9 {
-		t.Fatal("schema-v8 database was not upgraded to version 9")
+	if err := migrated.DB.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil || version != schemaVersion {
+		t.Fatal("schema-v8 database was not upgraded to the current version")
 	}
 	childAfterMigration, err := migrated.GetServer(context.Background(), child.ID)
 	if err != nil || childAfterMigration.HostServerID != parent.ID || len(childAfterMigration.AccessMethods) != 2 {

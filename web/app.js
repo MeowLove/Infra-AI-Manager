@@ -86,6 +86,24 @@ function setSection(section) {
   renderSection();
 }
 
+async function checkWebView2StorageReminder() {
+  try {
+    const storage = await request("/api/webview2/storage-reminder", { method: "POST" });
+    if (!storage.reminder_due) return;
+    const reminder = document.querySelector("#storage-reminder");
+    reminder.innerHTML = `<p>WebView2 存储已占用 ${(storage.bytes / (1024 * 1024)).toFixed(1)} MiB，超过 500 MiB，建议检查并按需清理。相同提醒至少间隔 30 天。</p>
+      <div class="storage-reminder-actions"><button class="button button-secondary" type="button" data-storage-details>查看存储与清理指引</button><button class="text-button" type="button" data-dismiss-storage>暂时忽略</button></div>`;
+    reminder.hidden = false;
+    reminder.querySelector("[data-storage-details]").addEventListener("click", () => {
+      setSection("backups");
+      reminder.hidden = true;
+    });
+    reminder.querySelector("[data-dismiss-storage]").addEventListener("click", () => { reminder.hidden = true; });
+  } catch (error) {
+    console.warn("WebView2 存储提醒检查失败", error.message);
+  }
+}
+
 async function renderSection() {
   try {
     if (state.section === "servers") await renderServers();
@@ -497,9 +515,21 @@ async function renderBackups() {
       <tbody>${backups.map(backupRow).join("")}</tbody></table>
       ${backups.length ? "" : "<div class=\"empty-state\"><strong>暂无备份</strong><p>启动本机台账后会创建每日备份。</p></div>"}
     </div>
-    <div class="recovery-note"><h3>备份与恢复</h3><p>备份包含台账中的密码，并以明文保存。请将下载的备份复制到另一块磁盘或受控存储位置。</p><p>恢复时先关闭台账程序，再运行项目 README 中的 <code>-restore</code> 命令。恢复前会校验数据库，当前文件会保留为 <code>.pre-restore</code>。</p></div>`;
+    <div class="recovery-note"><h3>备份与恢复</h3><p>备份包含台账中的密码，并以明文保存。请将下载的备份复制到另一块磁盘或受控存储位置。</p><p>恢复时先关闭台账程序，再运行项目 README 中的 <code>-restore</code> 命令。恢复前会校验数据库，当前文件会保留为 <code>.pre-restore</code>。</p></div>
+    <div class="recovery-note"><h3>WebView2 存储</h3><div id="webview2-storage"><p>正在统计占用…</p></div></div>`;
   document.querySelector("#create-mcp-code").addEventListener("click", createMCPAuthorization);
   document.querySelector("#create-backup").addEventListener("click", createBackup);
+  const storagePanel = document.querySelector("#webview2-storage");
+  try {
+    const storage = await request("/api/webview2/storage");
+    storagePanel.innerHTML = `<p>当前占用 ${(storage.bytes / (1024 * 1024)).toFixed(1)} MiB，包含固定用户数据目录和历史遗留目录。</p>
+      <p class="mono">${escapeHTML(storage.directory)}</p>
+      <p>每次启动复用 <code>profile/</code>。总占用超过 500 MiB 时提示，提醒至少间隔 30 天。</p>
+      <p>清理前请关闭所有使用此数据目录的桌面窗口，等待相关 WebView2 进程退出。可先将历史的“进程 ID-随机数”子目录移至受控备份位置，再重新打开程序验证。</p>
+      <p>重建 <code>profile/</code> 会重置浏览器缓存、配置和本地存储。操作范围应限定为上方 WebView2 目录。</p>`;
+  } catch (error) {
+    storagePanel.innerHTML = `<p class="form-error">${escapeHTML(error.message)}</p>`;
+  }
 }
 
 async function createMCPAuthorization() {
@@ -613,3 +643,4 @@ modal.addEventListener("click", (event) => {
 modal.addEventListener("close", () => modalContent.replaceChildren());
 
 refreshSummary().then(() => setSection("servers"));
+checkWebView2StorageReminder();

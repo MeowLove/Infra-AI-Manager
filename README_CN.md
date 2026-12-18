@@ -23,6 +23,14 @@ MCP 不会修改台账，也不会连接或操作远程主机。Agent 使用用�
 
 运行 `infra-ai-manager-mcp.exe help` 查看单次 CLI 命令。MCP 程序不带参数时，会等待 stdin 中的 JSON-RPC 消息，并将协议响应写入 stdout。
 
+### WebView2 存储
+
+桌面 GUI 在每次启动时复用 `<data-dir>/webview2/profile/`。使用同一数据目录的多个桌面窗口共享该用户数据目录。“AI 授权与备份”页面显示整个 `webview2` 目录的文件逻辑总大小和路径，包含历史上按次启动生成的子目录。
+
+启动时，总占用超过 500 MiB 会显示可忽略的提醒。上次提醒时间保存在 SQLite 中，多次启动和并发窗口共用至少 30 天的提醒间隔。存储统计与台账加载分别执行。统计失败时，可重新进入存储页面重试。
+
+手动清理前，请关闭使用该数据目录的所有桌面窗口，并等待相关 WebView2 进程退出。可先将历史的 `<进程 ID>-<随机数>` 子目录移至受控备份位置，再重新打开程序验证。重建 `profile/` 会重置浏览器缓存、配置和本地存储。请将清理范围限定在界面显示的 `webview2` 目录内。
+
 ### Codex 配置
 
 ```toml
@@ -60,6 +68,7 @@ go test -tags mcp ./...
 go vet -tags gui ./...
 go vet -tags mcp ./...
 node --check web/app.js
+node --test tests/*.test.cjs
 ./build.ps1
 ```
 

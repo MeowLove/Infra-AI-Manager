@@ -5,7 +5,8 @@ const test = require("node:test");
 const vm = require("node:vm");
 
 const source = fs.readFileSync(path.join(__dirname, "../web/app.js"), "utf8")
-  .replace('refreshSummary().then(() => setSection("servers"));', "");
+  .replace('refreshSummary().then(() => setSection("servers"));', "")
+  .replace("checkWebView2StorageReminder();", "");
 
 function serverForm(methods = []) {
   const saveButton = { disabled: false, textContent: "保存服务器" };

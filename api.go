@@ -48,6 +48,8 @@ func newAppHandler(store *Store) http.Handler {
 	mux.HandleFunc("GET /assets/{name}", application.handleAsset)
 	mux.HandleFunc("GET /api/health", application.handleHealth)
 	mux.HandleFunc("GET /api/summary", application.handleSummary)
+	mux.HandleFunc("GET /api/webview2/storage", application.handleWebView2Storage)
+	mux.HandleFunc("POST /api/webview2/storage-reminder", application.handleWebView2Storage)
 	mux.HandleFunc("GET /api/servers", application.handleListServers)
 	mux.HandleFunc("POST /api/servers", application.handleCreateServer)
 	mux.HandleFunc("GET /api/servers/{id}", application.handleGetServer)
@@ -69,6 +71,22 @@ func newAppHandler(store *Store) http.Handler {
 	mux.HandleFunc("POST /api/import/commit", application.handleImportCommit)
 	mux.HandleFunc("POST /api/mcp/authorization", application.handleMCPAuthorization)
 	return application.localOnly(mux)
+}
+
+func (a *appServer) handleWebView2Storage(w http.ResponseWriter, r *http.Request) {
+	storage, err := inspectWebView2Storage(r.Context(), a.store.DataDir)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "读取 WebView2 存储占用失败，请稍后重试")
+		return
+	}
+	if r.Method == http.MethodPost {
+		storage.ReminderDue, err = a.store.claimWebView2StorageReminder(r.Context(), storage.Bytes, time.Now())
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "保存 WebView2 提醒状态失败，请稍后重试")
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, storage)
 }
 
 func (a *appServer) handleMCPAuthorization(w http.ResponseWriter, r *http.Request) {
