@@ -131,6 +131,7 @@ td small { margin-top: 3px; color: #64748b; font-size: 11px; }
 .secret-action { min-height: 42px; border: 1px solid #cbd5e1; border-radius: 5px; padding: 8px 10px; color: #334155; background: #fff; font-size: 12px; font-weight: 650; }
 .secret-action:hover { background: #f1f5f9; }
 .form-note { margin: 10px 0 0; color: #475569; font-size: 12px; }
+.form-error { margin: 12px 0 0; padding: 10px 12px; border: 1px solid #fecaca; border-radius: 5px; color: #991b1b; background: #fef2f2; font-size: 13px; }
 .success-panel { margin-top: 16px; padding: 13px; border: 1px solid #a7f3d0; border-radius: 5px; background: #ecfdf5; }
 .success-panel strong { color: #065f46; }
 .success-panel p { margin: 6px 0 0; color: #334155; font-size: 13px; }

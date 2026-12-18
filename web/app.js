@@ -220,20 +220,38 @@ async function editServer(id = "") {
     </section>
     ${systemFields}${operationsFields}
     <p class="form-note">凭据保存在本机 SQLite 中，当前版本为明文。MCP 默认只返回台账信息，读取账号和密码需要桌面程序生成的临时授权码。</p>
+    <p class="form-error" role="alert" hidden></p>
     <div class="modal-actions"><button class="button button-secondary" type="button" data-close>取消</button><button class="button button-primary" type="submit">保存服务器</button></div>`);
   const form = document.querySelector("#server-form");
   bindAccessMethodEditor(form);
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const payload = Object.fromEntries(new FormData(form));
-    payload.access_methods = collectAccessMethods(form);
-    const result = await request(id ? `/api/servers/${encodeURIComponent(id)}` : "/api/servers", {
-      method: id ? "PUT" : "POST", body: JSON.stringify(payload),
-    });
-    closeModal();
-    notify("服务器已保存");
-    await refreshSummary();
-    await renderSection();
+    const saveButton = form.querySelector('[type="submit"]');
+    if (saveButton.disabled) return;
+    const errorMessage = form.querySelector('[role="alert"]');
+    errorMessage.hidden = true;
+    saveButton.disabled = true;
+    saveButton.textContent = "保存中…";
+    try {
+      const values = new FormData(form);
+      const payload = Object.fromEntries(serverFieldGroups.flatMap((group) =>
+        group.fields.map(([name]) => [name, values.get(name)])));
+      payload.access_methods = collectAccessMethods(form);
+      await request(id ? `/api/servers/${encodeURIComponent(id)}` : "/api/servers", {
+        method: id ? "PUT" : "POST", body: JSON.stringify(payload),
+      });
+      closeModal();
+      notify("服务器已保存");
+      await refreshSummary();
+      await renderSection();
+    } catch (error) {
+      errorMessage.textContent = error.message;
+      errorMessage.hidden = false;
+      errorMessage.scrollIntoView({ block: "nearest" });
+    } finally {
+      saveButton.disabled = false;
+      saveButton.textContent = "保存服务器";
+    }
   });
 }
 
@@ -244,9 +262,8 @@ function accessMethodCard(method = {}, index) {
   const selectedProtocol = method.protocol || "SSH";
   const selectedAuthMode = method.auth_mode || "password";
   const summary = `${selectedProtocol}${selectedProtocol === "SSH" ? ` · ${sshAuthModeLabels[selectedAuthMode] || "认证方式未指定"}` : ""}${method.primary ? " · 首选" : ""}`;
-  const command = connectionCommand(method);
   return `<article class="access-method-card" data-access-method data-id="${value("id")}">
-    <div class="access-method-bar"><button class="access-method-summary" type="button" data-toggle-access aria-expanded="true">${escapeHTML(`访问方式 ${index + 1} · ${summary}`)}</button>
+    <div class="access-method-bar"><button class="access-method-summary" type="button" data-toggle-access aria-expanded="false">${escapeHTML(`访问方式 ${index + 1} · ${summary}`)}</button>
       <div class="access-method-actions"><button class="text-button" type="button" data-copy-connection>复制连接</button><button class="text-button" type="button" data-copy-input="access_${index}_username">复制账号</button><button class="text-button" type="button" data-copy-input="access_${index}_password">复制密码</button><button class="text-button text-danger" type="button" data-remove-access>删除</button></div>
     </div>
     <div class="access-method-content" hidden>
@@ -264,6 +281,7 @@ function accessMethodCard(method = {}, index) {
       <label class="form-field field-wide"><span>私钥</span><textarea name="access_${index}_private_key" rows="3">${value("private_key")}</textarea></label>
       <label class="form-field"><span>私钥口令</span><div class="secret-control"><input name="access_${index}_key_passphrase" type="password" value="${value("key_passphrase")}" autocomplete="off"><button class="secret-action" type="button" data-secret-action="toggle" data-secret-name="access_${index}_key_passphrase">显示</button><button class="secret-action" type="button" data-secret-action="copy" data-secret-name="access_${index}_key_passphrase">复制</button></div></label>
       <label class="form-field field-wide"><span>备注</span><textarea name="access_${index}_notes" rows="2">${value("notes")}</textarea></label>
+    </div>
     </div>
   </article>`;
 }
@@ -285,8 +303,9 @@ function connectionCommand(method = {}) {
 
 function bindAccessMethodEditor(form) {
   const list = form.querySelector("#access-method-list");
+  let nextIndex = list.querySelectorAll("[data-access-method]").length;
   const add = () => {
-    const index = list.querySelectorAll("[data-access-method]").length;
+    const index = nextIndex++;
     list.insertAdjacentHTML("beforeend", accessMethodCard({ protocol: "SSH", enabled: true }, index));
     const card = list.lastElementChild;
     card.querySelector("[data-remove-access]").addEventListener("click", () => card.remove());
