@@ -63,7 +63,7 @@ node --check web/app.js
 ./build.ps1
 ```
 
-The build script writes executables to `release/`. That directory is ignored by Git because binaries are generated artifacts. Runtime data is stored beside each executable in `release/data/` when launched from the build output.
+The build script writes executables to `release/` inside the repository root, regardless of the current working directory. That directory is ignored by Git because binaries are generated artifacts. Runtime data is stored beside each executable in `release/data/` when launched from the build output.
 
 Build tags keep the MCP executable independent of WebView2 and the GUI write API.
 

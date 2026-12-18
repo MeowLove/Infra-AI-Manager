@@ -63,7 +63,7 @@ node --check web/app.js
 ./build.ps1
 ```
 
-构建脚本会将程序写入 `release/`。该目录只包含生成文件，因此由 Git 忽略。程序从该目录启动时，会默认将运行数据写入 `release/data/`。
+构建脚本会将程序写入仓库根目录内的 `release/`，不受当前工作目录影响。该目录只包含生成文件，因此由 Git 忽略。程序从该目录启动时，会默认将运行数据写入 `release/data/`。
 
 Go 构建标签确保 MCP 程序不依赖 WebView2 和 GUI 写入 API。
 

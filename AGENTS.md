@@ -29,3 +29,8 @@
 - For browser UI JavaScript changes, run `node --check web/app.js` and inspect the resulting GUI when feasible.
 - Run `git diff --check` on changed paths before committing.
 - Review the staged file list and ensure runtime data, binaries, and unrelated files are absent before pushing.
+
+## Changes and GitHub synchronization
+
+- After making substantive progress or changing important files and passing the necessary checks, promptly commit and push to the target branch.
+- Before pushing, confirm the target branch, remote state, and files included in the commit, and preserve other working-tree changes.

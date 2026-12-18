@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 
 $sourceDir = $PSScriptRoot
-$outputDir = Join-Path (Split-Path $sourceDir -Parent) 'release'
+$outputDir = Join-Path $sourceDir 'release'
 New-Item -ItemType Directory -Force -Path $outputDir | Out-Null
 
 Push-Location $sourceDir
