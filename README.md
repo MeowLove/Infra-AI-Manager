@@ -87,6 +87,12 @@ For manual cleanup, close all desktop windows using that data directory and wait
 
 SQLite and its backups contain plaintext passwords and key material. The MCP process opens the database read-only. Ordinary list and search tools omit credentials and remain available without a code. In the desktop application's **AI Authorization** page, select one or more servers and applications for each five-minute code. Provide the code to the Agent when requested. A server selection grants server connection credentials only. Application credentials require their own application selection. Multiple codes can remain active at the same time, and each can be revoked immediately. Treat the data directory and backups as sensitive.
 
+To guide AI agents on when to use this MCP, add the following instruction to the agent's global rules and operations Skill:
+
+```text
+When a task requires information about managed servers or applications, use the `infra-ai-manager` MCP if it is configured. Retrieve credentials only for resources authorized in the GUI. Use separately authorized tools for remote sessions or actions.
+```
+
 Server overviews include basic identity, primary and public/private IP fields, provider, region, OS and version, CPU core count, memory, and disk. Server detail search adds all other non-private operational fields, including MAC address, rack position, CPU model, notes, and last verification date. It excludes owner, serial number, purchase and warranty information, backup location, private notes, and all access-method fields. Application overview returns identity, status, purpose, and linked server identity. Application detail search adds URL, port, deployment and maintenance information, searches all returned details, and excludes administrator credentials and private notes. `get_server_access` returns enabled non-private connection methods only. `get_application_access` returns application identity, server association, URL, port, administrator username, and administrator secret.
 
 Search resources by name or ID, select the required cards, and review the selection totals. An optional purpose helps identify the authorization later. Choose **Generate authorization code**, then **Copy authorization code**. The code appears only in the current view. The active authorizations list shows the scope and expiry time, with an action to revoke each code.
