@@ -28,11 +28,38 @@ MCP 将服务器和应用的概览与运维详情分开。负责人、序列号�
 
 ## 运行
 
-下载并解压 Windows 发布包。运行 `infra-ai-manager.exe` 打开桌面程序。将 MCP 主机配置为通过标准 stdio 方式启动 `infra-ai-manager-mcp.exe`。
+下载并将 Windows 发布包解压到固定的本地目录。请将 `infra-ai-manager.exe` 和 `infra-ai-manager-mcp.exe` 放在同一目录。运行 `infra-ai-manager.exe` 并完成首次初始化。GUI 会在程序旁创建 `data` 目录，并在其中初始化 `servers.sqlite`。
 
-桌面 GUI 会在可执行文件旁创建并初始化 `data` 目录。MCP 以只读方式运行，需要已存在的 `servers.sqlite`。请先启动 GUI 初始化数据库，或在 MCP 主机配置中使用 `-data-dir <目录>` 指向包含该数据库的目录。GUI 和 MCP 必须指向同一个数据目录。
+### 配置 Codex
 
-运行 `infra-ai-manager-mcp.exe help` 查看单次 CLI 命令。MCP 程序不带参数时，会等待 stdin 中的 JSON-RPC 消息，并将协议响应写入 stdout。数据库位于自定义目录时，请将 MCP 主机的 `args` 设置为 `["-data-dir", "<目录>"]`，并指向包含 `servers.sqlite` 的目录。
+将以下配置加入 `%USERPROFILE%\.codex\config.toml`，并把程序路径替换为本机的完整路径。
+
+```toml
+[mcp_servers.infra-ai-manager]
+command = "C:\\Infra-AI-Manager\\infra-ai-manager-mcp.exe"
+args = []
+```
+
+### 配置 Claude Desktop
+
+将以下 MCP 服务项加入 `%APPDATA%\Claude\claude_desktop_config.json`。请保留文件中的其他设置。
+
+```json
+{
+  "mcpServers": {
+    "infra-ai-manager": {
+      "command": "C:\\Infra-AI-Manager\\infra-ai-manager-mcp.exe",
+      "args": []
+    }
+  }
+}
+```
+
+如果 GUI 数据库位于其他目录，请在任一配置的 `args` 中加入 `-data-dir` 和该目录的路径。路径必须指向包含 `servers.sqlite` 的目录。例如 Codex TOML 可写为 `args = ["-data-dir", "D:\\Infra-AI-Manager\\data"]`。GUI 和 MCP 必须使用同一个数据目录。MCP 通过 stdio 与客户端通信，并以只读方式打开 SQLite 数据库。
+
+保存配置后，重启 Codex 或 Claude Desktop。客户端应显示 `infra-ai-manager` 工具。运行 `infra-ai-manager-mcp.exe help` 可查看一次性 CLI 命令。各工具的参数和返回字段见 [MCP-REFERENCE.md](MCP-REFERENCE.md)。
+
+普通台账查询无需授权码。读取凭据时，请在 GUI 的“AI 授权”页面选择所需服务器和应用并生成五分钟授权码。Agent 需要先用 `unlock_credentials` 提交授权码，再调用 `get_server_access` 或 `get_application_access`。服务器和应用授权范围相互独立。私密访问方式和私密备注在授权后仍不会通过 MCP 暴露。
 
 ### 台账筛选与排序
 
@@ -55,27 +82,6 @@ MCP 将服务器和应用的概览与运维详情分开。负责人、序列号�
 启动时，总占用超过 500 MiB 会显示可忽略的提醒。上次提醒时间保存在 SQLite 中，多次启动和并发窗口共用至少 30 天的提醒间隔。存储统计与台账加载分别执行。统计失败时，可重新进入存储页面重试。
 
 手动清理前，请关闭使用该数据目录的所有桌面窗口，并等待相关 WebView2 进程退出。可先将历史的 `<进程 ID>-<随机数>` 子目录移至受控备份位置，再重新打开程序验证。重建 `profile/` 会重置浏览器缓存、配置和本地存储。请将清理范围限定在界面显示的 `webview2` 目录内。
-
-### Codex 配置
-
-```toml
-[mcp_servers.infra-ai-manager]
-command = "C:\\path\\to\\infra-ai-manager-mcp.exe"
-args = []
-```
-
-### Claude Desktop 配置
-
-```json
-{
-  "mcpServers": {
-    "infra-ai-manager": {
-      "command": "C:\\path\\to\\infra-ai-manager-mcp.exe",
-      "args": []
-    }
-  }
-}
-```
 
 ## 凭据处理
 
