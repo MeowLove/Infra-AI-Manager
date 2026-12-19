@@ -27,7 +27,7 @@ func (s *Store) CommitImport(ctx context.Context, bundle ImportBundle) (ImportRe
 	result := ImportResult{Warnings: append([]string(nil), bundle.Warnings...)}
 	serverIDs := make(map[string]string, len(bundle.Servers))
 	for _, server := range bundle.Servers {
-		if server.ID != "" && strings.TrimSpace(server.NameEn+server.NameZh+server.Name) != "" {
+		if server.ID != "" && strings.TrimSpace(server.NameEn+server.NameZh) != "" {
 			var exists int
 			err := tx.QueryRowContext(ctx, `SELECT 1 FROM servers WHERE id = ?`, server.ID).Scan(&exists)
 			if err != nil && err != sql.ErrNoRows {
@@ -69,7 +69,7 @@ func (s *Store) CommitImport(ctx context.Context, bundle ImportBundle) (ImportRe
 		applicationIDs[application.ID] = id
 	}
 	for _, server := range bundle.Servers {
-		if server.ID == "" || strings.TrimSpace(server.NameEn+server.NameZh+server.Name) == "" {
+		if server.ID == "" || strings.TrimSpace(server.NameEn+server.NameZh) == "" {
 			result.Skipped++
 			continue
 		}
@@ -94,10 +94,6 @@ func (s *Store) CommitImport(ctx context.Context, bundle ImportBundle) (ImportRe
 			return ImportResult{}, insertErr
 		}
 		if added {
-			if err := ensureLegacyAccessMethodTx(ctx, tx, server); err != nil {
-				tx.Rollback()
-				return ImportResult{}, err
-			}
 			result.ServersAdded++
 		} else {
 			result.Skipped++
@@ -151,46 +147,24 @@ func insertServerIfNew(ctx context.Context, tx *sql.Tx, server Server) (bool, er
 	if server.Status == "" {
 		server.Status = "在用"
 	}
-	if server.SSHPort == "" {
-		server.SSHPort = "22"
-	}
-	if server.LoginMethod == "" {
-		server.LoginMethod = "SSH 密码"
-	}
 	result, err := tx.ExecContext(ctx, `INSERT INTO servers (
-		id, name, status, type, purpose, primary_ip_type, owner, provider, region, host_server_id,
-		public_ipv4, public_ipv6, private_ip, ssh_port, login_method, admin_username, admin_password,
-		ssh_key_notes, ssh_public_key, ssh_private_key, ssh_key_passphrase,
+		id, name_en, name_zh, status, type, purpose, primary_ip_type, owner, provider, region, host_server_id,
+		public_ipv4, public_ipv6, private_ip,
 		operating_system, os_version, cpu, memory_mb, disk_gb, backup_location, last_verified, notes,
-		created_at, updated_at, name_en, name_zh
-	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''),
-		?, ?, ?, ?, ?, ?, ?,
-		?, ?, ?, ?,
-		?, ?, ?, ?, ?, ?, ?, ?,
-		?, ?, ?, ?)
+		created_at, updated_at
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''),
+		?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	ON CONFLICT(id) DO NOTHING`,
-		server.ID, firstNonEmpty(server.NameEn, server.NameZh, server.Name), server.Status, server.Type, server.Purpose, server.PrimaryIPType, server.Owner, server.Provider,
+		server.ID, server.NameEn, server.NameZh, server.Status, server.Type, server.Purpose, server.PrimaryIPType, server.Owner, server.Provider,
 		server.Region, server.HostServerID, server.PublicIPv4, server.PublicIPv6, server.PrivateIP,
-		server.SSHPort, server.LoginMethod, server.AdminUsername, server.AdminPassword,
-		server.SSHKeyNotes, server.SSHPublicKey, server.SSHPrivateKey, server.SSHKeyPassphrase,
 		server.OperatingSystem, server.OSVersion, server.CPU, server.MemoryMB, server.DiskGB,
 		server.BackupLocation, server.LastVerified, server.Notes, now, now,
-		firstNonEmpty(server.NameEn, server.Name), firstNonEmpty(server.NameZh, server.Name),
 	)
 	if err != nil {
 		return false, fmt.Errorf("导入服务器 %q 失败", server.ID)
 	}
 	count, err := result.RowsAffected()
 	return count > 0, err
-}
-
-func firstNonEmpty(values ...string) string {
-	for _, value := range values {
-		if strings.TrimSpace(value) != "" {
-			return strings.TrimSpace(value)
-		}
-	}
-	return ""
 }
 
 func insertApplicationIfNew(ctx context.Context, tx *sql.Tx, application Application) (bool, error) {

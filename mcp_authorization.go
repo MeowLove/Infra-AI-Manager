@@ -112,7 +112,7 @@ func (s *Store) listMCPAuthorizations(ctx context.Context, now time.Time) ([]mcp
 	rows, err := s.DB.QueryContext(ctx, `SELECT a.id, a.label, a.expires_at,
 		COALESCE(scope.kind, ''), COALESCE(scope.id, ''), COALESCE(scope.name, '')
 		FROM mcp_authorizations a LEFT JOIN (
-			SELECT g.authorization_id, 'server' AS kind, s.id, COALESCE(NULLIF(s.name_zh, ''), NULLIF(s.name_en, ''), s.name) AS name
+		SELECT g.authorization_id, 'server' AS kind, s.id, s.name_zh AS name
 			FROM mcp_authorized_servers g JOIN servers s ON s.id = g.server_id
 			UNION ALL
 			SELECT g.authorization_id, 'application', p.id, p.name

@@ -146,7 +146,7 @@ test("primary addresses follow the selected family without fallback", () => {
   assert.equal(context.primaryServerAddress(server), "10.0.0.10");
   server.primary_ip_type = "";
   server.public_ipv6 = "2001:db8::20";
-  assert.equal(context.primaryServerAddress(server), "2001:db8::20");
+  assert.equal(context.primaryServerAddress(server), "");
   server.primary_ip_type = "ipv4";
   server.public_ipv4 = "999.2.3.4";
   assert.equal(context.primaryServerAddress(server), "");

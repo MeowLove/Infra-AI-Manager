@@ -514,7 +514,7 @@ func (a *appServer) handleImportPreview(w http.ResponseWriter, r *http.Request) 
 	a.pendingMu.Unlock()
 	serverPreview := make([]ServerSummary, 0, len(bundle.Servers))
 	for _, server := range bundle.Servers {
-		serverPreview = append(serverPreview, ServerSummary{ID: server.ID, Name: server.Name, NameEn: server.NameEn, NameZh: server.NameZh, Status: server.Status, Type: server.Type, Provider: server.Provider, Region: server.Region, PrimaryIPType: server.PrimaryIPType, PublicIPv4: server.PublicIPv4, PublicIPv6: server.PublicIPv6, PrivateIP: server.PrivateIP})
+		serverPreview = append(serverPreview, ServerSummary{ID: server.ID, NameEn: server.NameEn, NameZh: server.NameZh, Status: server.Status, Type: server.Type, Provider: server.Provider, Region: server.Region, PrimaryIPType: server.PrimaryIPType, PublicIPv4: server.PublicIPv4, PublicIPv6: server.PublicIPv6, PrivateIP: server.PrivateIP})
 	}
 	applicationPreview := make([]ApplicationSummary, 0, len(bundle.Applications))
 	for _, application := range bundle.Applications {

@@ -2,9 +2,7 @@ package main
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
-	"path/filepath"
 	"testing"
 )
 
@@ -19,7 +17,7 @@ func TestPrimaryIPSelection(t *testing.T) {
 		{"missing selected IP", "ipv6", "192.0.2.10", "", "", ""},
 		{"invalid selected IP", "ipv4", "WARP mapping", "2001:db8::10", "", ""},
 		{"wrong address family", "ipv4", "2001:db8::10", "", "", ""},
-		{"legacy automatic", "", "WARP mapping", "2001:db8::10", "", "2001:db8::10"},
+		{"missing type", "", "WARP mapping", "2001:db8::10", "", ""},
 		{"trim address", "ipv6", "", " 2001:db8::10 ", "", "2001:db8::10"},
 		{"IPv6 zone", "ipv6", "", "fe80::1%eth0", "", "fe80::1%eth0"},
 		{"empty IPv6 zone", "ipv6", "", "fe80::1%", "", ""},
@@ -42,7 +40,7 @@ func TestPrimaryIPPersistenceAndMCPResolution(t *testing.T) {
 	defer store.DB.Close()
 	ctx := context.Background()
 	server, err := store.SaveServer(ctx, Server{
-		ID: "srv-address-test", Name: "Address test", PrimaryIPType: "IPv6", PublicIPv4: "WARP mapping",
+		ID: "srv-address-test", NameEn: "Address test", NameZh: "Address test", PrimaryIPType: "IPv6", PublicIPv4: "WARP mapping",
 		PublicIPv6: "2001:db8::10", OperatingSystem: "Windows Server",
 		AccessMethods: []ServerAccessMethod{
 			{ID: "primary-test", Protocol: "SSH", AddressMode: "primary", Port: "1022", Username: "test-user", Password: "test-secret", Enabled: true, Primary: true},
@@ -91,12 +89,12 @@ func TestPrimaryIPPersistenceAndMCPResolution(t *testing.T) {
 		t.Fatal("list_servers omitted primary IP information")
 	}
 	server.AccessMethods[0].AddressMode = "invalid"
-	server.Name = "Rejected edit"
+	server.NameEn = "Rejected edit"
 	if _, err := store.SaveServer(ctx, server); err == nil {
 		t.Fatal("invalid address mode accepted")
 	}
 	preserved, err := store.GetServer(ctx, server.ID)
-	if err != nil || preserved.Name != "Address test" || len(preserved.AccessMethods) != 2 {
+	if err != nil || preserved.NameEn != "Address test" || len(preserved.AccessMethods) != 2 {
 		t.Fatal("failed save did not preserve the previous record and connections")
 	}
 	if _, err := store.SaveServerAccessMethod(ctx, ServerAccessMethod{ServerID: server.ID, Protocol: "WinRM", AddressMode: "invalid"}); err == nil {
@@ -106,55 +104,8 @@ func TestPrimaryIPPersistenceAndMCPResolution(t *testing.T) {
 	if _, err := store.SaveServer(ctx, server); err == nil {
 		t.Fatal("invalid primary IP type accepted")
 	}
-}
-
-func TestSchemaV11PreservesCustomTargetsAndBackup(t *testing.T) {
-	dataDir := t.TempDir()
-	store, err := OpenStore(dataDir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx := context.Background()
-	_, err = store.SaveServer(ctx, Server{ID: "srv-legacy-target", Name: "Legacy target", PublicIPv4: "192.0.2.10",
-		AccessMethods: []ServerAccessMethod{{ID: "legacy-target", Protocol: "SSH", Host: "gateway.example.test", Enabled: true, Primary: true}}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := store.DB.Exec(`ALTER TABLE servers DROP COLUMN primary_ip_type;
-		ALTER TABLE server_access_methods DROP COLUMN address_mode;
-		PRAGMA user_version = 11`); err != nil {
-		t.Fatal(err)
-	}
-	if err := store.DB.Close(); err != nil {
-		t.Fatal(err)
-	}
-	migrated, err := OpenStore(dataDir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer migrated.DB.Close()
-	server, err := migrated.GetServer(ctx, "srv-legacy-target")
-	if err != nil || server.PrimaryIPType != "" || len(server.AccessMethods) != 1 {
-		t.Fatal("migration lost legacy data")
-	}
-	method := server.AccessMethods[0]
-	if method.AddressMode != "custom" || effectiveAccessHost(server, method) != "gateway.example.test" {
-		t.Fatal("migration changed an existing target")
-	}
-	backups, err := filepath.Glob(filepath.Join(dataDir, "backups", "manual-pre-migration-v11-*.sqlite"))
-	if err != nil || len(backups) != 1 {
-		t.Fatal("migration backup missing")
-	}
-	backup, err := sql.Open("sqlite", sqliteReadOnlyDSN(backups[0]))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer backup.Close()
-	if err := integrityCheck(ctx, backup); err != nil {
-		t.Fatal(err)
-	}
-	var version int
-	if err := backup.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil || version != 11 {
-		t.Fatal("backup did not preserve the pre-migration schema")
+	server.PrimaryIPType = ""
+	if _, err := store.SaveServer(ctx, server); err == nil {
+		t.Fatal("missing primary IP type accepted")
 	}
 }

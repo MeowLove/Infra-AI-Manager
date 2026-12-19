@@ -191,7 +191,7 @@ function serverRow(server) {
   const primaryCommand = primary ? connectionCommand(primary, server) : "";
   const primaryAuthMode = primary?.protocol === "SSH" ? sshAuthModeLabels[primary.auth_mode] || "认证方式未指定" : "";
   return `<tr>
-    <td><strong>${escapeHTML(server.name_en || server.name)}</strong>${server.name_zh ? `<small>${escapeHTML(server.name_zh)}</small>` : ""}<small class="mono">${escapeHTML(server.id)}</small></td>
+    <td><strong>${escapeHTML(server.name_en)}</strong>${server.name_zh ? `<small>${escapeHTML(server.name_zh)}</small>` : ""}<small class="mono">${escapeHTML(server.id)}</small></td>
     <td>${statusChip(server.status)}</td>
     <td class="connection-cell"><span class="mono connection-summary">${escapeHTML(primaryCommand || "未设置首选连接")}</span>${primary ? `<small>${escapeHTML(primary.protocol)}${primaryAuthMode ? ` · ${escapeHTML(primaryAuthMode)}` : ""}${methods ? ` · ${escapeHTML(methods)}` : ""}</small>` : ""}</td>
     <td class="mono">${escapeHTML(address)}</td>
@@ -214,13 +214,13 @@ function statusChip(status) {
 
 const serverFieldGroups = [
   { title: "基本信息", fields: [
-    ["name_en", "服务器名称（英文）"], ["name_zh", "服务器名称（中文）"],
+    ["name_en", "服务器名称（英文）", "required"], ["name_zh", "服务器名称（中文）", "required"],
     ["status", "状态", "select", ["在用", "维护中", "已停用", "已销毁", "未知"]],
     ["type", "类型", "select", ["云服务器", "物理服务器", "虚拟机", "网络设备", "其他"]],
     ["purpose", "用途", "wide"],
   ] },
   { title: "网络与位置", fields: [
-    ["primary_ip_type", "主要 IP 类型", "select", [["", "自动选择（兼容旧数据）"], ["ipv4", "公网 IPv4"], ["ipv6", "公网 IPv6"], ["private", "内网 IP"]]],
+    ["primary_ip_type", "主要 IP 类型", "select", [["ipv4", "公网 IPv4"], ["ipv6", "公网 IPv6"], ["private", "内网 IP"]]],
     ["public_ipv4", "公网 IPv4"], ["public_ipv6", "公网 IPv6"], ["private_ip", "内网 IP"],
     ["provider", "服务商"], ["region", "地区 / 机房"], ["owner", "负责人"], ["host_server_id", "宿主服务器", "server-select"],
   ] },
@@ -241,10 +241,10 @@ function renderFieldGroup(title, fields) {
 function fieldControl(field, record = {}, servers = []) {
   const [name, label, type = "text", choices = [], visibility = ""] = field;
   const value = normalizeFieldValue(name, record[name] || "");
-  const required = type === "required" ? "required" : "";
+  const required = type === "required" || name === "primary_ip_type" ? "required" : "";
   if (type === "server-select") {
     const options = [`<option value="">无</option>`, ...servers.filter((server) => server.id !== record.id).map((server) => {
-      const displayName = [server.name_en || server.name, server.name_zh].filter(Boolean).join(" · ");
+      const displayName = [server.name_en, server.name_zh].filter(Boolean).join(" · ");
       return `<option value="${escapeHTML(server.id)}" ${server.id === value ? "selected" : ""}>${escapeHTML(displayName)} · ${escapeHTML(server.id)}</option>`;
     })].join("");
     return `<label class="form-field"><span>${escapeHTML(label)}</span><select name="${name}">${options}</select></label>`;
@@ -253,7 +253,7 @@ function fieldControl(field, record = {}, servers = []) {
   const options = new Map(choices.map((option) => Array.isArray(option) ? option : [option, option]));
   if (value && !options.has(value)) options.set(value, value);
   const control = type === "select"
-    ? `<select name="${name}" ${required}>${options.has("") ? "" : `<option value="" hidden ${value ? "" : "selected"}>请选择</option>`}${[...options].map(([option, label]) => `<option value="${escapeHTML(option)}" ${value === option ? "selected" : ""}>${escapeHTML(label)}</option>`).join("")}</select>`
+      ? `<select name="${name}" ${required}>${options.has("") ? "" : `<option value="" hidden ${value ? "" : "selected"}>请选择</option>`}${[...options].map(([option, label]) => `<option value="${escapeHTML(option)}" ${value === option ? "selected" : ""}>${escapeHTML(label)}</option>`).join("")}</select>`
     : type === "textarea"
     ? `<textarea name="${name}" rows="3">${escapeHTML(value)}</textarea>`
     : type === "password"
@@ -269,7 +269,7 @@ function normalizeFieldValue(name, value) {
 }
 
 async function editServer(id = "") {
-  let record = { primary_ip_type: "ipv4" };
+  let record = {};
   const [savedRecord, servers] = await Promise.all([
     id ? request(`/api/servers/${encodeURIComponent(id)}`) : Promise.resolve(null),
     request("/api/servers"),
@@ -356,7 +356,7 @@ function accessMethodCard(method = {}, index) {
 
 function primaryServerAddress(server = {}) {
   for (const [type, field] of [["ipv4", "public_ipv4"], ["ipv6", "public_ipv6"], ["private", "private_ip"]]) {
-    if (server.primary_ip_type && server.primary_ip_type !== type) continue;
+    if (server.primary_ip_type !== type) continue;
     const address = String(server[field] || "").trim();
     const ipv4 = /^(\d{1,3}\.){3}\d{1,3}$/.test(address) && address.split(".").every((part) => Number(part) <= 255 && String(Number(part)) === part);
     const zoneIndex = address.indexOf("%");
@@ -536,7 +536,7 @@ function applicationRow(application) {
     <td><strong>${escapeHTML(application.name)}</strong><small class="mono">${escapeHTML(application.id)}</small></td>
     <td>${statusChip(application.status)}</td>
     <td class="mono">${escapeHTML(application.url || application.port || "—")}</td>
-    <td>${application.server_id ? `<strong>${escapeHTML(application.server_name_en || application.server_name)}</strong>${application.server_name_zh ? `<small>${escapeHTML(application.server_name_zh)}</small>` : ""}` : "未关联"}</td>
+    <td>${application.server_id ? `<strong>${escapeHTML(application.server_name_en)}</strong>${application.server_name_zh ? `<small>${escapeHTML(application.server_name_zh)}</small>` : ""}` : "未关联"}</td>
     <td>${escapeHTML(application.purpose || "—")}</td>
     <td>${escapeHTML(application.deployment_mode || "—")}</td>
     <td class="table-actions"><button class="text-button" type="button" data-edit-application="${escapeHTML(application.id)}">详情 / 编辑</button><button class="text-button text-danger" type="button" data-delete-application="${escapeHTML(application.id)}">删除</button></td>
@@ -570,7 +570,7 @@ async function applicationFieldControl(field, record, servers) {
   const [name, label, type = "text"] = field;
   if (type === "server-select") {
     const options = [`<option value="">未关联</option>`, ...servers.map((server) => {
-      const displayName = [server.name_en || server.name, server.name_zh].filter(Boolean).join(" · ");
+      const displayName = [server.name_en, server.name_zh].filter(Boolean).join(" · ");
       return `<option value="${escapeHTML(server.id)}" ${server.id === record.server_id ? "selected" : ""}>${escapeHTML(displayName)} · ${escapeHTML(server.id)}</option>`;
     })].join("");
     return `<label class="form-field"><span>${escapeHTML(label)}</span><select name="server_id">${options}</select></label>`;
@@ -697,7 +697,7 @@ async function renderAIAuthorization() {
 }
 
 function authorizationOption(resource, name) {
-  const displayName = [resource.name_en || resource.name, resource.name_zh].filter(Boolean).join(" · ");
+  const displayName = [resource.name_en, resource.name_zh].filter(Boolean).join(" · ");
   return `<label class="authorization-option"><input type="checkbox" name="${name}" value="${escapeHTML(resource.id)}"><span><strong>${escapeHTML(displayName)}</strong><small class="mono">ID ${escapeHTML(resource.id)}</small></span></label>`;
 }
 
@@ -845,7 +845,7 @@ async function previewImport(event) {
   const preview = await request("/api/import/preview", { method: "POST", body: formData });
   state.pendingImportToken = preview.token;
   const warnings = preview.warnings.map((warning) => `<li>${escapeHTML(warning)}</li>`).join("");
-  const servers = preview.servers.map((server) => `<tr><td><strong>${escapeHTML(server.name_en || server.name)}</strong>${server.name_zh ? `<small>${escapeHTML(server.name_zh)}</small>` : ""}</td><td class="mono">${escapeHTML(server.id)}</td><td>${escapeHTML(server.status)}</td><td>${escapeHTML(server.public_ipv4 || "—")}</td></tr>`).join("");
+  const servers = preview.servers.map((server) => `<tr><td><strong>${escapeHTML(server.name_en)}</strong>${server.name_zh ? `<small>${escapeHTML(server.name_zh)}</small>` : ""}</td><td class="mono">${escapeHTML(server.id)}</td><td>${escapeHTML(server.status)}</td><td>${escapeHTML(server.public_ipv4 || "—")}</td></tr>`).join("");
   const applications = preview.applications.map((application) => `<tr><td>${escapeHTML(application.name)}</td><td class="mono">${escapeHTML(application.id)}</td><td>${escapeHTML(application.server_id || "未关联")}</td><td>${escapeHTML(application.url || "—")}</td></tr>`).join("");
   document.querySelector("#import-result").innerHTML = `
     <div class="import-preview">

@@ -356,10 +356,8 @@ func headerRow(rows map[int]map[int]string, isApplication bool) (int, map[string
 		}
 		hasName := headers[nameHeader] > 0
 		if !isApplication {
-			hasName = hasName || findHeader(headers, func(value string) bool {
-				return strings.Contains(value, "英文") && strings.Contains(value, "名称") ||
-					strings.Contains(value, "中文") && strings.Contains(value, "名称")
-			}) > 0
+			hasName = findHeader(headers, func(value string) bool { return strings.Contains(value, "英文") && strings.Contains(value, "名称") }) > 0 &&
+				findHeader(headers, func(value string) bool { return strings.Contains(value, "中文") && strings.Contains(value, "名称") }) > 0
 		}
 		if headers[idHeader] > 0 && hasName {
 			return rowNumber, headers, nil
@@ -399,7 +397,7 @@ func parseServerRows(rows map[int]map[int]string) ([]Server, []string, error) {
 		return nil, nil, err
 	}
 	columns := map[string]int{
-		"id": headers["id"], "name": headers["名称"], "status": headers["状态"], "type": headers["类型"],
+		"id": headers["id"], "status": headers["状态"], "type": headers["类型"],
 		"name_en": findHeader(headers, func(value string) bool { return strings.Contains(value, "英文") && strings.Contains(value, "名称") }),
 		"name_zh": findHeader(headers, func(value string) bool { return strings.Contains(value, "中文") && strings.Contains(value, "名称") }),
 		"purpose": headers["用途"], "primary_ip_type": findHeader(headers, func(value string) bool {
@@ -411,9 +409,6 @@ func parseServerRows(rows map[int]map[int]string) ([]Server, []string, error) {
 		"region":         headers["地区机房"],
 		"host_server_id": findHeader(headers, func(value string) bool { return strings.HasPrefix(value, "宿主机id") }),
 		"public_ipv4":    headers["公网ipv4"], "public_ipv6": headers["公网ipv6"], "private_ip": headers["内网ip"],
-		"ssh_port": headers["ssh端口"], "login_method": headers["登录方式"],
-		"admin_username": headers["管理员账号"], "admin_password": headers["管理员密码"],
-		"ssh_key_notes":    findHeader(headers, func(value string) bool { return strings.Contains(value, "ssh密钥") }),
 		"operating_system": headers["操作系统"], "os_version": headers["系统版本"],
 		"cpu":             findHeader(headers, func(value string) bool { return strings.HasPrefix(value, "cpu核心") }),
 		"memory_mb":       findHeader(headers, func(value string) bool { return strings.HasPrefix(value, "内存") }),
@@ -438,32 +433,22 @@ func parseServerRows(rows map[int]map[int]string) ([]Server, []string, error) {
 			continue
 		}
 		seen[id] = true
-		legacyName := cellValue(row, columns["name"])
 		nameEn, nameZh := cellValue(row, columns["name_en"]), cellValue(row, columns["name_zh"])
-		if nameEn == "" && nameZh == "" {
-			nameEn, nameZh = legacyName, legacyName
-		}
 		server := Server{
-			ID: id, Name: legacyName, NameEn: nameEn, NameZh: nameZh, Status: cellValue(row, columns["status"]),
+			ID: id, NameEn: nameEn, NameZh: nameZh, Status: cellValue(row, columns["status"]),
 			Type: cellValue(row, columns["type"]), Purpose: cellValue(row, columns["purpose"]),
 			Owner: cellValue(row, columns["owner"]), Provider: cellValue(row, columns["provider"]),
 			Region: cellValue(row, columns["region"]), PrimaryIPType: cellValue(row, columns["primary_ip_type"]), HostServerID: cellValue(row, columns["host_server_id"]),
 			PublicIPv4: cellValue(row, columns["public_ipv4"]), PublicIPv6: cellValue(row, columns["public_ipv6"]),
-			PrivateIP: cellValue(row, columns["private_ip"]), SSHPort: cellValue(row, columns["ssh_port"]),
-			LoginMethod: cellValue(row, columns["login_method"]), AdminUsername: cellValue(row, columns["admin_username"]),
-			AdminPassword: cellValue(row, columns["admin_password"]),
-			SSHKeyNotes:   cellValue(row, columns["ssh_key_notes"]), OperatingSystem: cellValue(row, columns["operating_system"]),
+			PrivateIP: cellValue(row, columns["private_ip"]), OperatingSystem: cellValue(row, columns["operating_system"]),
 			OSVersion: cellValue(row, columns["os_version"]), CPU: cellValue(row, columns["cpu"]),
 			MemoryMB: cellValue(row, columns["memory_mb"]), DiskGB: cellValue(row, columns["disk_gb"]),
 			BackupLocation: cellValue(row, columns["backup_location"]),
 			LastVerified:   excelDate(cellValue(row, columns["last_verified"])), Notes: cellValue(row, columns["notes"]),
 		}
-		if server.Name == "" && server.NameEn == "" && server.NameZh == "" {
-			warnings = append(warnings, fmt.Sprintf("服务器 ID %q 缺少名称，确认导入时将跳过该服务器。", id))
+		if server.NameEn == "" || server.NameZh == "" || server.PrimaryIPType == "" {
+			warnings = append(warnings, fmt.Sprintf("服务器 ID %q 缺少双语名称或主要 IP 类型，确认导入时将跳过该服务器。", id))
 			continue
-		}
-		if server.SSHPort == "" {
-			server.SSHPort = "22"
 		}
 		servers = append(servers, server)
 	}

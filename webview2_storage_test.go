@@ -134,35 +134,6 @@ func TestWebView2ReminderIsClaimedOnceAcrossStores(t *testing.T) {
 	}
 }
 
-func TestSchemaV9MigratesReminderStateWithBackup(t *testing.T) {
-	store, dataDir := openTestStore(t)
-	saveTestServer(t, store, Server{ID: "srv-profile-migration", Name: "Profile migration test"})
-	if _, err := store.DB.Exec(`DROP TABLE webview2_storage_reminder;
-		ALTER TABLE servers DROP COLUMN primary_ip_type;
-		ALTER TABLE server_access_methods DROP COLUMN address_mode;
-		PRAGMA user_version = 9`); err != nil {
-		t.Fatal(err)
-	}
-	if err := store.DB.Close(); err != nil {
-		t.Fatal(err)
-	}
-	migrated, err := OpenStore(dataDir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer migrated.DB.Close()
-	if _, err := migrated.GetServer(context.Background(), "srv-profile-migration"); err != nil {
-		t.Fatal("migration lost the server record")
-	}
-	if due, err := migrated.claimWebView2StorageReminder(context.Background(), webView2ReminderThreshold+1, time.Now()); err != nil || !due {
-		t.Fatal("migration did not initialize reminder state")
-	}
-	backups, err := filepath.Glob(filepath.Join(dataDir, "backups", "manual-pre-migration-v9-*.sqlite"))
-	if err != nil || len(backups) != 1 {
-		t.Fatal("migration did not preserve its verified backup")
-	}
-}
-
 func TestWebView2StorageAPIAndOriginProtection(t *testing.T) {
 	store, _ := openTestStore(t)
 	handler := newAppHandler(store)

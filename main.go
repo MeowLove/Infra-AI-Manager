@@ -18,7 +18,7 @@ import (
 )
 
 func main() {
-	dataDir, listenAddress, checkMode, migrateMode, restorePath, err := parseGUIArgs(os.Args[1:])
+	dataDir, listenAddress, checkMode, restorePath, err := parseGUIArgs(os.Args[1:])
 	if err != nil {
 		fail(err.Error(), true)
 		return
@@ -35,57 +35,48 @@ func main() {
 		if err == nil {
 			fmt.Println("SQLite integrity_check: ok")
 		}
-	case migrateMode:
-		var store *Store
-		store, err = OpenStore(dataDir)
-		if err == nil {
-			_ = store.DB.Close()
-			fmt.Println("SQLite schema migration and integrity check: ok")
-		}
 	default:
 		err = runDesktopApp(dataDir, listenAddress)
 	}
 	if err != nil {
-		fail(err.Error(), checkMode || migrateMode || restorePath != "")
+		fail(err.Error(), checkMode || restorePath != "")
 	}
 }
 
-func parseGUIArgs(arguments []string) (dataDir, listenAddress string, check, migrate bool, restore string, err error) {
+func parseGUIArgs(arguments []string) (dataDir, listenAddress string, check bool, restore string, err error) {
 	listenAddress = "127.0.0.1:0"
 	for index := 0; index < len(arguments); index++ {
 		switch arguments[index] {
 		case "-data-dir":
 			index++
 			if index >= len(arguments) {
-				return "", "", false, false, "", errors.New("-data-dir 需要目录")
+				return "", "", false, "", errors.New("-data-dir 需要目录")
 			}
 			dataDir = arguments[index]
 		case "-listen":
 			index++
 			if index >= len(arguments) {
-				return "", "", false, false, "", errors.New("-listen 需要地址")
+				return "", "", false, "", errors.New("-listen 需要地址")
 			}
 			listenAddress = arguments[index]
 		case "-check":
 			check = true
-		case "-migrate":
-			migrate = true
 		case "-restore":
 			index++
 			if index >= len(arguments) {
-				return "", "", false, false, "", errors.New("-restore 需要备份路径")
+				return "", "", false, "", errors.New("-restore 需要备份路径")
 			}
 			restore = arguments[index]
 		case "-h", "--help", "-help":
-			return "", "", false, false, "", errors.New("用法：infra-ai-manager.exe [-data-dir 目录] [-listen 127.0.0.1:0] [-check] [-migrate] [-restore 备份文件]")
+			return "", "", false, "", errors.New("用法：infra-ai-manager.exe [-data-dir 目录] [-listen 127.0.0.1:0] [-check] [-restore 备份文件]")
 		default:
-			return "", "", false, false, "", fmt.Errorf("未知参数 %q", arguments[index])
+			return "", "", false, "", fmt.Errorf("未知参数 %q", arguments[index])
 		}
 	}
-	if modes := boolCount(check, migrate, restore != ""); modes > 1 {
-		return "", "", false, false, "", errors.New("-check、-migrate 和 -restore 只能选择一个")
+	if modes := boolCount(check, restore != ""); modes > 1 {
+		return "", "", false, "", errors.New("-check 和 -restore 只能选择一个")
 	}
-	return dataDir, listenAddress, check, migrate, restore, nil
+	return dataDir, listenAddress, check, restore, nil
 }
 
 func boolCount(values ...bool) int {

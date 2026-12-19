@@ -38,7 +38,6 @@ type mcpToolResult struct {
 }
 
 type serverListResult struct {
-	Name          string                       `json:"name"`
 	NameEn        string                       `json:"name_en"`
 	NameZh        string                       `json:"name_zh"`
 	Status        string                       `json:"status"`
@@ -53,7 +52,6 @@ type serverListResult struct {
 
 type serverMetadataResult struct {
 	ID              string                       `json:"id"`
-	Name            string                       `json:"name"`
 	NameEn          string                       `json:"name_en"`
 	NameZh          string                       `json:"name_zh"`
 	Status          string                       `json:"status"`
@@ -70,8 +68,6 @@ type serverMetadataResult struct {
 	Owner           string                       `json:"owner"`
 	OperatingSystem string                       `json:"operating_system"`
 	OSVersion       string                       `json:"os_version"`
-	SSHPort         string                       `json:"ssh_port"`
-	LoginMethod     string                       `json:"login_method"`
 	CPU             string                       `json:"cpu"`
 	MemoryMB        string                       `json:"memory_mb"`
 	DiskGB          string                       `json:"disk_gb"`
@@ -96,7 +92,6 @@ type accessMethodMetadataResult struct {
 
 type serverAccessResult struct {
 	ID            string                     `json:"id"`
-	Name          string                     `json:"name"`
 	NameEn        string                     `json:"name_en"`
 	NameZh        string                     `json:"name_zh"`
 	PrimaryIPType string                     `json:"primary_ip_type"`
@@ -130,7 +125,6 @@ type applicationMetadataResult struct {
 	Status          string `json:"status"`
 	Purpose         string `json:"purpose"`
 	ServerID        string `json:"server_id"`
-	ServerName      string `json:"server_name"`
 	ServerNameEn    string `json:"server_name_en"`
 	ServerNameZh    string `json:"server_name_zh"`
 	URL             string `json:"url"`
@@ -153,7 +147,6 @@ type applicationAccessResult struct {
 	ID            string `json:"id"`
 	Name          string `json:"name"`
 	ServerID      string `json:"server_id"`
-	ServerName    string `json:"server_name"`
 	ServerNameEn  string `json:"server_name_en"`
 	ServerNameZh  string `json:"server_name_zh"`
 	URL           string `json:"url"`
@@ -349,7 +342,7 @@ func (s *mcpServer) callTool(ctx context.Context, raw json.RawMessage) (mcpToolR
 		items := make([]serverListResult, 0, len(servers))
 		for _, server := range servers {
 			items = append(items, serverListResult{
-				Name: server.Name, NameEn: server.NameEn, NameZh: server.NameZh, Status: server.Status, Type: server.Type, Purpose: server.Purpose, PrimaryIPType: server.PrimaryIPType,
+				NameEn: server.NameEn, NameZh: server.NameZh, Status: server.Status, Type: server.Type, Purpose: server.Purpose, PrimaryIPType: server.PrimaryIPType,
 				PublicIPv4: server.PublicIPv4, PublicIPv6: server.PublicIPv6, PrivateIP: server.PrivateIP,
 				AccessMethods: accessMethodMetadata(server),
 			})
@@ -437,7 +430,7 @@ func (s *mcpServer) callTool(ctx context.Context, raw json.RawMessage) (mcpToolR
 		}
 		value = applicationAccessResult{
 			ID: application.ID, Name: application.Name, ServerID: application.ServerID,
-			ServerName: application.ServerName, ServerNameEn: application.ServerNameEn, ServerNameZh: application.ServerNameZh, URL: application.URL, Port: application.Port,
+			ServerNameEn: application.ServerNameEn, ServerNameZh: application.ServerNameZh, URL: application.URL, Port: application.Port,
 			AdminUsername: application.AdminUsername, AdminSecret: application.AdminSecret,
 		}
 	default:
@@ -469,12 +462,12 @@ func (s *mcpServer) checkAuthorizationScope(ctx context.Context, kind, resourceI
 
 func serverMetadata(server Server) serverMetadataResult {
 	return serverMetadataResult{
-		ID: server.ID, Name: server.Name, NameEn: server.NameEn, NameZh: server.NameZh, Status: server.Status, Type: server.Type, Purpose: server.Purpose, PrimaryIPType: server.PrimaryIPType,
+		ID: server.ID, NameEn: server.NameEn, NameZh: server.NameZh, Status: server.Status, Type: server.Type, Purpose: server.Purpose, PrimaryIPType: server.PrimaryIPType,
 		PublicIPv4: server.PublicIPv4, PublicIPv6: server.PublicIPv6, PrivateIP: server.PrivateIP,
 		AccessMethods: accessMethodMetadata(server), HostServerID: server.HostServerID,
 		Provider: server.Provider, Region: server.Region, Owner: server.Owner,
 		OperatingSystem: server.OperatingSystem, OSVersion: server.OSVersion,
-		SSHPort: server.SSHPort, LoginMethod: server.LoginMethod, CPU: server.CPU,
+		CPU:      server.CPU,
 		MemoryMB: server.MemoryMB, DiskGB: server.DiskGB, BackupLocation: server.BackupLocation,
 		LastVerified: server.LastVerified, Notes: server.Notes,
 		CreatedAt: server.CreatedAt, UpdatedAt: server.UpdatedAt,
@@ -516,7 +509,7 @@ func serverAccessMetadata(server Server, protocol string) serverAccessResult {
 		})
 	}
 	return serverAccessResult{
-		ID: server.ID, Name: server.Name, NameEn: server.NameEn, NameZh: server.NameZh, PrimaryIPType: server.PrimaryIPType, PublicIPv4: server.PublicIPv4, PublicIPv6: server.PublicIPv6,
+		ID: server.ID, NameEn: server.NameEn, NameZh: server.NameZh, PrimaryIPType: server.PrimaryIPType, PublicIPv4: server.PublicIPv4, PublicIPv6: server.PublicIPv6,
 		PrivateIP: server.PrivateIP, AccessMethods: methods,
 	}
 }
@@ -524,7 +517,7 @@ func serverAccessMetadata(server Server, protocol string) serverAccessResult {
 func applicationMetadata(application Application) applicationMetadataResult {
 	return applicationMetadataResult{
 		ID: application.ID, Name: application.Name, Status: application.Status, Purpose: application.Purpose,
-		ServerID: application.ServerID, ServerName: application.ServerName, ServerNameEn: application.ServerNameEn, ServerNameZh: application.ServerNameZh, URL: application.URL, Port: application.Port,
+		ServerID: application.ServerID, ServerNameEn: application.ServerNameEn, ServerNameZh: application.ServerNameZh, URL: application.URL, Port: application.Port,
 		DeploymentMode: application.DeploymentMode, Platform: application.Platform,
 		DataDirectory: application.DataDirectory, ConfigDirectory: application.ConfigDirectory,
 		Dependencies: application.Dependencies, BackupMethod: application.BackupMethod,
