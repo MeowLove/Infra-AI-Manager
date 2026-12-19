@@ -229,7 +229,7 @@ func (a *appServer) handleSummary(w http.ResponseWriter, r *http.Request) {
 		latestBackup = &backups[0]
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"servers": servers, "applications": applications,
+		"servers": servers, "applications": applications, "version": appVersion,
 		"data_directory": a.store.DataDir, "latest_backup": latestBackup,
 	})
 }

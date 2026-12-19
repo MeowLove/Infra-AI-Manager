@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-const mcpStartupBanner = `Infra AI Manager MCP
+const mcpStartupBanner = `Infra AI Manager MCP` + "\nVersion: " + appVersion + `
 
 With no arguments, this process runs the standard MCP stdio server for Codex,
 Claude, and other AI agents. It waits for JSON-RPC messages on stdin.

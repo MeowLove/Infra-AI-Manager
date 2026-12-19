@@ -2,6 +2,8 @@
 
 Infra AI Manager 是一款本地服务器、应用和连接方式台账。Windows 桌面程序用于管理记录和备份。独立的只读 MCP 服务可供 Codex、Claude 和其他 AI Agent 查询台账，并在用户进行短时授权后读取连接凭据。
 
+当前程序版本：**v1.0.0**。
+
 [English](README.md)
 
 MCP 不会修改台账，也不会连接或操作远程主机。Agent 使用用户指令允许的其他工具处理连接信息。

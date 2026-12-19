@@ -253,7 +253,7 @@ func (s *mcpServer) handle(ctx context.Context, request mcpRequest) (any, *mcpRP
 		return map[string]any{
 			"protocolVersion": version,
 			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
-			"serverInfo":      map[string]string{"name": "infra-ai-manager", "version": "0.1.0"},
+			"serverInfo":      map[string]string{"name": "infra-ai-manager", "version": appVersion},
 			"instructions":    "Use list_servers, search_servers, or search_applications for inventory metadata. To read credentials, ask the user for a desktop authorization code whose selected scope includes the requested server or application, call unlock_credentials, then call get_server_access or get_application_access.",
 		}, nil, false
 	case "ping":

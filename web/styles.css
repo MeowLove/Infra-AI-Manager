@@ -223,6 +223,7 @@ button:active:not(:disabled) { filter: brightness(.94); }
 .local-workspace strong { color: #dce5ec; font-size: 12px; font-weight: 500; }
 .local-workspace small { color: #9bb0c1; font-size: 11px; margin-top: 2px; }
 .connection-status { display: flex; gap: 8px; align-items: center; border-top: 1px solid #2a3b4b; padding-top: 17px; color: #afc1cf; font-size: 11px; }
+.connection-status small { margin-left: auto; color: #7f93a3; font-size: 10px; font-variant-numeric: tabular-nums; }
 .page-description { margin: 0; color: var(--color-muted-foreground); font-size: 13px; }
 .summary-icon { color: #527b83; width: 23px; height: 23px; }
 .privacy-note .icon { width: 16px; height: 16px; }

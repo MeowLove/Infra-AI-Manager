@@ -89,6 +89,12 @@ for (const id of ["", "srv-existing"]) {
   });
 }
 
+test("server type choices include personal computers", () => {
+  const { context } = serverForm();
+  const types = vm.runInContext('serverFieldGroups.flatMap((group) => group.fields).find(([name]) => name === "type")[3]', context);
+  assert.ok(types.includes("个人电脑"));
+});
+
 test("failed saves show an inline error, retain inputs, and allow retry", async () => {
   const { context, form, saveButton, errorMessage } = serverForm();
   context.response = { ok: false, status: 400, json: async () => ({ error: "Save rejected" }) };

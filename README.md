@@ -2,6 +2,8 @@
 
 Infra AI Manager is a local inventory for servers, applications, and connection methods. A Windows desktop application manages records and backups. A separate, read-only MCP server lets Codex, Claude, and other AI agents search inventory data and retrieve credentials after a short-lived user authorization.
 
+Current application version: **v1.0.0**.
+
 [简体中文](README_CN.md)
 
 The MCP server does not modify inventory records or open remote sessions. The AI agent uses the connection details with its own approved tools.

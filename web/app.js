@@ -69,6 +69,7 @@ async function refreshSummary() {
   try {
     const summary = await request("/api/summary");
     state.summary = summary;
+    document.querySelector("#app-version").textContent = summary.version || "";
     document.querySelector("#server-count").textContent = summary.servers;
     document.querySelector("#application-count").textContent = summary.applications;
     document.querySelector("#backup-summary").textContent = summary.latest_backup
@@ -430,7 +431,7 @@ const serverFieldGroups = [
   { title: "基本信息", fields: [
     ["name_en", "服务器名称（英文）", "required"], ["name_zh", "服务器名称（中文）", "required"],
     ["status", "状态", "select", ["在用", "维护中", "已停用", "已销毁", "未知"]],
-    ["type", "类型", "select", ["云服务器", "物理服务器", "虚拟机", "网络设备", "其他"]],
+    ["type", "类型", "select", ["云服务器", "物理服务器", "虚拟机", "网络设备", "个人电脑", "其他"]],
     ["purpose", "用途", "wide"],
   ] },
   { title: "网络与位置", fields: [

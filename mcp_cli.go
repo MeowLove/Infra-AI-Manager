@@ -15,9 +15,11 @@ Read-only server and application inventory for Codex, Claude, and other agents.
 USAGE
   infra-ai-manager-mcp.exe [-data-dir <dir>] [command]
   infra-ai-manager-mcp.exe help
+  infra-ai-manager-mcp.exe version
 
   Start without a command to use MCP over stdio (JSON-RPC).
   help, -h, --help    Show this help
+  version             Show the application version
   -data-dir <dir>     Override the data directory beside the executable
 
 ONE-SHOT QUERIES
@@ -73,6 +75,10 @@ for five minutes per MCP process.
 
 func runMCPCommand(dataDir string, arguments []string) error {
 	command := strings.ToLower(arguments[0])
+	if command == "version" {
+		fmt.Println("Infra AI Manager " + appVersion)
+		return nil
+	}
 	if command == "help" || command == "-h" || command == "--help" {
 		fmt.Print(mcpCommandHelp)
 		return nil
