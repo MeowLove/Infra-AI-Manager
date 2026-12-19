@@ -6,6 +6,8 @@ const state = {
   pendingImportToken: "",
   authorizationPending: false,
   authorizationTimer: null,
+  listOptions: {},
+  inventoryRequest: 0,
 };
 
 const modalState = {
@@ -142,35 +144,160 @@ async function renderSection() {
   }
 }
 
+const inventoryListConfig = {
+  servers: {
+    filters: [["status", "状态"], ["type", "类型"], ["provider", "服务商"], ["region", "地区 / 机房"]],
+    sorts: [["name_en", "英文名称"], ["name_zh", "中文名称"], ["status", "状态"], ["type", "类型"], ["provider", "服务商"], ["region", "地区 / 机房"], ["operating_system", "操作系统"], ["updated_at", "更新时间"]],
+    searchFields: ["name_en", "name_zh", "id", "purpose", "provider", "region", "public_ipv4", "public_ipv6", "private_ip", "status", "type", "operating_system", "os_version", "owner"],
+    placeholder: "中英文名、IP、用途、服务商、系统或连接方式",
+    emptyTitle: "暂无服务器",
+    emptyHint: "导入现有 Excel 台账，或新增第一台服务器。",
+  },
+  applications: {
+    filters: [["status", "状态"], ["server_id", "所属服务器"], ["deployment_mode", "部署方式"]],
+    sorts: [["name", "应用名称"], ["status", "状态"], ["server_name_en", "服务器英文名"], ["server_name_zh", "服务器中文名"], ["deployment_mode", "部署方式"], ["updated_at", "更新时间"]],
+    searchFields: ["name", "id", "purpose", "url", "port", "server_id", "server_name_en", "server_name_zh", "status", "deployment_mode", "platform"],
+    placeholder: "名称、用途、地址、端口或服务器",
+    emptyTitle: "暂无应用",
+    emptyHint: "可以新增应用并关联服务器。",
+  },
+};
+
+const inventoryCollator = new Intl.Collator("zh-CN", { numeric: true, sensitivity: "base" });
+
+function defaultInventoryOptions(section) {
+  return {
+    q: "",
+    sort: inventoryListConfig[section].sorts[0][0],
+    direction: "asc",
+    ...Object.fromEntries(inventoryListConfig[section].filters.map(([field]) => [field, null])),
+  };
+}
+
+function inventoryFilterChoices(records, field) {
+  const choices = new Map();
+  for (const record of records) {
+    const value = String(record[field] ?? "");
+    const label = field === "server_id"
+      ? (value ? `${record.server_name_en} / ${record.server_name_zh} (${value})` : "未关联服务器")
+      : (value || "未填写");
+    choices.set(value, label);
+  }
+  return [...choices].sort(([left, leftLabel], [right, rightLabel]) => {
+    if (!left || !right) return Boolean(right) - Boolean(left);
+    return inventoryCollator.compare(leftLabel, rightLabel);
+  });
+}
+
+function renderInventoryControls(section, records) {
+  const config = inventoryListConfig[section];
+  const options = state.listOptions[section] ||= defaultInventoryOptions(section);
+  const filters = config.filters.map(([field, label]) => {
+    const choices = inventoryFilterChoices(records, field);
+    // Retain an active filter after its last matching record is edited or deleted.
+    if (options[field] !== null && !choices.some(([value]) => value === options[field])) {
+      choices.push([options[field], options[field] || (field === "server_id" ? "未关联服务器" : "未填写")]);
+    }
+    return `<label class="filter-field"><span>${label}</span><select name="${field}">
+      <option value="">全部</option>${choices.map(([value, text]) => `<option value="${escapeHTML(JSON.stringify(value))}"${options[field] === value ? " selected" : ""}>${escapeHTML(text)}</option>`).join("")}
+    </select></label>`;
+  }).join("");
+  return `<form class="filter-bar inventory-controls" id="inventory-filter" aria-label="${section === "servers" ? "服务器" : "应用"}筛选与排序">
+    <label class="search-field"><span>搜索</span><input name="q" type="search" value="${escapeHTML(options.q)}" placeholder="${config.placeholder}" autocomplete="off"></label>
+    <div class="inventory-filters">${filters}</div>
+    <div class="inventory-sort">
+      <label class="filter-field"><span>排序字段</span><select name="sort">${config.sorts.map(([field, label]) => `<option value="${field}"${options.sort === field ? " selected" : ""}>${label}</option>`).join("")}</select></label>
+      <label class="filter-field"><span>顺序</span><select name="direction"><option value="asc"${options.direction === "asc" ? " selected" : ""}>升序 ↑</option><option value="desc"${options.direction === "desc" ? " selected" : ""}>降序 ↓</option></select></label>
+      <button class="button button-secondary" type="reset">重置</button>
+      <output id="inventory-count" role="status" aria-live="polite" aria-atomic="true"></output>
+    </div>
+  </form>`;
+}
+
+function selectInventoryRecords(section, records, options) {
+  const config = inventoryListConfig[section];
+  const terms = options.q.trim().toLocaleLowerCase("zh-CN").split(/\s+/).filter(Boolean);
+  const selected = records.filter((record) => {
+    if (!config.filters.every(([field]) => options[field] === null || String(record[field] ?? "") === options[field])) return false;
+    const searchValues = config.searchFields.map((field) => record[field] ?? "");
+    if (section === "servers") {
+      for (const method of record.access_methods || []) {
+        searchValues.push(method.protocol, method.auth_mode, method.host, method.port);
+      }
+    }
+    const text = searchValues.join(" ").toLocaleLowerCase("zh-CN");
+    return terms.every((term) => text.includes(term));
+  });
+  const direction = options.direction === "desc" ? -1 : 1;
+  return selected.sort((left, right) => {
+    const leftValue = String(left[options.sort] ?? "").trim();
+    const rightValue = String(right[options.sort] ?? "").trim();
+    // Missing values stay at the end in either direction.
+    if (!leftValue || !rightValue) return Boolean(rightValue) - Boolean(leftValue) || inventoryCollator.compare(left.id, right.id);
+    const comparison = options.sort === "updated_at"
+      ? Date.parse(leftValue) - Date.parse(rightValue)
+      : inventoryCollator.compare(leftValue, rightValue);
+    return comparison * direction || inventoryCollator.compare(left.id, right.id);
+  });
+}
+
+function bindInventoryControls(section, records, rowRenderer) {
+  const form = view.querySelector("#inventory-filter");
+  const options = state.listOptions[section];
+  const config = inventoryListConfig[section];
+  const update = () => {
+    const values = new FormData(form);
+    options.q = values.get("q");
+    options.sort = values.get("sort");
+    options.direction = values.get("direction");
+    for (const [field] of config.filters) {
+      options[field] = values.get(field) === "" ? null : JSON.parse(values.get(field));
+    }
+    const selected = selectInventoryRecords(section, records, options);
+    view.querySelector("[data-inventory-rows]").innerHTML = selected.map(rowRenderer).join("");
+    const empty = view.querySelector("[data-inventory-empty]");
+    empty.hidden = selected.length > 0;
+    empty.innerHTML = records.length
+      ? "<strong>没有匹配项</strong><p>请调整搜索词、筛选条件，或点击重置。</p>"
+      : `<strong>${config.emptyTitle}</strong><p>${config.emptyHint}</p>`;
+    view.querySelector("#inventory-count").textContent = `显示 ${selected.length} / ${records.length} 条`;
+    if (section === "applications") bindApplicationActions();
+  };
+  form.addEventListener("input", (event) => {
+    if (event.target.name === "q" && !event.isComposing) update();
+  });
+  form.addEventListener("compositionend", update);
+  form.addEventListener("change", update);
+  form.addEventListener("submit", (event) => { event.preventDefault(); update(); });
+  form.addEventListener("reset", (event) => {
+    event.preventDefault();
+    Object.assign(options, defaultInventoryOptions(section));
+    for (const [name, value] of Object.entries(options)) {
+      form.elements.namedItem(name).value = config.filters.some(([field]) => field === name)
+        ? "" : value;
+    }
+    update();
+  });
+  update();
+}
+
 async function renderServers() {
-  const query = new URLSearchParams({ q: "", status: "" });
-  const records = await request(`/api/servers?${query}`);
-  if (state.section !== "servers") return;
+  const requestID = ++state.inventoryRequest;
+  const records = await request("/api/servers");
+  if (state.section !== "servers" || requestID !== state.inventoryRequest) return;
   view.innerHTML = `
     <div class="view-heading">
-      <div><h2>服务器清单</h2><p>按名称、地址、用途或服务商查找服务器。</p></div>
+      <div><h2>服务器清单</h2><p>输入即搜索，可组合筛选并调整排序。</p></div>
     </div>
-    <form class="filter-bar" id="server-filter">
-      <label class="search-field"><span>搜索</span><input name="q" type="search" placeholder="名称、IP、用途、服务商" autocomplete="off"></label>
-      <label class="filter-field"><span>状态</span><select name="status"><option value="">全部状态</option><option>在用</option><option>维护</option><option>停用</option><option>已销毁</option></select></label>
-      <button class="button button-secondary" type="submit">筛选</button>
-    </form>
+    ${renderInventoryControls("servers", records)}
     <div class="table-frame">
       <table>
         <thead><tr><th>服务器</th><th>状态</th><th>首选连接</th><th>IP 地址</th><th>用途 / 类型</th><th>系统</th><th><span class="sr-only">操作</span></th></tr></thead>
-        <tbody id="server-rows">${records.map(serverRow).join("")}</tbody>
+        <tbody id="server-rows" data-inventory-rows></tbody>
       </table>
-      ${records.length ? "" : "<div class=\"empty-state\"><strong>暂无服务器</strong><p>导入现有 Excel 台账，或新增第一台服务器。</p></div>"}
+      <div class="empty-state" data-inventory-empty hidden></div>
     </div>`;
-  document.querySelector("#server-filter").addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const values = new FormData(event.currentTarget);
-    const params = new URLSearchParams({ q: values.get("q"), status: values.get("status") });
-    const filtered = await request(`/api/servers?${params}`);
-    document.querySelector("#server-rows").innerHTML = filtered.map(serverRow).join("");
-    document.querySelector(".table-frame .empty-state")?.remove();
-    if (!filtered.length) document.querySelector(".table-frame").insertAdjacentHTML("beforeend", "<div class=\"empty-state\"><strong>没有匹配项</strong><p>请调整搜索词或状态筛选。</p></div>");
-  });
+  bindInventoryControls("servers", records, serverRow);
   if (!view.dataset.serverActionsBound) {
     view.dataset.serverActionsBound = "true";
     view.addEventListener("click", (event) => {
@@ -506,29 +633,18 @@ async function deleteServer(id) {
 }
 
 async function renderApplications() {
+  const requestID = ++state.inventoryRequest;
   const applications = await request("/api/applications");
-  if (state.section !== "applications") return;
+  if (state.section !== "applications" || requestID !== state.inventoryRequest) return;
   view.innerHTML = `
-    <div class="view-heading"><div><h2>应用清单</h2><p>记录部署信息，并关联所属服务器。</p></div></div>
-    <form class="filter-bar" id="application-filter">
-      <label class="search-field"><span>搜索</span><input name="q" type="search" placeholder="名称、用途、地址或服务器" autocomplete="off"></label>
-      <button class="button button-secondary" type="submit">筛选</button>
-    </form>
+    <div class="view-heading"><div><h2>应用清单</h2><p>输入即搜索，可按状态、所属服务器和部署方式组合筛选。</p></div></div>
+    ${renderInventoryControls("applications", applications)}
     <div class="table-frame">
       <table><thead><tr><th>应用</th><th>状态</th><th>访问地址</th><th>所属服务器</th><th>用途</th><th>部署方式</th><th><span class="sr-only">操作</span></th></tr></thead>
-      <tbody id="application-rows">${applications.map(applicationRow).join("")}</tbody></table>
-      ${applications.length ? "" : "<div class=\"empty-state\"><strong>暂无应用</strong><p>可以新增应用并关联服务器。</p></div>"}
+      <tbody id="application-rows" data-inventory-rows></tbody></table>
+      <div class="empty-state" data-inventory-empty hidden></div>
     </div>`;
-  document.querySelector("#application-filter").addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const params = new URLSearchParams({ q: new FormData(event.currentTarget).get("q") });
-    const filtered = await request(`/api/applications?${params}`);
-    document.querySelector("#application-rows").innerHTML = filtered.map(applicationRow).join("");
-    document.querySelector(".table-frame .empty-state")?.remove();
-    if (!filtered.length) document.querySelector(".table-frame").insertAdjacentHTML("beforeend", "<div class=\"empty-state\"><strong>没有匹配项</strong><p>请调整搜索词。</p></div>");
-    bindApplicationActions();
-  });
-  bindApplicationActions();
+  bindInventoryControls("applications", applications, applicationRow);
 }
 
 function applicationRow(application) {

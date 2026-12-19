@@ -9,6 +9,7 @@ The MCP server does not modify inventory records or open remote sessions. The AI
 ## Features
 
 - Windows desktop GUI using Microsoft Edge WebView2
+- Live search, combined filters, and ascending/descending sorting for server and application lists
 - Portable SQLite database stored beside the application
 - Multiple connection methods per server, including SSH, RDP, VNC, WinRM, and web consoles
 - Select a server's primary IP type and let individual connections follow it or use a custom address
@@ -25,6 +26,12 @@ Download and extract the Windows release package. Start `infra-ai-manager.exe` t
 The desktop GUI creates and initializes its `data` directory beside the executable. The MCP server is read-only and requires an existing `servers.sqlite`. Start the GUI once to initialize the database, or configure the MCP host with `-data-dir <directory>` pointing to the directory containing the database. Keep the GUI and MCP executables pointed at the same data directory.
 
 Run `infra-ai-manager-mcp.exe help` for one-shot CLI commands. With no arguments, it waits for MCP JSON-RPC messages on stdin and writes protocol responses to stdout. For a custom database location, set the MCP host's `args` to `["-data-dir", "<directory>"]`, pointing to the directory that contains `servers.sqlite`.
+
+### Inventory filtering and sorting
+
+Search updates the list as you type. Space-separated terms must all match the record's searchable metadata. Server filters cover status, type, provider, and region. Application filters cover status, linked server (including unlinked applications), and deployment mode. Filter choices come from the current inventory and include missing values when present.
+
+Choose a sort field and ascending or descending order. Names use Chinese-aware natural sorting, so numbered names such as `server-2` precede `server-10`. Missing sort values appear last in both directions. The result count shows matching and total records. Each list retains its own search, filters, and sorting while navigating or saving records during the current session. **Reset** clears the filters and restores name-ascending sorting.
 
 ### Connection addresses
 
