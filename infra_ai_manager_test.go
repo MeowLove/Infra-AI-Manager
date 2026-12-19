@@ -833,7 +833,8 @@ func TestImportGeneratesIDsAndRemapsServerRelationships(t *testing.T) {
 	result, err := store.CommitImport(context.Background(), ImportBundle{
 		Servers: []Server{
 			{ID: "source-parent", NameEn: "parent-host", NameZh: "父宿主机", PrimaryIPType: "ipv4"},
-			{ID: "source-child", NameEn: "child-host", NameZh: "子服务器", PrimaryIPType: "ipv4", HostServerID: "source-parent"},
+			{ID: "source-child", NameEn: "child-host", NameZh: "子服务器", PrimaryIPType: "ipv4", HostServerID: "source-parent",
+				SerialNumber: "SN-IMPORT-123", MACAddress: "02:00:00:00:00:02", PurchaseWarrantyInfo: "Warranty through 2029", RackPosition: "Rack B / U08"},
 		},
 		Applications: []Application{{ID: "source-app", Name: "linked app", ServerID: "source-child"}},
 	})
@@ -856,7 +857,8 @@ func TestImportGeneratesIDsAndRemapsServerRelationships(t *testing.T) {
 	if !parentFound || !childFound || parent.ID == "source-parent" || child.ID == "source-child" {
 		t.Fatal("imported servers did not receive generated IDs")
 	}
-	if child.HostServerID != parent.ID || child.NameZh != "子服务器" {
+	if child.HostServerID != parent.ID || child.NameZh != "子服务器" || child.SerialNumber != "SN-IMPORT-123" ||
+		child.MACAddress != "02:00:00:00:00:02" || child.PurchaseWarrantyInfo != "Warranty through 2029" || child.RackPosition != "Rack B / U08" {
 		t.Fatal("server hierarchy or bilingual names were not remapped and preserved")
 	}
 	applications, err := store.ListApplications(context.Background(), "linked app", "")
