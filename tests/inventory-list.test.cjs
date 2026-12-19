@@ -24,14 +24,34 @@ const applications = [
 function inventoryPage() {
   const controls = new Map();
   const listeners = {};
+  const tableListeners = {};
+  const panel = { hidden: true };
+  const toggle = { attributes: { "aria-expanded": "false" }, setAttribute(name, value) { this.attributes[name] = value; } };
+  const filterCount = { hidden: true, textContent: "" };
+  const chips = { hidden: true, innerHTML: "" };
+  const direction = { attributes: {}, setAttribute(name, value) { this.attributes[name] = value; } };
+  const sortButtons = [];
   const form = {
     controls,
     elements: { namedItem(name) { return controls.get(name); } },
     addEventListener(name, handler) { listeners[name] = handler; },
+    querySelector(selector) {
+      return {
+        "[data-inventory-filter-panel]": panel,
+        "[data-toggle-filters]": toggle,
+        "[data-inventory-filter-count]": filterCount,
+        "[data-inventory-chips]": chips,
+        "[data-toggle-direction]": direction,
+      }[selector];
+    },
   };
   const rows = { innerHTML: "" };
   const empty = { hidden: true, innerHTML: "" };
   const count = { textContent: "" };
+  const table = {
+    addEventListener(name, handler) { tableListeners[name] = handler; },
+    querySelectorAll(selector) { return selector === "[data-sort-field]" ? sortButtons : []; },
+  };
   const element = { addEventListener() {}, querySelectorAll() { return []; }, classList: { toggle() {} } };
   let html = "";
   const view = {
@@ -39,7 +59,7 @@ function inventoryPage() {
     addEventListener() {},
     querySelectorAll() { return []; },
     querySelector(selector) {
-      return { "#inventory-filter": form, "[data-inventory-rows]": rows, "[data-inventory-empty]": empty, "#inventory-count": count }[selector];
+      return { "#inventory-filter": form, ".table-frame": table, "[data-inventory-rows]": rows, "[data-inventory-empty]": empty, "#inventory-count": count }[selector];
     },
     get innerHTML() { return html; },
     set innerHTML(value) {
@@ -50,6 +70,20 @@ function inventoryPage() {
       controls.clear();
       for (const [name, selected] of Object.entries(options)) {
         controls.set(name, { value: filters.includes(name) ? (selected === null ? "" : JSON.stringify(selected)) : selected });
+      }
+      sortButtons.length = 0;
+      for (const match of value.matchAll(/data-sort-field="([^"]+)" data-sort-label="([^"]+)"/g)) {
+        const indicator = { textContent: "" };
+        const header = { attributes: {}, setAttribute(name, attributeValue) { this.attributes[name] = attributeValue; } };
+        sortButtons.push({
+          dataset: { sortField: match[1], sortLabel: match[2] },
+          attributes: {},
+          closest(selector) { return selector === "th" ? header : null; },
+          querySelector() { return indicator; },
+          setAttribute(name, attributeValue) { this.attributes[name] = attributeValue; },
+          header,
+          indicator,
+        });
       }
     },
   };
@@ -68,7 +102,7 @@ function inventoryPage() {
   });
   vm.runInContext(source, context);
   return {
-    context, view, rows, empty, count, requests, data,
+    context, view, rows, empty, count, requests, data, form, table, panel, toggle, chips, filterCount, direction, sortButtons,
     options(section) { return vm.runInContext(`state.listOptions.${section}`, context); },
     async render(section) {
       vm.runInContext(`state.section = "${section}"`, context);
@@ -77,6 +111,17 @@ function inventoryPage() {
     change(name, value, event = "change", extra = {}) {
       if (name) controls.get(name).value = value;
       listeners[event]({ target: { name }, preventDefault() {}, ...extra });
+    },
+    click(target, surface = "form") {
+      const event = {
+        target: { closest(selector) {
+          return target.selector === selector || (selector === "[data-toggle-filters]" && target === toggle)
+            || (selector === "[data-toggle-direction]" && target === direction)
+            || (selector === "[data-sort-field]" && target.dataset?.sortField)
+            ? target : null;
+        } },
+      };
+      (surface === "table" ? tableListeners : listeners).click(event);
     },
   };
 }
@@ -129,6 +174,45 @@ test("filter choices distinguish empty values, duplicate names, and escaped labe
   assert.match(html, /&lt;script&gt;/);
   assert.match(html, /value="&quot;&quot;"/);
   assert.match(html, /value="&quot;未填写&quot;"/);
+});
+
+test("inventory controls stay compact, expose removable filters, and synchronize table sorting", async () => {
+  const page = inventoryPage();
+  await page.render("servers");
+  assert.match(page.view.innerHTML, /class="inventory-toolbar"/);
+  assert.match(page.view.innerHTML, /data-inventory-filter-panel hidden/);
+  assert.equal(page.panel.hidden, true);
+  assert.equal(page.toggle.attributes["aria-expanded"], "false");
+
+  page.click(page.toggle);
+  assert.equal(page.panel.hidden, false);
+  assert.equal(page.toggle.attributes["aria-expanded"], "true");
+
+  page.change("status", JSON.stringify("维护中"));
+  assert.equal(page.filterCount.textContent, 1);
+  assert.match(page.chips.innerHTML, /状态：维护中/);
+  assert.equal(page.chips.hidden, false);
+  page.click({ selector: "[data-remove-filter]", dataset: { removeFilter: "status" } });
+  assert.equal(page.options("servers").status, null);
+  assert.equal(page.filterCount.hidden, true);
+  assert.equal(page.chips.hidden, true);
+
+  const nameHeader = page.sortButtons.find((button) => button.dataset.sortField === "name_en");
+  page.click(nameHeader, "table");
+  assert.equal(page.options("servers").sort, "name_en");
+  assert.equal(page.options("servers").direction, "desc");
+  assert.equal(nameHeader.header.attributes["aria-sort"], "descending");
+  assert.equal(nameHeader.indicator.textContent, "↓");
+  assert.match(nameHeader.attributes["aria-label"], /当前降序/);
+
+  page.click(page.direction);
+  assert.equal(page.options("servers").direction, "asc");
+  assert.equal(page.direction.attributes["aria-label"], "切换为降序");
+  assert.equal(nameHeader.header.attributes["aria-sort"], "ascending");
+  assert.equal(nameHeader.indicator.textContent, "↑");
+  page.change(null, null, "reset");
+  assert.equal(page.options("servers").sort, "name_en");
+  assert.equal(page.options("servers").direction, "asc");
 });
 
 test("normal list controls update immediately, retain independent settings on refresh, and reset", async () => {

@@ -189,6 +189,14 @@ function inventoryFilterChoices(records, field) {
   });
 }
 
+function inventorySortHeader(section, field, label, sortLabel = label) {
+  const options = state.listOptions[section] ||= defaultInventoryOptions(section);
+  const active = options.sort === field;
+  const directionLabel = options.direction === "desc" ? "降序" : "升序";
+  const indicator = active ? (options.direction === "desc" ? "↓" : "↑") : "↕";
+  return `<th aria-sort="${active ? (options.direction === "desc" ? "descending" : "ascending") : "none"}"><button class="inventory-sort-header" type="button" data-sort-field="${field}" data-sort-label="按${sortLabel}" aria-label="按${sortLabel}排序${active ? `，当前${directionLabel}` : ""}"><span>${label}</span><span class="sort-indicator" data-sort-indicator aria-hidden="true">${indicator}</span></button></th>`;
+}
+
 function renderInventoryControls(section, records) {
   const config = inventoryListConfig[section];
   const options = state.listOptions[section] ||= defaultInventoryOptions(section);
@@ -202,16 +210,38 @@ function renderInventoryControls(section, records) {
       <option value="">全部</option>${choices.map(([value, text]) => `<option value="${escapeHTML(JSON.stringify(value))}"${options[field] === value ? " selected" : ""}>${escapeHTML(text)}</option>`).join("")}
     </select></label>`;
   }).join("");
+  const activeFilterCount = config.filters.filter(([field]) => options[field] !== null).length;
+  const hasActiveOptions = Boolean(options.q || activeFilterCount || options.sort !== config.sorts[0][0] || options.direction !== "asc");
   return `<form class="filter-bar inventory-controls" id="inventory-filter" aria-label="${section === "servers" ? "服务器" : "应用"}筛选与排序">
-    <label class="search-field"><span>搜索</span><input name="q" type="search" value="${escapeHTML(options.q)}" placeholder="${config.placeholder}" autocomplete="off"></label>
-    <div class="inventory-filters">${filters}</div>
-    <div class="inventory-sort">
-      <label class="filter-field"><span>排序字段</span><select name="sort">${config.sorts.map(([field, label]) => `<option value="${field}"${options.sort === field ? " selected" : ""}>${label}</option>`).join("")}</select></label>
-      <label class="filter-field"><span>顺序</span><select name="direction"><option value="asc"${options.direction === "asc" ? " selected" : ""}>升序 ↑</option><option value="desc"${options.direction === "desc" ? " selected" : ""}>降序 ↓</option></select></label>
-      <button class="button button-secondary" type="reset">重置</button>
+    <div class="inventory-toolbar">
+      <label class="search-field"><span>搜索</span><input name="q" type="search" value="${escapeHTML(options.q)}" placeholder="${config.placeholder}" autocomplete="off"></label>
+      <button class="button button-secondary inventory-filter-toggle" type="button" data-toggle-filters aria-expanded="false" aria-controls="inventory-filters"><span>筛选</span><span class="filter-count" data-inventory-filter-count${activeFilterCount ? "" : " hidden"}>${activeFilterCount || ""}</span></button>
+      <label class="filter-field inventory-sort-field"><span>排序</span><select name="sort">${config.sorts.map(([field, label]) => `<option value="${field}"${options.sort === field ? " selected" : ""}>${label}</option>`).join("")}</select></label>
+      <input type="hidden" name="direction" value="${options.direction}">
+      <button class="button button-secondary inventory-sort-direction" type="button" data-toggle-direction aria-label="切换为${options.direction === "desc" ? "升序" : "降序"}" title="当前${options.direction === "desc" ? "降序" : "升序"}">${options.direction === "desc" ? "↓" : "↑"}</button>
       <output id="inventory-count" role="status" aria-live="polite" aria-atomic="true"></output>
     </div>
+    <div class="inventory-filter-panel" id="inventory-filters" data-inventory-filter-panel hidden>
+      <div class="inventory-filters">${filters}</div>
+    </div>
+    <div class="inventory-active-filters" data-inventory-chips${hasActiveOptions ? "" : " hidden"}></div>
   </form>`;
+}
+
+function inventoryHasActiveOptions(section, options) {
+  const config = inventoryListConfig[section];
+  return Boolean(options.q || config.filters.some(([field]) => options[field] !== null) || options.sort !== config.sorts[0][0] || options.direction !== "asc");
+}
+
+function renderInventoryActiveFilters(section, records, options) {
+  const config = inventoryListConfig[section];
+  const chips = config.filters.filter(([field]) => options[field] !== null).map(([field, label]) => {
+    const choice = inventoryFilterChoices(records, field).find(([value]) => value === options[field]);
+    const value = choice?.[1] || options[field];
+    return `<button class="filter-chip" type="button" data-remove-filter="${field}" aria-label="移除${label}筛选：${escapeHTML(value)}"><span>${label}：${escapeHTML(value)}</span><span aria-hidden="true">×</span></button>`;
+  });
+  if (!inventoryHasActiveOptions(section, options)) return "";
+  return `${chips.join("")}<button class="clear-inventory-filters" type="reset">清除全部</button>`;
 }
 
 function selectInventoryRecords(section, records, options) {
@@ -243,6 +273,7 @@ function selectInventoryRecords(section, records, options) {
 
 function bindInventoryControls(section, records, rowRenderer) {
   const form = view.querySelector("#inventory-filter");
+  const table = view.querySelector(".table-frame");
   const options = state.listOptions[section];
   const config = inventoryListConfig[section];
   const update = () => {
@@ -261,6 +292,26 @@ function bindInventoryControls(section, records, rowRenderer) {
       ? "<strong>没有匹配项</strong><p>请调整搜索词、筛选条件，或点击重置。</p>"
       : `<strong>${config.emptyTitle}</strong><p>${config.emptyHint}</p>`;
     view.querySelector("#inventory-count").textContent = `显示 ${selected.length} / ${records.length} 条`;
+    const filterCount = config.filters.filter(([field]) => options[field] !== null).length;
+    const filterCountElement = form.querySelector("[data-inventory-filter-count]");
+    filterCountElement.textContent = filterCount || "";
+    filterCountElement.hidden = filterCount === 0;
+    const chips = form.querySelector("[data-inventory-chips]");
+    chips.innerHTML = renderInventoryActiveFilters(section, records, options);
+    chips.hidden = !chips.innerHTML;
+    const directionButton = form.querySelector("[data-toggle-direction]");
+    const directionLabel = options.direction === "desc" ? "降序" : "升序";
+    directionButton.textContent = options.direction === "desc" ? "↓" : "↑";
+    directionButton.setAttribute("aria-label", `切换为${options.direction === "desc" ? "升序" : "降序"}`);
+    directionButton.title = `当前${directionLabel}`;
+    table.querySelectorAll("[data-sort-field]").forEach((button) => {
+      const active = button.dataset.sortField === options.sort;
+      const header = button.closest("th");
+      const indicator = button.querySelector("[data-sort-indicator]");
+      header.setAttribute("aria-sort", active ? (options.direction === "desc" ? "descending" : "ascending") : "none");
+      indicator.textContent = active ? (options.direction === "desc" ? "↓" : "↑") : "↕";
+      button.setAttribute("aria-label", `${button.dataset.sortLabel}排序${active ? `，当前${directionLabel}` : ""}`);
+    });
     if (section === "applications") bindApplicationActions();
   };
   form.addEventListener("input", (event) => {
@@ -269,6 +320,40 @@ function bindInventoryControls(section, records, rowRenderer) {
   form.addEventListener("compositionend", update);
   form.addEventListener("change", update);
   form.addEventListener("submit", (event) => { event.preventDefault(); update(); });
+  form.addEventListener("click", (event) => {
+    const toggleFilters = event.target.closest("[data-toggle-filters]");
+    if (toggleFilters) {
+      const panel = form.querySelector("[data-inventory-filter-panel]");
+      panel.hidden = !panel.hidden;
+      toggleFilters.setAttribute("aria-expanded", String(!panel.hidden));
+      return;
+    }
+    const removeFilter = event.target.closest("[data-remove-filter]");
+    if (removeFilter) {
+      const field = removeFilter.dataset.removeFilter;
+      options[field] = null;
+      form.elements.namedItem(field).value = "";
+      update();
+      return;
+    }
+    const toggleDirection = event.target.closest("[data-toggle-direction]");
+    if (toggleDirection) {
+      options.direction = options.direction === "desc" ? "asc" : "desc";
+      form.elements.namedItem("direction").value = options.direction;
+      update();
+    }
+  });
+  table.addEventListener("click", (event) => {
+    const sortButton = event.target.closest("[data-sort-field]");
+    if (!sortButton) return;
+    const field = sortButton.dataset.sortField;
+    if (!config.sorts.some(([candidate]) => candidate === field)) return;
+    options.direction = options.sort === field && options.direction === "asc" ? "desc" : "asc";
+    options.sort = field;
+    form.elements.namedItem("sort").value = field;
+    form.elements.namedItem("direction").value = options.direction;
+    update();
+  });
   form.addEventListener("reset", (event) => {
     event.preventDefault();
     Object.assign(options, defaultInventoryOptions(section));
@@ -276,6 +361,8 @@ function bindInventoryControls(section, records, rowRenderer) {
       form.elements.namedItem(name).value = config.filters.some(([field]) => field === name)
         ? "" : value;
     }
+    form.querySelector("[data-inventory-filter-panel]").hidden = true;
+    form.querySelector("[data-toggle-filters]").setAttribute("aria-expanded", "false");
     update();
   });
   update();
@@ -292,7 +379,7 @@ async function renderServers() {
     ${renderInventoryControls("servers", records)}
     <div class="table-frame">
       <table>
-        <thead><tr><th>服务器</th><th>状态</th><th>首选连接</th><th>IP 地址</th><th>用途 / 类型</th><th>系统</th><th><span class="sr-only">操作</span></th></tr></thead>
+        <thead><tr>${inventorySortHeader("servers", "name_en", "服务器", "服务器英文名称")}${inventorySortHeader("servers", "status", "状态")}<th>首选连接</th><th>IP 地址</th>${inventorySortHeader("servers", "type", "用途 / 类型", "服务器类型")}${inventorySortHeader("servers", "operating_system", "系统")}<th><span class="sr-only">操作</span></th></tr></thead>
         <tbody id="server-rows" data-inventory-rows></tbody>
       </table>
       <div class="empty-state" data-inventory-empty hidden></div>
@@ -640,7 +727,7 @@ async function renderApplications() {
     <div class="view-heading"><div><h2>应用清单</h2><p>输入即搜索，可按状态、所属服务器和部署方式组合筛选。</p></div></div>
     ${renderInventoryControls("applications", applications)}
     <div class="table-frame">
-      <table><thead><tr><th>应用</th><th>状态</th><th>访问地址</th><th>所属服务器</th><th>用途</th><th>部署方式</th><th><span class="sr-only">操作</span></th></tr></thead>
+      <table><thead><tr>${inventorySortHeader("applications", "name", "应用")}${inventorySortHeader("applications", "status", "状态")}<th>访问地址</th>${inventorySortHeader("applications", "server_name_en", "所属服务器", "服务器英文名称")}<th>用途</th>${inventorySortHeader("applications", "deployment_mode", "部署方式")}<th><span class="sr-only">操作</span></th></tr></thead>
       <tbody id="application-rows" data-inventory-rows></tbody></table>
       <div class="empty-state" data-inventory-empty hidden></div>
     </div>`;
