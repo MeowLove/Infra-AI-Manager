@@ -19,7 +19,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 17
+const schemaVersion = 18
 
 type Store struct {
 	DB        *sql.DB
@@ -239,6 +239,7 @@ func (s *Store) ensureSchema(ctx context.Context) error {
 			backup_location TEXT NOT NULL DEFAULT '',
 			last_verified TEXT NOT NULL DEFAULT '',
 			notes TEXT NOT NULL DEFAULT '',
+			private_notes TEXT NOT NULL DEFAULT '',
 			created_at TEXT NOT NULL,
 			updated_at TEXT NOT NULL,
 			primary_ip_type TEXT NOT NULL
@@ -263,6 +264,7 @@ func (s *Store) ensureSchema(ctx context.Context) error {
 			runbook TEXT NOT NULL DEFAULT '',
 			last_verified TEXT NOT NULL DEFAULT '',
 			notes TEXT NOT NULL DEFAULT '',
+			private_notes TEXT NOT NULL DEFAULT '',
 			created_at TEXT NOT NULL,
 			updated_at TEXT NOT NULL
 		)`,
@@ -281,6 +283,7 @@ func (s *Store) ensureSchema(ctx context.Context) error {
 			domain TEXT NOT NULL DEFAULT '',
 			enabled INTEGER NOT NULL DEFAULT 1,
 			is_primary INTEGER NOT NULL DEFAULT 0,
+			is_private INTEGER NOT NULL DEFAULT 0,
 			password TEXT NOT NULL DEFAULT '',
 			public_key TEXT NOT NULL DEFAULT '',
 			private_key TEXT NOT NULL DEFAULT '',
@@ -377,7 +380,9 @@ func (s *Store) ListServersByAccessQuery(ctx context.Context, query string) ([]S
 func serverHasIP(server Server, address netip.Addr) bool {
 	fields := []string{server.PublicIPv4, server.PublicIPv6, server.PrivateIP}
 	for _, method := range server.AccessMethods {
-		fields = append(fields, method.Host)
+		if method.Enabled && !method.Private {
+			fields = append(fields, effectiveAccessHost(server, method))
+		}
 	}
 	for _, field := range fields {
 		// Imported address fields can contain labels and several addresses on separate lines.
@@ -410,7 +415,7 @@ func (s *Store) GetServer(ctx context.Context, id string) (Server, error) {
 
 func (s *Store) listServerAccessMethods(ctx context.Context, serverID string) ([]ServerAccessMethod, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT id, server_id, protocol, auth_mode, address_mode, host, port, username, domain,
-		enabled, is_primary, password, public_key, private_key, key_passphrase, last_verified, notes, created_at, updated_at
+		enabled, is_primary, is_private, password, public_key, private_key, key_passphrase, last_verified, notes, created_at, updated_at
 		FROM server_access_methods WHERE server_id = ? ORDER BY is_primary DESC, protocol COLLATE NOCASE, id`, serverID)
 	if err != nil {
 		return nil, fmt.Errorf("list server access methods: %w", err)
@@ -419,15 +424,16 @@ func (s *Store) listServerAccessMethods(ctx context.Context, serverID string) ([
 	methods := make([]ServerAccessMethod, 0)
 	for rows.Next() {
 		var method ServerAccessMethod
-		var enabled, primary int
+		var enabled, primary, private int
 		if err := rows.Scan(&method.ID, &method.ServerID, &method.Protocol, &method.AuthMode, &method.AddressMode, &method.Host, &method.Port,
-			&method.Username, &method.Domain, &enabled, &primary, &method.Password, &method.PublicKey,
+			&method.Username, &method.Domain, &enabled, &primary, &private, &method.Password, &method.PublicKey,
 			&method.PrivateKey, &method.KeyPassphrase, &method.LastVerified, &method.Notes,
 			&method.CreatedAt, &method.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("read server access method: %w", err)
 		}
 		method.Enabled = enabled != 0
 		method.Primary = primary != 0
+		method.Private = private != 0
 		methods = append(methods, method)
 	}
 	return methods, rows.Err()
@@ -488,17 +494,17 @@ func (s *Store) SaveServerAccessMethod(ctx context.Context, method ServerAccessM
 	method.CreatedAt = createdAt
 	method.UpdatedAt = utcNow()
 	_, err = s.DB.ExecContext(ctx, `INSERT INTO server_access_methods
-		(id, server_id, protocol, auth_mode, address_mode, host, port, username, domain, enabled, is_primary,
+		(id, server_id, protocol, auth_mode, address_mode, host, port, username, domain, enabled, is_primary, is_private,
 		password, public_key, private_key, key_passphrase, last_verified, notes, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET server_id=excluded.server_id, protocol=excluded.protocol,
 		auth_mode=excluded.auth_mode, address_mode=excluded.address_mode, host=excluded.host, port=excluded.port, username=excluded.username,
-		domain=excluded.domain, enabled=excluded.enabled, is_primary=excluded.is_primary,
+		domain=excluded.domain, enabled=excluded.enabled, is_primary=excluded.is_primary, is_private=excluded.is_private,
 		password=excluded.password, public_key=excluded.public_key, private_key=excluded.private_key,
 		key_passphrase=excluded.key_passphrase,
 		last_verified=excluded.last_verified, notes=excluded.notes, updated_at=excluded.updated_at`,
 		method.ID, method.ServerID, method.Protocol, method.AuthMode, method.AddressMode, method.Host, method.Port, method.Username,
-		method.Domain, boolInt(method.Enabled), boolInt(method.Primary), method.Password, method.PublicKey,
+		method.Domain, boolInt(method.Enabled), boolInt(method.Primary), boolInt(method.Private), method.Password, method.PublicKey,
 		method.PrivateKey, method.KeyPassphrase, method.LastVerified, method.Notes, method.CreatedAt, method.UpdatedAt)
 	if err != nil {
 		return ServerAccessMethod{}, fmt.Errorf("save server access method: %w", err)
@@ -539,7 +545,7 @@ func boolInt(value bool) int {
 
 const serverColumns = `id, name_en, name_zh, status, type, purpose, primary_ip_type, public_ipv4, public_ipv6, private_ip, COALESCE(host_server_id, ''),
 	provider, region, rack_position, owner, serial_number, mac_address, purchase_warranty_info, operating_system, os_version, cpu, cpu_model, memory_mb, disk_gb,
-	backup_location, last_verified, notes,
+	backup_location, last_verified, notes, private_notes,
 	created_at, updated_at`
 
 type rowScanner interface {
@@ -554,7 +560,7 @@ func scanServer(row rowScanner) (Server, error) {
 		&server.Provider, &server.Region, &server.RackPosition, &server.Owner,
 		&server.SerialNumber, &server.MACAddress, &server.PurchaseWarrantyInfo, &server.OperatingSystem, &server.OSVersion,
 		&server.CPU, &server.CPUModel, &server.MemoryMB, &server.DiskGB, &server.BackupLocation, &server.LastVerified,
-		&server.Notes, &server.CreatedAt, &server.UpdatedAt,
+		&server.Notes, &server.PrivateNotes, &server.CreatedAt, &server.UpdatedAt,
 	)
 	return server, err
 }
@@ -594,10 +600,10 @@ func (s *Store) SaveServer(ctx context.Context, server Server) (Server, error) {
 	_, err = tx.ExecContext(ctx, `INSERT INTO servers (
 		id, name_en, name_zh, status, type, purpose, primary_ip_type, public_ipv4, public_ipv6, private_ip, host_server_id,
 		provider, region, rack_position, owner, serial_number, mac_address, purchase_warranty_info, operating_system, os_version, cpu, cpu_model, memory_mb, disk_gb,
-		backup_location, last_verified, notes,
+		backup_location, last_verified, notes, private_notes,
 		created_at, updated_at
 	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''),
-		?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	ON CONFLICT(id) DO UPDATE SET
 		name_en=excluded.name_en, name_zh=excluded.name_zh,
 		status=excluded.status, type=excluded.type, purpose=excluded.purpose,
@@ -608,13 +614,13 @@ func (s *Store) SaveServer(ctx context.Context, server Server) (Server, error) {
 		operating_system=excluded.operating_system, os_version=excluded.os_version, cpu=excluded.cpu, cpu_model=excluded.cpu_model,
 		memory_mb=excluded.memory_mb, disk_gb=excluded.disk_gb,
 		backup_location=excluded.backup_location,
-		last_verified=excluded.last_verified, notes=excluded.notes, updated_at=excluded.updated_at`,
+		last_verified=excluded.last_verified, notes=excluded.notes, private_notes=excluded.private_notes, updated_at=excluded.updated_at`,
 		server.ID, server.NameEn, server.NameZh, server.Status, server.Type, server.Purpose, server.PrimaryIPType,
 		server.PublicIPv4, server.PublicIPv6, server.PrivateIP, server.HostServerID,
 		server.Provider, server.Region, server.RackPosition, server.Owner, server.SerialNumber, server.MACAddress, server.PurchaseWarrantyInfo,
 		server.OperatingSystem, server.OSVersion,
 		server.CPU, server.CPUModel, server.MemoryMB, server.DiskGB,
-		server.BackupLocation, server.LastVerified, server.Notes, server.CreatedAt, server.UpdatedAt,
+		server.BackupLocation, server.LastVerified, server.Notes, server.PrivateNotes, server.CreatedAt, server.UpdatedAt,
 	)
 	if err != nil {
 		_ = tx.Rollback()
@@ -701,11 +707,11 @@ func replaceServerAccessMethodsTx(ctx context.Context, tx *sql.Tx, serverID stri
 			primary = 1
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO server_access_methods
-			(id, server_id, protocol, auth_mode, address_mode, host, port, username, domain, enabled, is_primary,
+			(id, server_id, protocol, auth_mode, address_mode, host, port, username, domain, enabled, is_primary, is_private,
 			password, public_key, private_key, key_passphrase, last_verified, notes, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, method.ID, serverID,
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, method.ID, serverID,
 			method.Protocol, method.AuthMode, method.AddressMode, method.Host, method.Port, method.Username, method.Domain,
-			enabled, primary, method.Password, method.PublicKey, method.PrivateKey, method.KeyPassphrase,
+			enabled, primary, boolInt(method.Private), method.Password, method.PublicKey, method.PrivateKey, method.KeyPassphrase,
 			method.LastVerified, method.Notes, now, method.UpdatedAt)
 		if err != nil {
 			return fmt.Errorf("save server access method: %w", err)
@@ -767,7 +773,7 @@ const applicationColumns = `applications.id, applications.name, applications.sta
 	COALESCE(applications.server_id, ''), applications.url, applications.port, applications.admin_username,
 	applications.admin_secret, applications.deployment_mode, applications.platform, applications.data_directory,
 	applications.config_directory, applications.dependencies, applications.backup_method, applications.auto_update,
-	applications.runbook, applications.last_verified, applications.notes, applications.created_at, applications.updated_at`
+	applications.runbook, applications.last_verified, applications.notes, applications.private_notes, applications.created_at, applications.updated_at`
 
 func scanApplication(row rowScanner) (Application, error) {
 	var application Application
@@ -776,7 +782,7 @@ func scanApplication(row rowScanner) (Application, error) {
 		&application.URL, &application.Port, &application.AdminUsername, &application.AdminSecret,
 		&application.DeploymentMode, &application.Platform, &application.DataDirectory,
 		&application.ConfigDirectory, &application.Dependencies, &application.BackupMethod,
-		&application.AutoUpdate, &application.Runbook, &application.LastVerified, &application.Notes,
+		&application.AutoUpdate, &application.Runbook, &application.LastVerified, &application.Notes, &application.PrivateNotes,
 		&application.CreatedAt, &application.UpdatedAt, &application.ServerNameEn, &application.ServerNameZh,
 	)
 	return application, err
@@ -804,8 +810,8 @@ func (s *Store) SaveApplication(ctx context.Context, application Application) (A
 	_, err := s.DB.ExecContext(ctx, `INSERT INTO applications (
 		id, name, status, purpose, server_id, url, port, admin_username, admin_secret,
 		deployment_mode, platform, data_directory, config_directory, dependencies, backup_method,
-		auto_update, runbook, last_verified, notes, created_at, updated_at
-	) VALUES (?, ?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		auto_update, runbook, last_verified, notes, private_notes, created_at, updated_at
+	) VALUES (?, ?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	ON CONFLICT(id) DO UPDATE SET
 		name=excluded.name, status=excluded.status, purpose=excluded.purpose, server_id=excluded.server_id,
 		url=excluded.url, port=excluded.port, admin_username=excluded.admin_username,
@@ -813,12 +819,12 @@ func (s *Store) SaveApplication(ctx context.Context, application Application) (A
 		platform=excluded.platform, data_directory=excluded.data_directory, config_directory=excluded.config_directory,
 		dependencies=excluded.dependencies, backup_method=excluded.backup_method,
 		auto_update=excluded.auto_update, runbook=excluded.runbook, last_verified=excluded.last_verified,
-		notes=excluded.notes, updated_at=excluded.updated_at`,
+		notes=excluded.notes, private_notes=excluded.private_notes, updated_at=excluded.updated_at`,
 		application.ID, application.Name, application.Status, application.Purpose, application.ServerID,
 		application.URL, application.Port, application.AdminUsername, application.AdminSecret,
 		application.DeploymentMode, application.Platform, application.DataDirectory,
 		application.ConfigDirectory, application.Dependencies, application.BackupMethod,
-		application.AutoUpdate, application.Runbook, application.LastVerified, application.Notes,
+		application.AutoUpdate, application.Runbook, application.LastVerified, application.Notes, application.PrivateNotes,
 		application.CreatedAt, application.UpdatedAt,
 	)
 	if err != nil {

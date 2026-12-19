@@ -55,18 +55,17 @@ func TestPrimaryIPPersistenceAndMCPResolution(t *testing.T) {
 	}
 	assertTargets := func(server Server, primaryHost string) {
 		t.Helper()
-		metadata := serverMetadata(server)
 		access := serverAccessMetadata(server, "")
 		for index, method := range server.AccessMethods {
 			want := "gateway.example.test"
 			if method.AddressMode == "primary" {
 				want = primaryHost
 			}
-			if metadata.AccessMethods[index].Host != want || access.AccessMethods[index].Host != want {
-				t.Fatal("metadata and authorized access did not resolve the same address")
+			if access.AccessMethods[index].Host != want {
+				t.Fatal("authorized access did not resolve the selected address")
 			}
 		}
-		if metadata.AccessMethods[0].Protocol != "SSH" {
+		if access.AccessMethods[0].Protocol != "SSH" {
 			t.Fatal("operating system changed the existing protocol")
 		}
 	}
@@ -85,7 +84,7 @@ func TestPrimaryIPPersistenceAndMCPResolution(t *testing.T) {
 	if err := json.Unmarshal([]byte(result.Content[0]["text"]), &listed); err != nil {
 		t.Fatal(err)
 	}
-	if len(listed) != 1 || listed[0].PrimaryIPType != "ipv6" || listed[0].AccessMethods[0].Host != "2001:db8::20" {
+	if len(listed) != 1 || listed[0].PrimaryIPType != "ipv6" || listed[0].PublicIPv6 != "2001:db8::20" {
 		t.Fatal("list_servers omitted primary IP information")
 	}
 	server.AccessMethods[0].AddressMode = "invalid"

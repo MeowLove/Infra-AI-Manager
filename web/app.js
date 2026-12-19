@@ -452,6 +452,7 @@ const serverFieldGroups = [
   { title: "运维补充", fields: [
     ["backup_location", "备份位置", "wide"], ["last_verified", "最后核验日期", "date"],
     ["notes", "备注", "textarea"],
+    ["private_notes", "私密备注", "textarea"],
   ] },
 ];
 
@@ -481,7 +482,8 @@ function fieldControl(field, record = {}, servers = []) {
     ? `<div class="secret-control"><input name="${name}" type="password" value="${escapeHTML(value)}" ${required} autocomplete="off"><button class="secret-action" type="button" data-secret-action="toggle" data-secret-name="${name}">显示</button><button class="secret-action" type="button" data-secret-action="copy" data-secret-name="${name}">复制</button></div>`
     : `<input name="${name}" type="${inputType}" value="${escapeHTML(type === "date" ? value.slice(0, 10) : value)}" ${required} autocomplete="off">`;
   const visibilityAttribute = visibility ? ` data-field-visibility="${visibility}"` : "";
-  return `<label class="form-field ${type === "wide" || type === "textarea" ? "field-wide" : ""}"${visibilityAttribute}><span>${escapeHTML(label)}</span>${control}</label>`;
+  const privacyHint = name === "private_notes" ? '<small class="form-note">仅在本地 GUI 保存和查看，永不通过 MCP 或 CLI 提供给 Agent。</small>' : "";
+  return `<label class="form-field ${type === "wide" || type === "textarea" ? "field-wide" : ""}"${visibilityAttribute}><span>${escapeHTML(label)}</span>${control}${privacyHint}</label>`;
 }
 
 function normalizeFieldValue(name, value) {
@@ -550,7 +552,7 @@ function accessMethodCard(method = {}, index) {
   const selectedAddressMode = method.address_mode || (method.host ? "custom" : "primary");
   const summary = `${selectedProtocol}${selectedProtocol === "SSH" ? ` · ${sshAuthModeLabels[selectedAuthMode] || "认证方式未指定"}` : ""}${method.primary ? " · 首选" : ""}`;
   return `<article class="access-method-card" data-access-method data-id="${value("id")}">
-    <div class="access-method-bar"><button class="access-method-summary" type="button" data-toggle-access aria-expanded="false">${escapeHTML(`访问方式 ${index + 1} · ${summary}`)}</button>
+    <div class="access-method-bar"><button class="access-method-summary" type="button" data-toggle-access aria-expanded="false">${escapeHTML(`访问方式 ${index + 1} · ${summary}`)}<span class="private-badge" data-private-badge ${method.is_private ? "" : "hidden"}>私有 · MCP 不可见</span></button>
       <div class="access-method-actions"><button class="text-button" type="button" data-copy-connection>复制连接</button><button class="text-button" type="button" data-copy-input="access_${index}_username">复制账号</button><button class="text-button" type="button" data-copy-input="access_${index}_password">复制密码</button><button class="text-button text-danger" type="button" data-remove-access>删除</button></div>
     </div>
     <div class="access-method-content" hidden>
@@ -565,6 +567,7 @@ function accessMethodCard(method = {}, index) {
       <label class="form-field"><span>域 / 工作组</span><input name="access_${index}_domain" value="${value("domain")}" autocomplete="off"></label>
       <label class="form-field"><span>启用</span><input name="access_${index}_enabled" type="checkbox" ${method.enabled !== false ? "checked" : ""}></label>
       <label class="form-field"><span>首选方式</span><input name="access_${index}_primary" type="checkbox" ${method.primary ? "checked" : ""}></label>
+      <label class="form-field field-wide private-access-option"><span><input name="access_${index}_is_private" type="checkbox" ${method.is_private ? "checked" : ""}> 私有访问方式</span><small class="form-note">整条访问方式永不提供给 Agent，包括地址、账号、密码、密钥和备注。临时授权也不会放行。</small></label>
       <label class="form-field field-wide"><span>公钥</span><textarea name="access_${index}_public_key" rows="2">${value("public_key")}</textarea></label>
       <label class="form-field field-wide"><span>私钥</span><textarea name="access_${index}_private_key" rows="3">${value("private_key")}</textarea></label>
       <label class="form-field"><span>私钥口令</span><div class="secret-control"><input name="access_${index}_key_passphrase" type="password" value="${value("key_passphrase")}" autocomplete="off"><button class="secret-action" type="button" data-secret-action="toggle" data-secret-name="access_${index}_key_passphrase">显示</button><button class="secret-action" type="button" data-secret-action="copy" data-secret-name="access_${index}_key_passphrase">复制</button></div></label>
@@ -666,12 +669,17 @@ function collectAccessMethods(form) {
       private_key: value("private_key"), key_passphrase: value("key_passphrase"), notes: value("notes"),
       enabled: Boolean(card.querySelector('[name$="_enabled"]')?.checked),
       primary: Boolean(card.querySelector('[name$="_primary"]')?.checked),
+      is_private: Boolean(card.querySelector('[name$="_is_private"]')?.checked),
     };
   });
 }
 
 function bindAccessMethodActions(card) {
   updateAccessAddressPreview(card);
+  const privacy = card.querySelector('[name$="_is_private"]');
+  privacy?.addEventListener?.("change", () => {
+    card.querySelector("[data-private-badge]").hidden = !privacy.checked;
+  });
   card.querySelector("[data-toggle-access]")?.addEventListener("click", () => {
     const content = card.querySelector(".access-method-content");
     if (content) {
@@ -773,6 +781,7 @@ const applicationFieldGroups = [
   { title: "运维补充", fields: [
     ["backup_method", "备份方式"], ["auto_update", "自动更新"], ["runbook", "部署脚本 / 运行手册", "wide"],
     ["last_verified", "最后核验日期", "date"], ["notes", "备注", "textarea"],
+    ["private_notes", "私密备注", "textarea"],
   ] },
 ];
 
@@ -868,7 +877,7 @@ async function renderAIAuthorization() {
         <section class="authorization-review" aria-labelledby="authorization-review-title">
           <span class="review-icon" aria-hidden="true"><svg class="icon"><use href="#icon-key"/></svg></span>
           <h3 id="authorization-review-title">生成临时授权</h3>
-          <p>Agent 可使用授权码读取所选资源的账号、密码及密钥等凭据。</p>
+          <p>Agent 可使用授权码读取所选资源的账号、密码及密钥等凭据。私有访问方式和私密备注始终不会提供给 Agent。</p>
           <dl class="authorization-facts"><dt>已选范围</dt><dd id="authorization-scope-summary">尚未选择资源</dd><dt>有效时间</dt><dd>生成后 5 分钟</dd><dt>访问控制</dt><dd>随时可以撤销</dd></dl>
           <label class="form-field"><span>授权用途（选填）</span><input name="label" placeholder="例如，排查应用连接问题" maxlength="80" autocomplete="off"></label>
           <p id="mcp-authorization-error" class="form-error" role="alert" tabindex="-1" hidden></p>

@@ -24,26 +24,28 @@ USAGE
 
 ONE-SHOT QUERIES
   list
-    Show hostnames, IPs, purposes, statuses, types, and non-secret enabled
-    connection-method details such as protocol, host, and port.
+    Show server identity, IP settings, provider, region, OS/version, CPU cores,
+    memory and disk.
 
   search <query>
-    Search server metadata by hostname, server ID, IP, serial number, MAC,
-    rack position, purchase and warranty details, purpose, provider, region,
-    or access-method protocol, host, and port. Account, password,
-    and key fields are omitted.
+    Search visible operational metadata by server name, ID, IP, MAC, rack,
+    purpose, provider, region, OS, resources, notes or verification date.
+    Owner, serial number, purchase/warranty information, backup location,
+    private notes and access methods are excluded from matching and results.
     Use passwd to read server credentials.
 
   passwd <hostname|server-id|IP> --code <code>
-    Read all enabled connection methods, accounts, passwords, and keys for one server.
+    Read enabled non-private connection methods and credentials for one server.
+    Private methods are excluded even with authorization.
     Supply a full hostname, server ID, or public/private IPv4 or IPv6 address.
     The query must match exactly one server included in the code's scope. Get
     the scoped code from the desktop app.
     Add --protocol SSH|RDP|VNC|"Web Console"|WinRM|Other to select one method.
 
   apps [query]
-    List application metadata, or filter by name, ID, purpose, URL, or server.
-    Account and password fields are omitted.
+    Without a query, show identity, status, purpose and associated server.
+    With a query, show operational details matched by name, ID, purpose, URL,
+    or server name. Credentials and private notes are excluded.
 
   app-passwd <application-id|name> --code <code>
     Read login details for one application included in the code's scope.
@@ -52,6 +54,7 @@ ONE-SHOT QUERIES
 MCP TOOLS
   list_servers            List server summaries
   search_servers          Search server metadata
+  list_applications       List application summaries
   search_applications     Search application metadata
   unlock_credentials      Use the desktop code to authorize this process
   get_server_access       Read credentials by full hostname, server ID, or IP
@@ -59,10 +62,8 @@ MCP TOOLS
 
 RECOMMENDED AGENT WORKFLOW
   1. Call list_servers for a server overview.
-  2. Call search_servers with a hostname, ID, IP, serial number, MAC address,
-     rack position, purchase details, purpose, provider, or region.
-  3. Call search_applications to find application metadata. Its account and
-     password fields are always omitted.
+  2. Call search_servers with a name, ID, IP or other visible operational field.
+  3. Call list_applications for an overview and search_applications for details.
   4. Ask the user for a five-minute code whose scope includes the requested resource.
   5. Call unlock_credentials with that code.
   6. Call get_server_access or get_application_access. For servers, use a full
@@ -72,6 +73,8 @@ RECOMMENDED AGENT WORKFLOW
 This MCP only reads inventory and credentials. It never opens or executes a
 remote SSH, RDP, VNC, WinRM, or other session. Credential access is authorized
 for five minutes per MCP process.
+Private notes, server owner, serial number and purchase/warranty information
+are never exposed. Private access methods cannot be retrieved with any code.
 `
 
 func runMCPCommand(dataDir string, arguments []string) error {
@@ -105,7 +108,7 @@ func runMCPCommand(dataDir string, arguments []string) error {
 	case "search":
 		query := strings.TrimSpace(strings.Join(arguments[1:], " "))
 		if query == "" {
-			return errors.New("search requires a hostname, server ID, IP, serial number, MAC address, rack position, purchase details, purpose, provider, or region")
+			return errors.New("search requires a server name, ID, IP or visible operational field")
 		}
 		toolName = "search_servers"
 		toolArgs["query"] = query
@@ -146,8 +149,11 @@ func runMCPCommand(dataDir string, arguments []string) error {
 			toolArgs["protocol"] = strings.TrimSpace(protocol)
 		}
 	case "apps":
-		toolName = "search_applications"
-		toolArgs["query"] = strings.TrimSpace(strings.Join(arguments[1:], " "))
+		toolName = "list_applications"
+		if query := strings.TrimSpace(strings.Join(arguments[1:], " ")); query != "" {
+			toolName = "search_applications"
+			toolArgs["query"] = query
+		}
 	case "app-passwd":
 		queryParts := make([]string, 0, len(arguments)-1)
 		code := ""

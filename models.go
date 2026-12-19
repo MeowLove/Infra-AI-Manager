@@ -35,6 +35,7 @@ type Server struct {
 	BackupLocation       string               `json:"backup_location"`
 	LastVerified         string               `json:"last_verified"`
 	Notes                string               `json:"notes"`
+	PrivateNotes         string               `json:"private_notes"`
 	CreatedAt            string               `json:"created_at"`
 	UpdatedAt            string               `json:"updated_at"`
 }
@@ -92,6 +93,7 @@ type ServerAccessMethod struct {
 	KeyPassphrase string `json:"key_passphrase"`
 	LastVerified  string `json:"last_verified"`
 	Notes         string `json:"notes"`
+	Private       bool   `json:"is_private"`
 	CreatedAt     string `json:"created_at"`
 	UpdatedAt     string `json:"updated_at"`
 }
@@ -133,6 +135,7 @@ type Application struct {
 	Runbook         string `json:"runbook"`
 	LastVerified    string `json:"last_verified"`
 	Notes           string `json:"notes"`
+	PrivateNotes    string `json:"private_notes"`
 	CreatedAt       string `json:"created_at"`
 	UpdatedAt       string `json:"updated_at"`
 }

@@ -38,66 +38,51 @@ type mcpToolResult struct {
 }
 
 type serverListResult struct {
-	NameEn        string                       `json:"name_en"`
-	NameZh        string                       `json:"name_zh"`
-	Status        string                       `json:"status"`
-	Type          string                       `json:"type"`
-	Purpose       string                       `json:"purpose"`
-	CPU           string                       `json:"cpu"`
-	CPUModel      string                       `json:"cpu_model"`
-	RackPosition  string                       `json:"rack_position"`
-	SerialNumber  string                       `json:"serial_number"`
-	MACAddress    string                       `json:"mac_address"`
-	PrimaryIPType string                       `json:"primary_ip_type"`
-	PublicIPv4    string                       `json:"public_ipv4"`
-	PublicIPv6    string                       `json:"public_ipv6"`
-	PrivateIP     string                       `json:"private_ip"`
-	AccessMethods []accessMethodMetadataResult `json:"access_methods"`
+	ID              string `json:"id"`
+	NameEn          string `json:"name_en"`
+	NameZh          string `json:"name_zh"`
+	Status          string `json:"status"`
+	Type            string `json:"type"`
+	Purpose         string `json:"purpose"`
+	PrimaryIPType   string `json:"primary_ip_type"`
+	PublicIPv4      string `json:"public_ipv4"`
+	PublicIPv6      string `json:"public_ipv6"`
+	PrivateIP       string `json:"private_ip"`
+	Provider        string `json:"provider"`
+	Region          string `json:"region"`
+	OperatingSystem string `json:"operating_system"`
+	OSVersion       string `json:"os_version"`
+	CPU             string `json:"cpu"`
+	MemoryMB        string `json:"memory_mb"`
+	DiskGB          string `json:"disk_gb"`
 }
 
 type serverMetadataResult struct {
-	ID                   string                       `json:"id"`
-	NameEn               string                       `json:"name_en"`
-	NameZh               string                       `json:"name_zh"`
-	Status               string                       `json:"status"`
-	Type                 string                       `json:"type"`
-	Purpose              string                       `json:"purpose"`
-	PrimaryIPType        string                       `json:"primary_ip_type"`
-	PublicIPv4           string                       `json:"public_ipv4"`
-	PublicIPv6           string                       `json:"public_ipv6"`
-	PrivateIP            string                       `json:"private_ip"`
-	AccessMethods        []accessMethodMetadataResult `json:"access_methods"`
-	HostServerID         string                       `json:"host_server_id"`
-	Provider             string                       `json:"provider"`
-	Region               string                       `json:"region"`
-	RackPosition         string                       `json:"rack_position"`
-	Owner                string                       `json:"owner"`
-	SerialNumber         string                       `json:"serial_number"`
-	MACAddress           string                       `json:"mac_address"`
-	OperatingSystem      string                       `json:"operating_system"`
-	OSVersion            string                       `json:"os_version"`
-	CPU                  string                       `json:"cpu"`
-	CPUModel             string                       `json:"cpu_model"`
-	MemoryMB             string                       `json:"memory_mb"`
-	DiskGB               string                       `json:"disk_gb"`
-	BackupLocation       string                       `json:"backup_location"`
-	PurchaseWarrantyInfo string                       `json:"purchase_warranty_info"`
-	LastVerified         string                       `json:"last_verified"`
-	Notes                string                       `json:"notes"`
-	CreatedAt            string                       `json:"created_at"`
-	UpdatedAt            string                       `json:"updated_at"`
-}
-
-type accessMethodMetadataResult struct {
-	ID          string `json:"id"`
-	Protocol    string `json:"protocol"`
-	AuthMode    string `json:"auth_mode"`
-	AddressMode string `json:"address_mode"`
-	Host        string `json:"host"`
-	Port        string `json:"port"`
-	Domain      string `json:"domain"`
-	Primary     string `json:"primary"`
-	Notes       string `json:"notes"`
+	ID              string `json:"id"`
+	NameEn          string `json:"name_en"`
+	NameZh          string `json:"name_zh"`
+	Status          string `json:"status"`
+	Type            string `json:"type"`
+	Purpose         string `json:"purpose"`
+	PrimaryIPType   string `json:"primary_ip_type"`
+	PublicIPv4      string `json:"public_ipv4"`
+	PublicIPv6      string `json:"public_ipv6"`
+	PrivateIP       string `json:"private_ip"`
+	HostServerID    string `json:"host_server_id"`
+	Provider        string `json:"provider"`
+	Region          string `json:"region"`
+	RackPosition    string `json:"rack_position"`
+	MACAddress      string `json:"mac_address"`
+	OperatingSystem string `json:"operating_system"`
+	OSVersion       string `json:"os_version"`
+	CPU             string `json:"cpu"`
+	CPUModel        string `json:"cpu_model"`
+	MemoryMB        string `json:"memory_mb"`
+	DiskGB          string `json:"disk_gb"`
+	LastVerified    string `json:"last_verified"`
+	Notes           string `json:"notes"`
+	CreatedAt       string `json:"created_at"`
+	UpdatedAt       string `json:"updated_at"`
 }
 
 type serverAccessResult struct {
@@ -127,6 +112,16 @@ type serverAccessMethodResult struct {
 	KeyPassphrase string `json:"key_passphrase"`
 	LastVerified  string `json:"last_verified"`
 	Notes         string `json:"notes"`
+}
+
+type applicationListResult struct {
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	Status       string `json:"status"`
+	Purpose      string `json:"purpose"`
+	ServerID     string `json:"server_id"`
+	ServerNameEn string `json:"server_name_en"`
+	ServerNameZh string `json:"server_name_zh"`
 }
 
 type applicationMetadataResult struct {
@@ -282,19 +277,24 @@ func mcpToolDefinitions() []map[string]any {
 	return []map[string]any{
 		{
 			"name":        "list_servers",
-			"description": "List server names, serial numbers, MAC addresses, rack positions, IP addresses, purposes, statuses, types, and enabled connection methods. Never returns account credentials.",
+			"description": "List server identity, status, type, purpose, IP settings, provider, region, OS/version, CPU core count, memory and disk. Use search_servers for operational details. Private fields and access methods are excluded.",
 			"inputSchema": objectSchema(map[string]any{}, nil),
 		},
 		{
 			"name":        "search_servers",
-			"description": "Search server metadata by hostname, server ID, IP address, serial number, MAC address, rack position, purpose, provider, or region. Credential fields are omitted.",
-			"inputSchema": objectSchema(map[string]any{"query": stringSchema("Hostname, server ID, IP address, serial number, MAC address, rack position, purpose, provider, or region")}, []string{"query"}),
+			"description": "Search operational server details by visible inventory fields. Owner, serial number, purchase/warranty information, backup location, private notes and access methods are excluded from both matching and results.",
+			"inputSchema": objectSchema(map[string]any{"query": stringSchema("Server name, ID, IP, purpose, provider, region, rack position, MAC address, OS, resources, notes or verification date")}, []string{"query"}),
+		},
+		{
+			"name":        "list_applications",
+			"description": "List application identity, status, purpose and associated server identity. Use search_applications for operational details.",
+			"inputSchema": objectSchema(map[string]any{"server_id": stringSchema("Optional server ID to limit results")}, nil),
 		},
 		{
 			"name":        "search_applications",
-			"description": "Search application metadata. Account and password fields are omitted. Use get_application_access after authorization to read credentials.",
+			"description": "Search application operational details including URLs, deployment, directories, dependencies, backup method and runbook. Administrator credentials and private notes are excluded from matching and results.",
 			"inputSchema": objectSchema(map[string]any{
-				"query":     stringSchema("Optional application name, application ID, purpose, URL, or server name search text"),
+				"query":     stringSchema("Optional substring from visible application operational details"),
 				"server_id": stringSchema("Optional server ID to limit results"),
 			}, nil),
 		},
@@ -305,7 +305,7 @@ func mcpToolDefinitions() []map[string]any {
 		},
 		{
 			"name":        "get_server_access",
-			"description": "Return all enabled connection methods, usernames, and secrets for one uniquely matched server whose ID is included in the authorization scope. Each SSH method includes auth_mode: password, key, or password_and_key. Provide a full hostname, server ID, or IP address. Optionally set protocol to SSH, RDP, VNC, Web Console, WinRM, or Other. Requires temporary authorization.",
+			"description": "Return enabled non-private connection methods, usernames and secrets for one uniquely matched server in the authorization scope. Private methods are always excluded, including address matching. Each SSH method includes auth_mode. Provide a full server name, ID or IP. Optionally filter protocol. Requires temporary authorization.",
 			"inputSchema": objectSchema(map[string]any{"query": stringSchema("Full hostname, server ID, or public/private IPv4 or IPv6 address"), "protocol": stringSchema("Optional protocol filter such as SSH, RDP, VNC, Web Console, WinRM, or Other")}, []string{"query"}),
 		},
 		{
@@ -352,11 +352,10 @@ func (s *mcpServer) callTool(ctx context.Context, raw json.RawMessage) (mcpToolR
 		items := make([]serverListResult, 0, len(servers))
 		for _, server := range servers {
 			items = append(items, serverListResult{
-				NameEn: server.NameEn, NameZh: server.NameZh, Status: server.Status, Type: server.Type, Purpose: server.Purpose, PrimaryIPType: server.PrimaryIPType,
-				CPU: server.CPU, CPUModel: server.CPUModel, RackPosition: server.RackPosition,
-				SerialNumber: server.SerialNumber, MACAddress: server.MACAddress,
+				ID: server.ID, NameEn: server.NameEn, NameZh: server.NameZh, Status: server.Status, Type: server.Type, Purpose: server.Purpose, PrimaryIPType: server.PrimaryIPType,
 				PublicIPv4: server.PublicIPv4, PublicIPv6: server.PublicIPv6, PrivateIP: server.PrivateIP,
-				AccessMethods: accessMethodMetadata(server),
+				Provider: server.Provider, Region: server.Region, OperatingSystem: server.OperatingSystem, OSVersion: server.OSVersion,
+				CPU: server.CPU, MemoryMB: server.MemoryMB, DiskGB: server.DiskGB,
 			})
 		}
 		value = items
@@ -365,23 +364,43 @@ func (s *mcpServer) callTool(ctx context.Context, raw json.RawMessage) (mcpToolR
 		if query == "" {
 			return mcpToolResult{}, errors.New("search_servers requires a query. Use list_servers to see all servers")
 		}
-		servers, err := s.store.ListServers(ctx, query, "")
+		servers, err := s.store.ListServers(ctx, "", "")
 		if err != nil {
 			return mcpToolResult{}, err
 		}
 		items := make([]serverMetadataResult, 0, len(servers))
 		for _, server := range servers {
-			items = append(items, serverMetadata(server))
+			detail := serverMetadata(server)
+			if matchesServerMetadata(detail, query) {
+				items = append(items, detail)
+			}
+		}
+		value = items
+	case "list_applications":
+		applications, err := s.store.ListApplications(ctx, "", strings.TrimSpace(args["server_id"]))
+		if err != nil {
+			return mcpToolResult{}, err
+		}
+		items := make([]applicationListResult, 0, len(applications))
+		for _, application := range applications {
+			items = append(items, applicationListResult{
+				ID: application.ID, Name: application.Name, Status: application.Status, Purpose: application.Purpose,
+				ServerID: application.ServerID, ServerNameEn: application.ServerNameEn, ServerNameZh: application.ServerNameZh,
+			})
 		}
 		value = items
 	case "search_applications":
-		applications, err := s.store.ListApplications(ctx, strings.TrimSpace(args["query"]), strings.TrimSpace(args["server_id"]))
+		applications, err := s.store.ListApplications(ctx, "", strings.TrimSpace(args["server_id"]))
 		if err != nil {
 			return mcpToolResult{}, err
 		}
 		items := make([]applicationMetadataResult, 0, len(applications))
+		query := strings.TrimSpace(args["query"])
 		for _, application := range applications {
-			items = append(items, applicationMetadata(application))
+			detail := applicationMetadata(application)
+			if query == "" || matchesApplicationMetadata(detail, query) {
+				items = append(items, detail)
+			}
 		}
 		value = items
 	case "unlock_credentials":
@@ -476,30 +495,39 @@ func serverMetadata(server Server) serverMetadataResult {
 	return serverMetadataResult{
 		ID: server.ID, NameEn: server.NameEn, NameZh: server.NameZh, Status: server.Status, Type: server.Type, Purpose: server.Purpose, PrimaryIPType: server.PrimaryIPType,
 		PublicIPv4: server.PublicIPv4, PublicIPv6: server.PublicIPv6, PrivateIP: server.PrivateIP,
-		AccessMethods: accessMethodMetadata(server), HostServerID: server.HostServerID,
-		Provider: server.Provider, Region: server.Region, RackPosition: server.RackPosition, Owner: server.Owner,
-		SerialNumber: server.SerialNumber, MACAddress: server.MACAddress,
+		HostServerID: server.HostServerID,
+		Provider:     server.Provider, Region: server.Region, RackPosition: server.RackPosition,
+		MACAddress:      server.MACAddress,
 		OperatingSystem: server.OperatingSystem, OSVersion: server.OSVersion,
 		CPU: server.CPU, CPUModel: server.CPUModel,
-		MemoryMB: server.MemoryMB, DiskGB: server.DiskGB, BackupLocation: server.BackupLocation,
-		PurchaseWarrantyInfo: server.PurchaseWarrantyInfo,
-		LastVerified:         server.LastVerified, Notes: server.Notes,
+		MemoryMB: server.MemoryMB, DiskGB: server.DiskGB,
+		LastVerified: server.LastVerified, Notes: server.Notes,
 		CreatedAt: server.CreatedAt, UpdatedAt: server.UpdatedAt,
 	}
 }
 
-func accessMethodMetadata(server Server) []accessMethodMetadataResult {
-	items := make([]accessMethodMetadataResult, 0, len(server.AccessMethods))
-	for _, method := range server.AccessMethods {
-		if !method.Enabled {
-			continue
-		}
-		items = append(items, accessMethodMetadataResult{
-			ID: method.ID, Protocol: method.Protocol, AuthMode: method.AuthMode, AddressMode: method.AddressMode, Host: effectiveAccessHost(server, method), Port: method.Port,
-			Domain: method.Domain, Primary: fmt.Sprintf("%t", method.Primary), Notes: method.Notes,
-		})
+// Match only fields from the operational response whitelist. GUI search remains independent.
+func matchesServerMetadata(server serverMetadataResult, query string) bool {
+	fields := []string{
+		server.ID, server.NameEn, server.NameZh, server.Status, server.Type, server.Purpose,
+		server.PrimaryIPType, server.PublicIPv4, server.PublicIPv6, server.PrivateIP,
+		server.HostServerID, server.Provider, server.Region, server.RackPosition, server.MACAddress,
+		server.OperatingSystem, server.OSVersion, server.CPU, server.CPUModel, server.MemoryMB, server.DiskGB,
+		server.LastVerified, server.Notes, server.CreatedAt, server.UpdatedAt,
 	}
-	return items
+	return strings.Contains(strings.ToLower(strings.Join(fields, " ")), strings.ToLower(query))
+}
+
+func matchesApplicationMetadata(application applicationMetadataResult, query string) bool {
+	fields := []string{
+		application.ID, application.Name, application.Status, application.Purpose,
+		application.ServerID, application.ServerNameEn, application.ServerNameZh,
+		application.URL, application.Port, application.DeploymentMode, application.Platform,
+		application.DataDirectory, application.ConfigDirectory, application.Dependencies,
+		application.BackupMethod, application.AutoUpdate, application.Runbook,
+		application.LastVerified, application.Notes, application.CreatedAt, application.UpdatedAt,
+	}
+	return strings.Contains(strings.ToLower(strings.Join(fields, " ")), strings.ToLower(query))
 }
 
 func effectiveAccessHost(server Server, method ServerAccessMethod) string {
@@ -512,7 +540,7 @@ func effectiveAccessHost(server Server, method ServerAccessMethod) string {
 func serverAccessMetadata(server Server, protocol string) serverAccessResult {
 	methods := make([]serverAccessMethodResult, 0, len(server.AccessMethods))
 	for _, method := range server.AccessMethods {
-		if !method.Enabled || (protocol != "" && !strings.EqualFold(method.Protocol, protocol)) {
+		if !method.Enabled || method.Private || (protocol != "" && !strings.EqualFold(method.Protocol, protocol)) {
 			continue
 		}
 		methods = append(methods, serverAccessMethodResult{

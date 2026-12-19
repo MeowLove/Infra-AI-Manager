@@ -1,57 +1,47 @@
 # Infra AI Manager MCP Reference
 
-This document is the review sheet for the read-only MCP interface. The MCP
-process uses JSON-RPC over stdin/stdout. One-shot CLI commands print the inner
-JSON value directly. MCP tool calls return the same value in
-`result.content[0].text`. JSON properties follow a stable order that starts
-with identity and operational fields, then connection details, then secondary
-inventory and maintenance fields.
+The MCP process uses JSON-RPC over stdin/stdout. One-shot CLI commands print
+the JSON value directly. MCP tool calls return the same value in
+result.content[0].text.
 
-## CLI commands
+## Information tiers
 
-| Command | Input and matching | Output |
+| Tier | Tool | Returned fields |
 | --- | --- | --- |
-| `help`, `-h`, `--help` | No query | English usage and tool summary. |
-| `version` | No query | Print the application version. |
-| `list` | No query | Every server with names, status, type, purpose, CPU model and core count, serial number, MAC address, rack position, and IP fields, then enabled non-secret `access_methods`. No account, password, or key fields. |
-| `search <query>` | Case-insensitive substring over server names in both languages, ID, purpose, provider, region, rack position, serial number, MAC address, purchase and warranty details, IP text fields, CPU model, and access-method protocol, authentication mode, host, or port. | Server metadata includes `rack_position`, `serial_number`, `mac_address`, and `purchase_warranty_info` alongside existing server fields. Account, password, public key, private key, and key passphrase fields are omitted. Use `passwd` for credentials. |
-| `passwd <hostname\|server-id\|IP> --code <code> [--protocol <protocol>]` | Case-insensitive exact hostname or server ID, or one complete IPv4/IPv6 address. Address matching also checks labeled and multi-line private-IP fields and access-method hosts. Purpose, provider, region, partial IP fragments, and arbitrary metadata do not match. Exactly one server is required. `--protocol` optionally filters `SSH`, `RDP`, `VNC`, `WinRM`, `Web Console`, or `Other`. | Returns server identity (`id`, `name_en`, `name_zh`) and addresses, then enabled access methods. Each method lists `id`, `protocol`, `auth_mode`, `host`, `port`, `username`, `domain`, `primary`, `password`, `public_key`, `private_key`, `key_passphrase`, `last_verified`, and `notes`. `auth_mode` for SSH is `password`, `key`, or `password_and_key`. Requires a valid desktop code. |
-| `apps [query]` | Optional case-insensitive substring over application name, ID, purpose, URL, or related server names in both languages. | Application metadata in this order: `id`, `name`, `status`, `purpose`, `server_id`, `server_name_en`, `server_name_zh`, `url`, `port`, deployment and platform details, maintenance details, notes, timestamps. Account and password fields are omitted. This is the CLI equivalent of `search_applications`. |
-| `app-passwd <application-id\|name> --code <code>` | Prefer an exact application ID from `apps`. A name query must match exactly one application. | Application URL, port, username, and secret after desktop authorization. This is the CLI equivalent of `get_application_access`. |
+| Server overview | list_servers / CLI list | All basic fields: id, name_en, name_zh, status, type, purpose. Network overview: primary_ip_type, public_ipv4, public_ipv6, private_ip, provider, region. Resources: operating_system, os_version, cpu, memory_mb, disk_gb. |
+| Server operational detail | search_servers / CLI search <query> | Basic fields plus all network/location fields except owner, including MAC address, all system/resource fields including cpu_model, last_verified, notes, and record timestamps. It excludes owner, serial_number, purchase_warranty_info, backup_location, private_notes, and every access-method field. |
+| Application overview | list_applications / CLI apps | id, name, status, purpose, server_id, server_name_en, server_name_zh. |
+| Application operational detail | search_applications / CLI apps <query> | Application overview fields plus url, port, deployment_mode, platform, data_directory, config_directory, dependencies, backup_method, auto_update, runbook, last_verified, notes, created_at, and updated_at. Administrator credentials and private_notes are excluded. |
+| Server credentials | get_server_access / CLI passwd | Server identity and primary/public/private IP fields, followed by enabled non-private access methods. Each method returns id, protocol, auth_mode, address_mode, host, port, username, domain, primary, password, public_key, private_key, key_passphrase, last_verified, and notes. |
+| Application credentials | get_application_access / CLI app-passwd | id, name, server_id, server_name_en, server_name_zh, url, port, admin_username, and admin_secret. |
 
-`--data-dir <dir>` may be placed before the command for any CLI command. It
-selects the directory containing `servers.sqlite`.
+Server owner, serial number, purchase and warranty information, backup
+location, and private notes are never exposed or searchable by MCP/CLI.
+Applications also have private notes, which are never exposed or searchable.
+A server access method marked private is omitted in full from credential
+results. Its host cannot be used to locate a server for credential retrieval.
+These exclusions remain in force after authorization.
 
-The desktop application generates server, application, and connection-method IDs. Server records expose separate `name_en` and `name_zh` values, CPU model as `cpu_model`, core count as `cpu`, serial number as `serial_number`, MAC address as `mac_address`, purchase and warranty notes as `purchase_warranty_info`, and rack position as `rack_position`. Applications include related server names as `server_name_en` and `server_name_zh`. Connections include `address_mode` before `host`. Its value is `primary` or `custom`. Server responses include the required `primary_ip_type` before their IP fields, with `ipv4`, `ipv6`, or `private`. For `primary` connections, `host` is resolved from the current server address. An unavailable or invalid primary IP produces an empty `host`. Agents should request an address correction before connecting. Custom hosts retain their saved value.
+## MCP tools
 
-## MCP protocol methods
-
-`initialize`, `ping`, `notifications/*`, and `tools/list` are protocol control
-messages. `tools/call` dispatches one of the six tools below. The control
-messages do not read credentials. `initialize` describes the tools and tells
-the Agent to use metadata searches first, then ask the user for a desktop
-authorization code that includes the requested resource.
-
-| Tool | Required input | Matching and returned fields |
+| Tool | Input | Behavior |
 | --- | --- | --- |
-| `list_servers` | None | Same server summary fields and order as CLI `list`, including `name_en`, `name_zh`, `cpu_model`, `cpu`, and enabled non-secret `access_methods` with `auth_mode`. |
-| `search_servers` | `query` | Same metadata substring search and ordered server metadata fields as CLI `search`. It also matches CPU model and access-method protocol, authentication mode, host, or port. Credential fields are never present. |
-| `search_applications` | Optional `query`, optional `server_id` | `query` is a case-insensitive substring over application name, ID, purpose, URL, and related server names in both languages. `server_id` restricts by exact server ID. Returns application metadata only: `id`, `name`, `status`, `purpose`, `server_id`, `server_name_en`, `server_name_zh`, `url`, `port`, `deployment_mode`, `platform`, `data_directory`, `config_directory`, `dependencies`, `backup_method`, `auto_update`, `runbook`, `last_verified`, `notes`, `created_at`, and `updated_at`. `admin_username` and `admin_secret` are omitted. |
-| `unlock_credentials` | `code` | Verifies a short-lived code generated by the desktop app. A successful response is `{"status":"authorized","expires_in":"5 minutes"}` for this MCP process. The code's server and application scope is enforced on every credential read. |
-| `get_server_access` | `query`, optional `protocol` | Requires an authorization whose server scope includes the matched server. Uses the exact hostname, server ID, or full IP matching described for CLI `passwd`. Requires exactly one result and returns server identity (`id`, `name_en`, `name_zh`) and addresses followed by enabled access methods in connection, account, credential, and verification order. `protocol` filters the returned methods. |
-| `get_application_access` | `query` | Requires an authorization whose application scope includes the matched application. Searches application metadata and requires exactly one result. Returns `id`, `name`, `server_id`, `server_name_en`, `server_name_zh`, `url`, `port`, `admin_username`, and `admin_secret` in that order. |
+| list_servers | None | Lists server overview fields. |
+| search_servers | Required query | Case-insensitive substring search over fields returned by server operational detail. Sensitive fields and access methods do not participate in matching. |
+| list_applications | Optional server_id | Lists application overview fields. |
+| search_applications | Optional query, optional server_id | Searches all returned application operational-detail fields. Private notes and administrator credentials do not participate in matching. The server filter uses the exact server ID. |
+| unlock_credentials | Required code | Verifies the five-minute code and authorizes this MCP process for the resources in its scope. |
+| get_server_access | Required query, optional protocol | Requires a uniquely matched server and a code whose server scope includes it. The query must be an exact server name or ID, or a complete IP address. Private access methods are never returned. |
+| get_application_access | Required query | Requires a uniquely matched application and a code whose application scope includes it. An exact application ID is recommended. |
 
-An empty query is rejected by credential tools. Zero matches and multiple
-matches return an error that asks the Agent to refine the query. The MCP
-process opens SQLite read-only and has no create, update, delete, import,
-backup, restore, or SSH execution tool.
+Credential retrieval also works through the CLI after supplying the desktop
+code:
 
-## Recommended Agent workflow
+```text
+infra-ai-manager-mcp.exe passwd <hostname|server-id|IP> --code <code> [--protocol SSH]
+infra-ai-manager-mcp.exe app-passwd <application-id|name> --code <code>
+```
 
-1. Call `list_servers` for an overview.
-2. Call `search_servers` to identify one server and inspect its non-secret metadata and connection methods.
-3. Call `search_applications` to find application metadata. Account and password fields are omitted.
-4. Ask the user for a five-minute code that includes the requested server or application.
-5. Call `unlock_credentials`.
-6. Call `get_server_access` or `get_application_access`. For servers, provide a full hostname, server ID, or complete IP address. Add `protocol` when one connection method is required.
-7. Use the returned details with the Agent's own SSH, RDP, VNC, WinRM, or web tools. This MCP does not open remote sessions.
+The apps command lists application overviews without a query and returns
+operational details when a query is provided. The MCP process opens SQLite
+read-only. It does not modify inventory or execute remote sessions.

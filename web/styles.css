@@ -337,3 +337,15 @@ button:active:not(:disabled) { filter: brightness(.94); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
 }
+.private-badge {
+  display: inline-block;
+  margin-left: 10px;
+  padding: 3px 8px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  color: var(--danger, #b42336);
+  font-size: 12px;
+  font-weight: 600;
+}
+.private-badge[hidden] { display: none; }
+.private-access-option input[type="checkbox"] { width: auto; margin-right: 6px; }

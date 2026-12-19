@@ -138,8 +138,8 @@ func TestMCPMetadataHidesCredentialsAndAccessRequiresTemporaryAuthorization(t *t
 	}
 
 	definitions := mcpToolDefinitions()
-	if len(definitions) != 6 {
-		t.Fatalf("MCP tool count = %d, want 6 read and authorization tools", len(definitions))
+	if len(definitions) != 7 {
+		t.Fatalf("MCP tool count = %d, want 7 read and authorization tools", len(definitions))
 	}
 
 	code := "abc123"
@@ -165,6 +165,89 @@ func TestMCPMetadataHidesCredentialsAndAccessRequiresTemporaryAuthorization(t *t
 	purposeParams, _ := json.Marshal(map[string]any{"name": "get_server_access", "arguments": map[string]string{"query": "只读元数据测试"}})
 	if _, err := mcp.callTool(context.Background(), purposeParams); err == nil {
 		t.Fatal("get_server_access accepted a purpose query")
+	}
+}
+
+func TestMCPPrivacyBoundariesAndApplicationTiers(t *testing.T) {
+	store, _ := openTestStore(t)
+	server := saveTestServer(t, store, Server{
+		NameEn: "privacy-tier-server", NameZh: "隐私分层服务器", PrimaryIPType: "ipv4",
+		Owner: "private-owner-marker", SerialNumber: "private-serial-marker", PurchaseWarrantyInfo: "private-warranty-marker",
+		Notes: "visible-server-note", PrivateNotes: "private-server-note-marker",
+		AccessMethods: []ServerAccessMethod{
+			{Protocol: "SSH", AddressMode: "custom", Host: "198.51.100.77", Port: "22", Username: "private-user-marker", Password: "private-password-marker", Enabled: true, Private: true},
+			{Protocol: "RDP", AddressMode: "custom", Host: "192.0.2.77", Port: "3389", Username: "visible-user", Password: "visible-password", Enabled: true},
+		},
+	})
+	application, err := store.SaveApplication(context.Background(), Application{
+		ID: "app-privacy-tier", Name: "Privacy tier app", Status: "active", Purpose: "visible-app-purpose",
+		ServerID: server.ID, URL: "https://privacy-tier.example.test", Port: "443", AdminUsername: "app-admin-marker",
+		AdminSecret: "app-secret-marker", Notes: "visible-app-note", PrivateNotes: "private-app-note-marker",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hasPrivateMethod := false
+	for _, method := range server.AccessMethods {
+		hasPrivateMethod = hasPrivateMethod || method.Private
+	}
+	if server.PrivateNotes != "private-server-note-marker" || application.PrivateNotes != "private-app-note-marker" || !hasPrivateMethod {
+		t.Fatal("private fields did not persist through save and reload")
+	}
+
+	mcp := &mcpServer{store: store}
+	call := func(name string, args map[string]string) (string, error) {
+		t.Helper()
+		params, marshalErr := json.Marshal(map[string]any{"name": name, "arguments": args})
+		if marshalErr != nil {
+			return "", marshalErr
+		}
+		result, callErr := mcp.callTool(context.Background(), params)
+		if callErr != nil {
+			return "", callErr
+		}
+		return result.Content[0]["text"], nil
+	}
+	for _, query := range []string{"private-owner-marker", "private-serial-marker", "private-warranty-marker", "private-server-note-marker", "198.51.100.77", "private-password-marker"} {
+		result, callErr := call("search_servers", map[string]string{"query": query})
+		if callErr != nil || result != "[]" {
+			t.Fatalf("search_servers matched a protected value, err=%v", callErr)
+		}
+	}
+	detail, err := call("search_servers", map[string]string{"query": "visible-server-note"})
+	if err != nil || !strings.Contains(detail, "visible-server-note") || strings.Contains(detail, "private-") || strings.Contains(detail, "198.51.100.77") {
+		t.Fatal("server operational detail violated the private-field boundary")
+	}
+	appOverview, err := call("list_applications", nil)
+	if err != nil || !strings.Contains(appOverview, "visible-app-purpose") || strings.Contains(appOverview, "privacy-tier.example.test") || strings.Contains(appOverview, "app-admin-marker") {
+		t.Fatal("application overview did not follow its field tier")
+	}
+	appDetail, err := call("search_applications", map[string]string{"query": "visible-app-purpose"})
+	if err != nil || !strings.Contains(appDetail, "privacy-tier.example.test") || strings.Contains(appDetail, "app-admin-marker") || strings.Contains(appDetail, "app-secret-marker") || strings.Contains(appDetail, "private-app-note-marker") {
+		t.Fatal("application operational detail violated the private-field boundary")
+	}
+	for _, query := range []string{"private-app-note-marker", "app-secret-marker", "app-admin-marker"} {
+		result, callErr := call("search_applications", map[string]string{"query": query})
+		if callErr != nil || result != "[]" {
+			t.Fatalf("search_applications matched a protected value, err=%v", callErr)
+		}
+	}
+
+	code := "privacy-tier-code"
+	saveTestAuthorization(t, store, code, []string{server.ID}, []string{application.ID})
+	if _, err := call("unlock_credentials", map[string]string{"code": code}); err != nil {
+		t.Fatal(err)
+	}
+	serverAccess, err := call("get_server_access", map[string]string{"query": server.ID})
+	if err != nil || strings.Contains(serverAccess, "private-password-marker") || strings.Contains(serverAccess, "198.51.100.77") || !strings.Contains(serverAccess, "visible-password") {
+		t.Fatal("authorized server credential result included a private method or omitted a public one")
+	}
+	if _, err := call("get_server_access", map[string]string{"query": "198.51.100.77"}); err == nil {
+		t.Fatal("private access-method host located a server for credential retrieval")
+	}
+	appAccess, err := call("get_application_access", map[string]string{"query": application.ID})
+	if err != nil || !strings.Contains(appAccess, "app-admin-marker") || !strings.Contains(appAccess, "app-secret-marker") || strings.Contains(appAccess, "private-app-note-marker") {
+		t.Fatal("authorized application credential result did not follow its field tier")
 	}
 }
 
@@ -285,8 +368,8 @@ func TestServerAccessMethodsSupportMultipleProtocolsAndCredentialFiltering(t *te
 		t.Fatalf("search_servers by access port: %v", err)
 	}
 	searchText := searchResult.Content[0]["text"]
-	if !strings.Contains(searchText, "RDP") || !strings.Contains(searchText, "3389") || strings.Contains(searchText, "rdp-secret") || strings.Contains(searchText, "hidden-secret") {
-		t.Fatalf("unexpected non-secret access metadata: %s", searchText)
+	if searchText != "[]" {
+		t.Fatal("operational search matched access-method data")
 	}
 	code := "multi-code"
 	saveTestAuthorization(t, store, code, []string{server.ID}, nil)
@@ -393,8 +476,8 @@ func TestMCPCommandListAndPasswd(t *testing.T) {
 	}
 	text := string(contents)
 	if strings.Count(text, `"primary_ip_type":"ipv6"`) != 2 ||
-		strings.Count(text, `"address_mode":"primary"`) < 2 ||
-		strings.Count(text, `"host":"2001:db8::5"`) != 2 {
+		strings.Count(text, `"address_mode":"primary"`) != 1 ||
+		strings.Count(text, `"host":"2001:db8::5"`) != 1 {
 		t.Fatal("CLI list/passwd omitted primary IP selection or resolved connection host")
 	}
 	if !strings.Contains(text, "CLI 测试服务器") || !strings.Contains(text, "命令行测试") ||
@@ -420,7 +503,7 @@ func TestDatabaseTablesUseCoreFirstColumnOrder(t *testing.T) {
 			want: []string{
 				"id", "name_en", "name_zh", "status", "type", "purpose", "public_ipv4", "public_ipv6", "private_ip",
 				"host_server_id", "provider", "region", "rack_position", "owner", "serial_number", "mac_address", "purchase_warranty_info", "operating_system", "os_version", "cpu", "cpu_model",
-				"memory_mb", "disk_gb", "backup_location", "last_verified", "notes", "created_at", "updated_at", "primary_ip_type",
+				"memory_mb", "disk_gb", "backup_location", "last_verified", "notes", "private_notes", "created_at", "updated_at", "primary_ip_type",
 			},
 		},
 		{
@@ -428,14 +511,14 @@ func TestDatabaseTablesUseCoreFirstColumnOrder(t *testing.T) {
 			want: []string{
 				"id", "name", "status", "purpose", "server_id", "url", "port", "admin_username", "admin_secret",
 				"deployment_mode", "platform", "data_directory", "config_directory", "dependencies", "backup_method",
-				"auto_update", "runbook", "last_verified", "notes", "created_at", "updated_at",
+				"auto_update", "runbook", "last_verified", "notes", "private_notes", "created_at", "updated_at",
 			},
 		},
 		{
 			table: "server_access_methods",
 			want: []string{
 				"id", "server_id", "protocol", "auth_mode", "host", "port", "username", "domain", "enabled",
-				"is_primary", "password", "public_key", "private_key", "key_passphrase", "last_verified", "notes",
+				"is_primary", "is_private", "password", "public_key", "private_key", "key_passphrase", "last_verified", "notes",
 				"created_at", "updated_at", "address_mode",
 			},
 		},
@@ -500,9 +583,8 @@ func TestServerAssetFieldsPersistAndCanBeSearched(t *testing.T) {
 		}
 	}
 	metadata := serverMetadata(saved)
-	if metadata.SerialNumber != saved.SerialNumber || metadata.MACAddress != saved.MACAddress ||
-		metadata.PurchaseWarrantyInfo != saved.PurchaseWarrantyInfo || metadata.RackPosition != saved.RackPosition {
-		t.Fatal("MCP metadata did not preserve server asset fields")
+	if metadata.MACAddress != saved.MACAddress || metadata.RackPosition != saved.RackPosition {
+		t.Fatal("MCP metadata did not preserve allowed server asset fields")
 	}
 }
 
@@ -516,7 +598,7 @@ func TestMCPMetadataUsesCoreFirstFieldOrder(t *testing.T) {
 		t.Fatalf("encode ordered server metadata: %v", err)
 	}
 	serverText := string(serverJSON)
-	serverKeys := []string{`"id"`, `"name_en"`, `"name_zh"`, `"status"`, `"type"`, `"purpose"`, `"primary_ip_type"`, `"public_ipv4"`, `"access_methods"`, `"provider"`, `"operating_system"`, `"notes"`, `"created_at"`}
+	serverKeys := []string{`"id"`, `"name_en"`, `"name_zh"`, `"status"`, `"type"`, `"purpose"`, `"primary_ip_type"`, `"public_ipv4"`, `"provider"`, `"operating_system"`, `"notes"`, `"created_at"`}
 	previousIndex := -1
 	for _, key := range serverKeys {
 		index := strings.Index(serverText, key)

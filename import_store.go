@@ -151,16 +151,16 @@ func insertServerIfNew(ctx context.Context, tx *sql.Tx, server Server) (bool, er
 		id, name_en, name_zh, status, type, purpose, primary_ip_type, owner, provider, region, rack_position,
 		serial_number, mac_address, purchase_warranty_info, host_server_id,
 		public_ipv4, public_ipv6, private_ip,
-		operating_system, os_version, cpu, cpu_model, memory_mb, disk_gb, backup_location, last_verified, notes,
+		operating_system, os_version, cpu, cpu_model, memory_mb, disk_gb, backup_location, last_verified, notes, private_notes,
 		created_at, updated_at
 	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''),
-		?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	ON CONFLICT(id) DO NOTHING`,
 		server.ID, server.NameEn, server.NameZh, server.Status, server.Type, server.Purpose, server.PrimaryIPType, server.Owner, server.Provider,
 		server.Region, server.RackPosition, server.SerialNumber, server.MACAddress, server.PurchaseWarrantyInfo, server.HostServerID,
 		server.PublicIPv4, server.PublicIPv6, server.PrivateIP,
 		server.OperatingSystem, server.OSVersion, server.CPU, server.CPUModel, server.MemoryMB, server.DiskGB,
-		server.BackupLocation, server.LastVerified, server.Notes, now, now,
+		server.BackupLocation, server.LastVerified, server.Notes, server.PrivateNotes, now, now,
 	)
 	if err != nil {
 		return false, fmt.Errorf("导入服务器 %q 失败", server.ID)
@@ -174,14 +174,14 @@ func insertApplicationIfNew(ctx context.Context, tx *sql.Tx, application Applica
 	result, err := tx.ExecContext(ctx, `INSERT INTO applications (
 		id, name, status, purpose, server_id, url, port, admin_username, admin_secret,
 		deployment_mode, platform, data_directory, config_directory, dependencies, backup_method,
-		auto_update, runbook, last_verified, notes, created_at, updated_at
-	) VALUES (?, ?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		auto_update, runbook, last_verified, notes, private_notes, created_at, updated_at
+	) VALUES (?, ?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	ON CONFLICT(id) DO NOTHING`,
 		application.ID, application.Name, application.Status, application.Purpose, application.ServerID,
 		application.URL, application.Port, application.AdminUsername, application.AdminSecret,
 		application.DeploymentMode, application.Platform, application.DataDirectory,
 		application.ConfigDirectory, application.Dependencies, application.BackupMethod,
-		application.AutoUpdate, application.Runbook, application.LastVerified, application.Notes, now, now,
+		application.AutoUpdate, application.Runbook, application.LastVerified, application.Notes, application.PrivateNotes, now, now,
 	)
 	if err != nil {
 		return false, fmt.Errorf("导入应用 %q 失败", application.ID)
