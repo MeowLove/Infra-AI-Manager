@@ -25,6 +25,7 @@ type Server struct {
 	OperatingSystem string               `json:"operating_system"`
 	OSVersion       string               `json:"os_version"`
 	CPU             string               `json:"cpu"`
+	CPUModel        string               `json:"cpu_model"`
 	MemoryMB        string               `json:"memory_mb"`
 	DiskGB          string               `json:"disk_gb"`
 	BackupLocation  string               `json:"backup_location"`

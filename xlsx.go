@@ -410,7 +410,10 @@ func parseServerRows(rows map[int]map[int]string) ([]Server, []string, error) {
 		"host_server_id": findHeader(headers, func(value string) bool { return strings.HasPrefix(value, "宿主机id") }),
 		"public_ipv4":    headers["公网ipv4"], "public_ipv6": headers["公网ipv6"], "private_ip": headers["内网ip"],
 		"operating_system": headers["操作系统"], "os_version": headers["系统版本"],
-		"cpu":             findHeader(headers, func(value string) bool { return strings.HasPrefix(value, "cpu核心") }),
+		"cpu": findHeader(headers, func(value string) bool { return strings.HasPrefix(value, "cpu核心") }),
+		"cpu_model": findHeader(headers, func(value string) bool {
+			return strings.Contains(value, "cpu型号") || strings.Contains(value, "处理器型号")
+		}),
 		"memory_mb":       findHeader(headers, func(value string) bool { return strings.HasPrefix(value, "内存") }),
 		"disk_gb":         findHeader(headers, func(value string) bool { return strings.HasPrefix(value, "磁盘总大小") }),
 		"backup_location": findHeader(headers, func(value string) bool { return strings.Contains(value, "备份位置") }),
@@ -441,7 +444,7 @@ func parseServerRows(rows map[int]map[int]string) ([]Server, []string, error) {
 			Region: cellValue(row, columns["region"]), PrimaryIPType: cellValue(row, columns["primary_ip_type"]), HostServerID: cellValue(row, columns["host_server_id"]),
 			PublicIPv4: cellValue(row, columns["public_ipv4"]), PublicIPv6: cellValue(row, columns["public_ipv6"]),
 			PrivateIP: cellValue(row, columns["private_ip"]), OperatingSystem: cellValue(row, columns["operating_system"]),
-			OSVersion: cellValue(row, columns["os_version"]), CPU: cellValue(row, columns["cpu"]),
+			OSVersion: cellValue(row, columns["os_version"]), CPU: cellValue(row, columns["cpu"]), CPUModel: cellValue(row, columns["cpu_model"]),
 			MemoryMB: cellValue(row, columns["memory_mb"]), DiskGB: cellValue(row, columns["disk_gb"]),
 			BackupLocation: cellValue(row, columns["backup_location"]),
 			LastVerified:   excelDate(cellValue(row, columns["last_verified"])), Notes: cellValue(row, columns["notes"]),

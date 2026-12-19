@@ -12,6 +12,7 @@ The MCP server does not modify inventory records or open remote sessions. The AI
 - Live search, combined filters, and ascending/descending sorting for server and application lists
 - Portable SQLite database stored beside the application
 - Multiple connection methods per server, including SSH, RDP, VNC, WinRM, and web consoles
+- Record CPU model and core count separately for each server
 - Select a server's primary IP type and let individual connections follow it or use a custom address
 - Separate MCP and one-shot CLI executables
 - Read-only MCP inventory tools with multiple, scoped, time-limited credential authorizations

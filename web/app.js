@@ -439,7 +439,8 @@ const serverFieldGroups = [
     ["provider", "服务商"], ["region", "地区 / 机房"], ["owner", "负责人"], ["host_server_id", "宿主服务器", "server-select"],
   ] },
   { title: "系统与资源", fields: [
-    ["operating_system", "操作系统"], ["os_version", "系统版本"], ["cpu", "CPU"],
+    ["operating_system", "操作系统"], ["os_version", "系统版本"],
+    ["cpu_model", "CPU 型号"], ["cpu", "CPU 核心数"],
     ["memory_mb", "内存（MB）"], ["disk_gb", "磁盘（GB）"],
   ] },
   { title: "运维补充", fields: [

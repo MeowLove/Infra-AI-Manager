@@ -419,7 +419,7 @@ func TestDatabaseTablesUseCoreFirstColumnOrder(t *testing.T) {
 			table: "servers",
 			want: []string{
 				"id", "name_en", "name_zh", "status", "type", "purpose", "public_ipv4", "public_ipv6", "private_ip",
-				"host_server_id", "provider", "region", "owner", "operating_system", "os_version", "cpu",
+				"host_server_id", "provider", "region", "owner", "operating_system", "os_version", "cpu", "cpu_model",
 				"memory_mb", "disk_gb", "backup_location", "last_verified", "notes", "created_at", "updated_at", "primary_ip_type",
 			},
 		},
@@ -464,6 +464,25 @@ func TestDatabaseTablesUseCoreFirstColumnOrder(t *testing.T) {
 		if !reflect.DeepEqual(got, test.want) {
 			t.Fatalf("%s column order does not match the expected order", test.table)
 		}
+	}
+}
+
+func TestServerCPUModelPersistsAndCanBeSearched(t *testing.T) {
+	store, _ := openTestStore(t)
+	saved := saveTestServer(t, store, Server{
+		NameEn: "cpu-model-test", NameZh: "CPU 型号测试", PrimaryIPType: "ipv4",
+		CPU: "8", CPUModel: "AMD EPYC 9654",
+	})
+	if saved.CPU != "8" || saved.CPUModel != "AMD EPYC 9654" {
+		t.Fatalf("saved CPU fields = cores %q, model %q", saved.CPU, saved.CPUModel)
+	}
+	matches, err := store.ListServers(context.Background(), "EPYC 9654", "")
+	if err != nil || len(matches) != 1 || matches[0].ID != saved.ID {
+		t.Fatalf("CPU model search returned %d servers, err=%v", len(matches), err)
+	}
+	metadata := serverMetadata(saved)
+	if metadata.CPU != "8" || metadata.CPUModel != "AMD EPYC 9654" {
+		t.Fatalf("MCP CPU fields = cores %q, model %q", metadata.CPU, metadata.CPUModel)
 	}
 }
 
@@ -831,13 +850,14 @@ func TestImportGeneratesIDsAndRemapsServerRelationships(t *testing.T) {
 
 func TestParseServerRowsAcceptsBilingualNamesAndPrimaryIPType(t *testing.T) {
 	servers, warnings, err := parseServerRows(map[int]map[int]string{
-		1: {1: "ID", 2: "英文名称", 3: "中文名称", 4: "状态", 5: "主要 IP 类型"},
-		2: {1: "source-server", 2: "edge-node", 3: "边缘节点", 4: "在用", 5: "IPv4"},
+		1: {1: "ID", 2: "英文名称", 3: "中文名称", 4: "状态", 5: "主要 IP 类型", 6: "CPU 型号", 7: "CPU 核心数"},
+		2: {1: "source-server", 2: "edge-node", 3: "边缘节点", 4: "在用", 5: "IPv4", 6: "AMD EPYC 9654", 7: "96"},
 	})
 	if err != nil {
 		t.Fatalf("parseServerRows() error = %v", err)
 	}
-	if len(warnings) != 0 || len(servers) != 1 || servers[0].NameEn != "edge-node" || servers[0].NameZh != "边缘节点" {
+	if len(warnings) != 0 || len(servers) != 1 || servers[0].NameEn != "edge-node" || servers[0].NameZh != "边缘节点" ||
+		servers[0].CPUModel != "AMD EPYC 9654" || servers[0].CPU != "96" {
 		t.Fatalf("parsed servers = %#v, warnings = %#v", servers, warnings)
 	}
 }

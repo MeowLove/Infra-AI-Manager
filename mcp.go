@@ -43,6 +43,8 @@ type serverListResult struct {
 	Status        string                       `json:"status"`
 	Type          string                       `json:"type"`
 	Purpose       string                       `json:"purpose"`
+	CPU           string                       `json:"cpu"`
+	CPUModel      string                       `json:"cpu_model"`
 	PrimaryIPType string                       `json:"primary_ip_type"`
 	PublicIPv4    string                       `json:"public_ipv4"`
 	PublicIPv6    string                       `json:"public_ipv6"`
@@ -69,6 +71,7 @@ type serverMetadataResult struct {
 	OperatingSystem string                       `json:"operating_system"`
 	OSVersion       string                       `json:"os_version"`
 	CPU             string                       `json:"cpu"`
+	CPUModel        string                       `json:"cpu_model"`
 	MemoryMB        string                       `json:"memory_mb"`
 	DiskGB          string                       `json:"disk_gb"`
 	BackupLocation  string                       `json:"backup_location"`
@@ -343,6 +346,7 @@ func (s *mcpServer) callTool(ctx context.Context, raw json.RawMessage) (mcpToolR
 		for _, server := range servers {
 			items = append(items, serverListResult{
 				NameEn: server.NameEn, NameZh: server.NameZh, Status: server.Status, Type: server.Type, Purpose: server.Purpose, PrimaryIPType: server.PrimaryIPType,
+				CPU: server.CPU, CPUModel: server.CPUModel,
 				PublicIPv4: server.PublicIPv4, PublicIPv6: server.PublicIPv6, PrivateIP: server.PrivateIP,
 				AccessMethods: accessMethodMetadata(server),
 			})
@@ -467,7 +471,7 @@ func serverMetadata(server Server) serverMetadataResult {
 		AccessMethods: accessMethodMetadata(server), HostServerID: server.HostServerID,
 		Provider: server.Provider, Region: server.Region, Owner: server.Owner,
 		OperatingSystem: server.OperatingSystem, OSVersion: server.OSVersion,
-		CPU:      server.CPU,
+		CPU: server.CPU, CPUModel: server.CPUModel,
 		MemoryMB: server.MemoryMB, DiskGB: server.DiskGB, BackupLocation: server.BackupLocation,
 		LastVerified: server.LastVerified, Notes: server.Notes,
 		CreatedAt: server.CreatedAt, UpdatedAt: server.UpdatedAt,
