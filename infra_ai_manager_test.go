@@ -329,6 +329,13 @@ func TestMCPAuthorizationAPIAllowsMultipleScopedCodesAndRevocation(t *testing.T)
 	if listResponse.Code != http.StatusOK || len(authorizations) != 2 {
 		t.Fatalf("listed authorization count = %d, status = %d, want 2 active codes", len(authorizations), listResponse.Code)
 	}
+	listedCodes := make(map[string]string, len(authorizations))
+	for _, authorization := range authorizations {
+		listedCodes[authorization.ID] = authorization.Code
+	}
+	if listedCodes[firstCode["id"]] != firstCode["code"] || listedCodes[secondCode["id"]] != secondCode["code"] {
+		t.Fatal("active authorization list did not return the codes held in process memory")
+	}
 
 	revokeRequest := httptest.NewRequest(http.MethodDelete, "/api/mcp/authorizations/"+firstCode["id"], nil)
 	revokeRequest.RemoteAddr = "127.0.0.1:12345"
@@ -337,6 +344,20 @@ func TestMCPAuthorizationAPIAllowsMultipleScopedCodesAndRevocation(t *testing.T)
 	handler.ServeHTTP(revokeResponse, revokeRequest)
 	if revokeResponse.Code != http.StatusNoContent {
 		t.Fatalf("revoke authorization status = %d, want 204", revokeResponse.Code)
+	}
+	listRequest = httptest.NewRequest(http.MethodGet, "/api/mcp/authorizations", nil)
+	listRequest.RemoteAddr = "127.0.0.1:12345"
+	listRequest.Host = "localhost"
+	listResponse = httptest.NewRecorder()
+	handler.ServeHTTP(listResponse, listRequest)
+	authorizations = nil
+	if err := json.Unmarshal(listResponse.Body.Bytes(), &authorizations); err != nil {
+		t.Fatalf("decode authorization list after revoke: %v", err)
+	}
+	for _, authorization := range authorizations {
+		if authorization.ID == firstCode["id"] || authorization.Code == firstCode["code"] {
+			t.Fatal("revoked authorization code remained available in the GUI list")
+		}
 	}
 	if id, _, err := store.verifyMCPAuthorization(context.Background(), mcpCodeHash(firstCode["code"]), time.Now()); err != nil {
 		t.Fatal(err)

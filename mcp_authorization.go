@@ -34,6 +34,7 @@ const mcpApplicationScopeSchema = `CREATE TABLE IF NOT EXISTS mcp_authorized_app
 type mcpAuthorization struct {
 	ID        string                  `json:"id"`
 	Label     string                  `json:"label"`
+	Code      string                  `json:"code,omitempty"`
 	ExpiresAt time.Time               `json:"expires_at"`
 	Scopes    []mcpAuthorizationScope `json:"scopes"`
 }

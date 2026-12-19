@@ -42,7 +42,8 @@ function appPage() {
       status: 200,
       json: async () => {
         if (url === "/api/backups") return [];
-        if (url === "/api/servers?q=&status=" || url === "/api/applications?q=&server_id=" || url === "/api/mcp/authorizations") return [];
+        if (url === "/api/servers?q=&status=") return [{ id: "srv-test", name_en: "test-server", primary_ip_type: "ipv4", public_ipv4: "192.0.2.10" }];
+        if (url === "/api/applications?q=&server_id=" || url === "/api/mcp/authorizations") return [];
         return { bytes: 0, directory: "test/webview2" };
       },
     }),
@@ -60,6 +61,10 @@ test("AI authorization and backups use separate navigation pages", async () => {
   assert.equal(primaryAction.textContent, "生成授权码");
   await context.renderAIAuthorization();
   assert.match(view.innerHTML, /MCP 凭据临时授权/);
+  assert.match(view.innerHTML, /data-select-servers="all">全选/);
+  assert.match(view.innerHTML, /data-select-servers="invert">反选/);
+  assert.match(view.innerHTML, /主要 IP 192\.0\.2\.10/);
+  assert.match(context.authorizationRow({ label: "test", expires_at: "2026-12-18T00:00:00Z", code: "abc123" }), /abc123.*复制授权码/s);
   assert.doesNotMatch(view.innerHTML, /SQLite 备份|WebView2 存储/);
 
   context.setSection("backups");

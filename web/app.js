@@ -870,7 +870,7 @@ async function renderAIAuthorization() {
         <section class="authorization-picker" aria-labelledby="scope-title">
           <div class="panel-heading"><div><h3 id="scope-title">选择授权资源</h3><p>普通列表和搜索默认可用，凭据按所选资源授权。</p></div><span class="selection-count" id="authorization-selection-count" role="status">已选 0 项</span></div>
           <label class="authorization-search"><span>查找资源</span><input type="search" id="authorization-search" placeholder="搜索资源名称或 ID" autocomplete="off"></label>
-          <fieldset><legend>服务器 <span>${servers.length} 台</span></legend><div class="authorization-options">${servers.length ? servers.map((server) => authorizationOption(server, "server_ids")).join("") : '<p class="scope-empty">暂无服务器，可在服务器页面新增。</p>'}</div></fieldset>
+          <fieldset><legend>服务器 <span>${servers.length} 台</span><span class="authorization-selection-actions"><button class="text-button" type="button" data-select-servers="all">全选</button><button class="text-button" type="button" data-select-servers="invert">反选</button></span></legend><div class="authorization-options">${servers.length ? servers.map((server) => authorizationOption(server, "server_ids")).join("") : '<p class="scope-empty">暂无服务器，可在服务器页面新增。</p>'}</div></fieldset>
           <fieldset><legend>应用 <span>${applications.length} 个</span></legend><div class="authorization-options">${applications.length ? applications.map((application) => authorizationOption(application, "application_ids")).join("") : '<p class="scope-empty">暂无应用，可在应用页面新增。</p>'}</div></fieldset>
           <p class="authorization-no-match" id="authorization-no-match" hidden>没有匹配的资源，请尝试其他名称或 ID。</p>
         </section>
@@ -882,7 +882,7 @@ async function renderAIAuthorization() {
           <label class="form-field"><span>授权用途（选填）</span><input name="label" placeholder="例如，排查应用连接问题" maxlength="80" autocomplete="off"></label>
           <p id="mcp-authorization-error" class="form-error" role="alert" tabindex="-1" hidden></p>
           <button class="button button-primary" id="generate-authorization" type="submit" ${state.authorizationPending ? "disabled" : ""}>${state.authorizationPending ? "正在生成…" : "生成授权码"}</button>
-          <div id="mcp-authorization-result" class="authorization-result" role="status"><p>授权码生成后仅在此显示一次，请及时复制并提供给当前 Agent。</p></div>
+          <div id="mcp-authorization-result" class="authorization-result" role="status"><p>生成后可在当前有效授权列表中查看和复制。授权码仅保存在本机程序内存中，直到到期或撤销。</p></div>
         </section>
       </div>
     </form>
@@ -894,10 +894,18 @@ async function renderAIAuthorization() {
   });
   form.addEventListener("change", updateAuthorizationSelection);
   document.querySelector("#authorization-search").addEventListener("input", filterAuthorizationOptions);
+  document.querySelectorAll("[data-select-servers]").forEach((button) => button.addEventListener("click", () => {
+    document.querySelectorAll('.authorization-option input[name="server_ids"]').forEach((checkbox) => {
+      checkbox.checked = button.dataset.selectServers === "all" || !checkbox.checked;
+    });
+    updateAuthorizationSelection();
+  }));
   document.querySelector("#mcp-authorization-list").addEventListener("click", (event) => {
     const button = event.target.closest("[data-revoke-authorization]");
     const confirm = event.target.closest("[data-confirm-revoke]");
     const cancel = event.target.closest("[data-cancel-revoke]");
+    const copy = event.target.closest("[data-copy-authorization]");
+    if (copy) copyText(copy.dataset.copyAuthorization);
     if (button) {
       button.hidden = true;
       const actions = button.nextElementSibling;
@@ -917,7 +925,8 @@ async function renderAIAuthorization() {
 
 function authorizationOption(resource, name) {
   const displayName = [resource.name_en, resource.name_zh].filter(Boolean).join(" · ");
-  return `<label class="authorization-option"><input type="checkbox" name="${name}" value="${escapeHTML(resource.id)}"><span><strong>${escapeHTML(displayName)}</strong><small class="mono">ID ${escapeHTML(resource.id)}</small></span></label>`;
+  const address = name === "server_ids" ? primaryServerAddress(resource) : "";
+  return `<label class="authorization-option"><input type="checkbox" name="${name}" value="${escapeHTML(resource.id)}"><span><strong>${escapeHTML(displayName)}</strong>${address ? `<small>主要 IP ${escapeHTML(address)}</small>` : ""}<small class="mono">ID ${escapeHTML(resource.id)}</small></span></label>`;
 }
 
 function updateAuthorizationSelection() {
@@ -960,7 +969,7 @@ async function createMCPAuthorization() {
   try {
     const result = await request("/api/mcp/authorization", { method: "POST", body: JSON.stringify({ label: formData.get("label"), server_ids: serverIDs, application_ids: applicationIDs }) });
     if (!form.isConnected) {
-      notify("授权已生成。离开页面后无法再次显示授权码，可在 AI 授权中撤销并重新生成。");
+      notify("授权已生成，可在 AI 授权的有效授权列表中查看和复制。");
       return;
     }
     const resultPanel = document.querySelector("#mcp-authorization-result");
@@ -1017,7 +1026,7 @@ function scheduleAuthorizationExpiry(authorizations) {
 function authorizationRow(authorization) {
   const scopes = (authorization.scopes || []).map((scope) => `${scope.kind === "server" ? "服务器" : "应用"}：${scope.name}`).join("、");
   return `<div class="authorization-row">
-    <div><strong>${escapeHTML(authorization.label || "未命名授权")}</strong><p>${escapeHTML(scopes || "范围已删除")} · 到期 ${escapeHTML(formatDate(authorization.expires_at))}</p></div>
+    <div><strong>${escapeHTML(authorization.label || "未命名授权")}</strong><p>${escapeHTML(scopes || "范围已删除")} · 到期 ${escapeHTML(formatDate(authorization.expires_at))}</p>${authorization.code ? `<code class="mono authorization-code">${escapeHTML(authorization.code)}</code><button class="text-button" type="button" data-copy-authorization="${escapeHTML(authorization.code)}">复制授权码</button>` : ""}</div>
     <button class="text-button text-danger" type="button" data-revoke-authorization>撤销</button>
     <div class="authorization-revoke-actions" hidden>
       <button class="text-button" type="button" data-cancel-revoke>取消</button>

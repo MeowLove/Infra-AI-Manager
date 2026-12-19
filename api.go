@@ -21,16 +21,23 @@ import (
 )
 
 type appServer struct {
-	store          *Store
-	indexHTML      string
-	appJS          string
-	appCSS         string
-	pendingMu      sync.Mutex
-	pendingImports map[string]pendingImport
+	store              *Store
+	indexHTML          string
+	appJS              string
+	appCSS             string
+	pendingMu          sync.Mutex
+	pendingImports     map[string]pendingImport
+	authorizationMu    sync.Mutex
+	authorizationCodes map[string]temporaryAuthorizationCode
 }
 
 type pendingImport struct {
 	bundle    ImportBundle
+	expiresAt time.Time
+}
+
+type temporaryAuthorizationCode struct {
+	code      string
 	expiresAt time.Time
 }
 
@@ -41,7 +48,7 @@ func newAppHandler(store *Store) http.Handler {
 	}
 	application := &appServer{
 		store: store, indexHTML: indexHTML, appJS: appJS, appCSS: appCSS,
-		pendingImports: make(map[string]pendingImport),
+		pendingImports: make(map[string]pendingImport), authorizationCodes: make(map[string]temporaryAuthorizationCode),
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /", application.handleIndex)
@@ -113,6 +120,14 @@ func (a *appServer) handleMCPAuthorization(w http.ResponseWriter, r *http.Reques
 		writeStoreError(w, err)
 		return
 	}
+	a.authorizationMu.Lock()
+	a.authorizationCodes[authorization.ID] = temporaryAuthorizationCode{code: code, expiresAt: authorization.ExpiresAt}
+	a.authorizationMu.Unlock()
+	time.AfterFunc(time.Until(authorization.ExpiresAt), func() {
+		a.authorizationMu.Lock()
+		delete(a.authorizationCodes, authorization.ID)
+		a.authorizationMu.Unlock()
+	})
 	writeJSON(w, http.StatusOK, map[string]string{
 		"id": authorization.ID, "code": code, "expires_at": authorization.ExpiresAt.Format(time.RFC3339),
 	})
@@ -124,6 +139,19 @@ func (a *appServer) handleListMCPAuthorizations(w http.ResponseWriter, r *http.R
 		writeStoreError(w, err)
 		return
 	}
+	a.authorizationMu.Lock()
+	defer a.authorizationMu.Unlock()
+	now := time.Now()
+	for id, code := range a.authorizationCodes {
+		if !code.expiresAt.After(now) {
+			delete(a.authorizationCodes, id)
+		}
+	}
+	for index := range authorizations {
+		if code, ok := a.authorizationCodes[authorizations[index].ID]; ok {
+			authorizations[index].Code = code.code
+		}
+	}
 	writeJSON(w, http.StatusOK, authorizations)
 }
 
@@ -132,6 +160,9 @@ func (a *appServer) handleRevokeMCPAuthorization(w http.ResponseWriter, r *http.
 		writeStoreError(w, err)
 		return
 	}
+	a.authorizationMu.Lock()
+	delete(a.authorizationCodes, r.PathValue("id"))
+	a.authorizationMu.Unlock()
 	w.WriteHeader(http.StatusNoContent)
 }
 
