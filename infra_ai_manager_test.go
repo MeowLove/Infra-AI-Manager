@@ -514,7 +514,7 @@ func TestDatabaseTablesUseCoreFirstColumnOrder(t *testing.T) {
 				"host_server_id", "provider", "region", "owner", "operating_system", "os_version", "cpu",
 				"memory_mb", "disk_gb", "ssh_port", "login_method", "admin_username", "admin_password",
 				"ssh_key_notes", "ssh_public_key", "ssh_private_key", "ssh_key_passphrase", "backup_location",
-				"last_verified", "notes", "created_at", "updated_at", "primary_ip_type",
+				"last_verified", "notes", "created_at", "updated_at", "primary_ip_type", "name_en", "name_zh",
 			},
 		},
 		{
@@ -571,7 +571,7 @@ func TestMCPMetadataUsesCoreFirstFieldOrder(t *testing.T) {
 		t.Fatalf("encode ordered server metadata: %v", err)
 	}
 	serverText := string(serverJSON)
-	serverKeys := []string{`"id"`, `"name"`, `"status"`, `"type"`, `"purpose"`, `"public_ipv4"`, `"access_methods"`, `"provider"`, `"operating_system"`, `"notes"`, `"created_at"`}
+	serverKeys := []string{`"id"`, `"name"`, `"name_en"`, `"name_zh"`, `"status"`, `"type"`, `"purpose"`, `"public_ipv4"`, `"access_methods"`, `"provider"`, `"operating_system"`, `"notes"`, `"created_at"`}
 	previousIndex := -1
 	for _, key := range serverKeys {
 		index := strings.Index(serverText, key)
@@ -593,7 +593,7 @@ func TestMCPMetadataUsesCoreFirstFieldOrder(t *testing.T) {
 		t.Fatalf("encode ordered application metadata: %v", err)
 	}
 	applicationText := string(applicationJSON)
-	applicationKeys := []string{`"id"`, `"name"`, `"status"`, `"purpose"`, `"server_id"`, `"server_name"`, `"url"`, `"port"`, `"deployment_mode"`, `"notes"`, `"created_at"`}
+	applicationKeys := []string{`"id"`, `"name"`, `"status"`, `"purpose"`, `"server_id"`, `"server_name"`, `"server_name_en"`, `"server_name_zh"`, `"url"`, `"port"`, `"deployment_mode"`, `"notes"`, `"created_at"`}
 	previousIndex = -1
 	for _, key := range applicationKeys {
 		index := strings.Index(applicationText, key)
@@ -615,6 +615,7 @@ func TestSchemaV8MigrationReordersFieldsAndPreservesLinkedRecords(t *testing.T) 
 			{ID: "access-migration-rdp", Protocol: "RDP", Host: "192.0.2.12", Port: "3389", Username: "Administrator", Password: "migration-password", Enabled: true},
 		},
 	})
+	sshAccessID, rdpAccessID := child.AccessMethods[0].ID, child.AccessMethods[1].ID
 	if _, err := store.SaveApplication(context.Background(), Application{
 		ID: "app-migration", Name: "迁移应用", Status: "运行中", ServerID: child.ID,
 		URL: "https://inventory.example.test", AdminUsername: "app-admin", AdminSecret: "app-secret",
@@ -675,8 +676,11 @@ func TestSchemaV8MigrationReordersFieldsAndPreservesLinkedRecords(t *testing.T) 
 	if err != nil || childAfterMigration.HostServerID != parent.ID || len(childAfterMigration.AccessMethods) != 2 {
 		t.Fatal("server hierarchy or access methods changed during migration")
 	}
-	if childAfterMigration.AccessMethods[0].ID != "access-migration-ssh" || childAfterMigration.AccessMethods[0].PrivateKey != "migration-key" ||
-		childAfterMigration.AccessMethods[1].ID != "access-migration-rdp" || childAfterMigration.AccessMethods[1].Password != "migration-password" {
+	if childAfterMigration.NameEn != child.Name || childAfterMigration.NameZh != child.Name {
+		t.Fatal("migration did not preserve the legacy server name in both language fields")
+	}
+	if childAfterMigration.AccessMethods[0].ID != sshAccessID || childAfterMigration.AccessMethods[0].PrivateKey != "migration-key" ||
+		childAfterMigration.AccessMethods[1].ID != rdpAccessID || childAfterMigration.AccessMethods[1].Password != "migration-password" {
 		t.Fatal("server access method values changed during migration")
 	}
 	application, err := migrated.GetApplication(context.Background(), "app-migration")
@@ -853,10 +857,14 @@ func TestImportAllowsUnlinkedRecordsAndPreservesCredentials(t *testing.T) {
 		t.Fatalf("import counts = (%d, %d), want (1, 1)", result.ServersAdded, result.ApplicationsAdded)
 	}
 
-	server, err := store.GetServer(context.Background(), "srv-import")
+	servers, err := store.ListServers(context.Background(), "导入服务器", "")
 	if err != nil {
-		t.Fatalf("GetServer() after import: %v", err)
+		t.Fatalf("ListServers() after import: %v", err)
 	}
+	if len(servers) != 1 || servers[0].ID == "srv-import" {
+		t.Fatal("imported server should receive a generated ID")
+	}
+	server := servers[0]
 	if server.HostServerID != "" {
 		t.Fatal("import should allow unlinked server")
 	}
@@ -864,12 +872,169 @@ func TestImportAllowsUnlinkedRecordsAndPreservesCredentials(t *testing.T) {
 		t.Fatal("import did not preserve server administrator credentials")
 	}
 
-	application, err := store.GetApplication(context.Background(), "app-import")
+	applications, err := store.ListApplications(context.Background(), "未关联应用", "")
 	if err != nil {
-		t.Fatalf("GetApplication() after import: %v", err)
+		t.Fatalf("ListApplications() after import: %v", err)
 	}
+	if len(applications) != 1 || applications[0].ID == "app-import" {
+		t.Fatal("imported application should receive a generated ID")
+	}
+	application := applications[0]
 	if application.ServerID != "" || application.AdminSecret != "app-secret" {
 		t.Fatal("import did not preserve an unlinked application and its credentials")
+	}
+}
+
+func TestCreateAPIUsesGeneratedImmutableRecordIDsAndBilingualServerNames(t *testing.T) {
+	store, _ := openTestStore(t)
+	handler := newAppHandler(store)
+
+	serverBody, err := json.Marshal(Server{
+		ID: "user-server-id", NameEn: "api-server", NameZh: "接口服务器",
+		AccessMethods: []ServerAccessMethod{{ID: "user-access-id", Protocol: "SSH", Port: "22", Enabled: true, Primary: true}},
+	})
+	if err != nil {
+		t.Fatalf("encode server payload: %v", err)
+	}
+	serverRequest := httptest.NewRequest(http.MethodPost, "/api/servers", strings.NewReader(string(serverBody)))
+	serverRequest.RemoteAddr = "127.0.0.1:12345"
+	serverRequest.Host = "localhost"
+	serverRequest.Header.Set("Content-Type", "application/json")
+	serverResponse := httptest.NewRecorder()
+	handler.ServeHTTP(serverResponse, serverRequest)
+	if serverResponse.Code != http.StatusCreated {
+		t.Fatalf("create server status = %d, want %d: %s", serverResponse.Code, http.StatusCreated, serverResponse.Body.String())
+	}
+	var server Server
+	if err := json.Unmarshal(serverResponse.Body.Bytes(), &server); err != nil {
+		t.Fatalf("decode created server: %v", err)
+	}
+	if server.ID == "user-server-id" || !strings.HasPrefix(server.ID, "srv_") || server.NameEn != "api-server" || server.NameZh != "接口服务器" {
+		t.Fatal("server creation did not generate an ID or preserve both names")
+	}
+	if len(server.AccessMethods) != 1 || server.AccessMethods[0].ID == "user-access-id" || !strings.HasPrefix(server.AccessMethods[0].ID, "access_") {
+		t.Fatal("server access method did not receive a generated ID")
+	}
+
+	applicationBody := `{"id":"user-application-id","name":"test app","server_id":"` + server.ID + `"}`
+	applicationRequest := httptest.NewRequest(http.MethodPost, "/api/applications", strings.NewReader(applicationBody))
+	applicationRequest.RemoteAddr = "127.0.0.1:12345"
+	applicationRequest.Host = "localhost"
+	applicationRequest.Header.Set("Content-Type", "application/json")
+	applicationResponse := httptest.NewRecorder()
+	handler.ServeHTTP(applicationResponse, applicationRequest)
+	if applicationResponse.Code != http.StatusCreated {
+		t.Fatalf("create application status = %d, want %d: %s", applicationResponse.Code, http.StatusCreated, applicationResponse.Body.String())
+	}
+	var application Application
+	if err := json.Unmarshal(applicationResponse.Body.Bytes(), &application); err != nil {
+		t.Fatalf("decode created application: %v", err)
+	}
+	if application.ID == "user-application-id" || !strings.HasPrefix(application.ID, "app_") || application.ServerID != server.ID {
+		t.Fatal("application creation did not generate an ID or preserve its server relationship")
+	}
+
+	updatedBody := `{"id":"attempted-change","name_en":"api-server-updated","name_zh":"接口服务器更新"}`
+	updateRequest := httptest.NewRequest(http.MethodPut, "/api/servers/"+server.ID, strings.NewReader(updatedBody))
+	updateRequest.RemoteAddr = "127.0.0.1:12345"
+	updateRequest.Host = "localhost"
+	updateRequest.Header.Set("Content-Type", "application/json")
+	updateResponse := httptest.NewRecorder()
+	handler.ServeHTTP(updateResponse, updateRequest)
+	if updateResponse.Code != http.StatusOK {
+		t.Fatalf("update server status = %d, want %d: %s", updateResponse.Code, http.StatusOK, updateResponse.Body.String())
+	}
+	var updated Server
+	if err := json.Unmarshal(updateResponse.Body.Bytes(), &updated); err != nil {
+		t.Fatalf("decode updated server: %v", err)
+	}
+	if updated.ID != server.ID || updated.NameEn != "api-server-updated" || updated.NameZh != "接口服务器更新" {
+		t.Fatal("server update changed its generated ID or lost the bilingual names")
+	}
+	accessUpdateRequest := httptest.NewRequest(http.MethodPut, "/api/servers/"+server.ID+"/access-methods/"+server.AccessMethods[0].ID,
+		strings.NewReader(`{"id":"attempted-access-change","protocol":"SSH","port":"2222","enabled":true,"primary":true}`))
+	accessUpdateRequest.RemoteAddr = "127.0.0.1:12345"
+	accessUpdateRequest.Host = "localhost"
+	accessUpdateRequest.Header.Set("Content-Type", "application/json")
+	accessUpdateResponse := httptest.NewRecorder()
+	handler.ServeHTTP(accessUpdateResponse, accessUpdateRequest)
+	if accessUpdateResponse.Code != http.StatusOK {
+		t.Fatalf("update access method status = %d, want %d: %s", accessUpdateResponse.Code, http.StatusOK, accessUpdateResponse.Body.String())
+	}
+	var updatedAccessMethod ServerAccessMethod
+	if err := json.Unmarshal(accessUpdateResponse.Body.Bytes(), &updatedAccessMethod); err != nil || updatedAccessMethod.ID != server.AccessMethods[0].ID {
+		t.Fatal("access method update changed its generated ID")
+	}
+	applicationUpdateRequest := httptest.NewRequest(http.MethodPut, "/api/applications/"+application.ID,
+		strings.NewReader(`{"id":"attempted-application-change","name":"test app updated","server_id":"`+server.ID+`"}`))
+	applicationUpdateRequest.RemoteAddr = "127.0.0.1:12345"
+	applicationUpdateRequest.Host = "localhost"
+	applicationUpdateRequest.Header.Set("Content-Type", "application/json")
+	applicationUpdateResponse := httptest.NewRecorder()
+	handler.ServeHTTP(applicationUpdateResponse, applicationUpdateRequest)
+	if applicationUpdateResponse.Code != http.StatusOK {
+		t.Fatalf("update application status = %d, want %d: %s", applicationUpdateResponse.Code, http.StatusOK, applicationUpdateResponse.Body.String())
+	}
+	var updatedApplication Application
+	if err := json.Unmarshal(applicationUpdateResponse.Body.Bytes(), &updatedApplication); err != nil || updatedApplication.ID != application.ID {
+		t.Fatal("application update changed its generated ID")
+	}
+	linked, err := store.GetApplication(context.Background(), application.ID)
+	if err != nil || linked.ServerID != server.ID {
+		t.Fatal("server update broke the application relationship")
+	}
+}
+
+func TestImportGeneratesIDsAndRemapsServerRelationships(t *testing.T) {
+	store, _ := openTestStore(t)
+	result, err := store.CommitImport(context.Background(), ImportBundle{
+		Servers: []Server{
+			{ID: "source-parent", NameEn: "parent-host", NameZh: "父宿主机"},
+			{ID: "source-child", NameEn: "child-host", NameZh: "子服务器", HostServerID: "source-parent"},
+		},
+		Applications: []Application{{ID: "source-app", Name: "linked app", ServerID: "source-child"}},
+	})
+	if err != nil {
+		t.Fatalf("CommitImport() error = %v", err)
+	}
+	if result.ServersAdded != 2 || result.ApplicationsAdded != 1 {
+		t.Fatalf("import counts = (%d, %d), want (2, 1)", result.ServersAdded, result.ApplicationsAdded)
+	}
+	servers, err := store.ListServers(context.Background(), "", "")
+	if err != nil {
+		t.Fatalf("ListServers() after import: %v", err)
+	}
+	serverByName := make(map[string]Server, len(servers))
+	for _, server := range servers {
+		serverByName[server.NameEn] = server
+	}
+	parent, parentFound := serverByName["parent-host"]
+	child, childFound := serverByName["child-host"]
+	if !parentFound || !childFound || parent.ID == "source-parent" || child.ID == "source-child" {
+		t.Fatal("imported servers did not receive generated IDs")
+	}
+	if child.HostServerID != parent.ID || child.NameZh != "子服务器" {
+		t.Fatal("server hierarchy or bilingual names were not remapped and preserved")
+	}
+	applications, err := store.ListApplications(context.Background(), "linked app", "")
+	if err != nil {
+		t.Fatalf("ListApplications() after import: %v", err)
+	}
+	if len(applications) != 1 || applications[0].ID == "source-app" || applications[0].ServerID != child.ID {
+		t.Fatal("imported application ID or server relationship was not remapped")
+	}
+}
+
+func TestParseServerRowsAcceptsBilingualNamesWithoutLegacyNameColumn(t *testing.T) {
+	servers, warnings, err := parseServerRows(map[int]map[int]string{
+		1: {1: "ID", 2: "英文名称", 3: "中文名称", 4: "状态"},
+		2: {1: "source-server", 2: "edge-node", 3: "边缘节点", 4: "在用"},
+	})
+	if err != nil {
+		t.Fatalf("parseServerRows() error = %v", err)
+	}
+	if len(warnings) != 0 || len(servers) != 1 || servers[0].NameEn != "edge-node" || servers[0].NameZh != "边缘节点" {
+		t.Fatalf("parsed servers = %#v, warnings = %#v", servers, warnings)
 	}
 }
 

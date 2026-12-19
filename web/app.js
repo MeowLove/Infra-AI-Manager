@@ -191,7 +191,7 @@ function serverRow(server) {
   const primaryCommand = primary ? connectionCommand(primary, server) : "";
   const primaryAuthMode = primary?.protocol === "SSH" ? sshAuthModeLabels[primary.auth_mode] || "认证方式未指定" : "";
   return `<tr>
-    <td><strong>${escapeHTML(server.name)}</strong><small class="mono">${escapeHTML(server.id)}</small></td>
+    <td><strong>${escapeHTML(server.name_en || server.name)}</strong>${server.name_zh ? `<small>${escapeHTML(server.name_zh)}</small>` : ""}<small class="mono">${escapeHTML(server.id)}</small></td>
     <td>${statusChip(server.status)}</td>
     <td class="connection-cell"><span class="mono connection-summary">${escapeHTML(primaryCommand || "未设置首选连接")}</span>${primary ? `<small>${escapeHTML(primary.protocol)}${primaryAuthMode ? ` · ${escapeHTML(primaryAuthMode)}` : ""}${methods ? ` · ${escapeHTML(methods)}` : ""}</small>` : ""}</td>
     <td class="mono">${escapeHTML(address)}</td>
@@ -214,15 +214,15 @@ function statusChip(status) {
 
 const serverFieldGroups = [
   { title: "基本信息", fields: [
-    ["name", "服务器名称", "required"],
+    ["name_en", "服务器名称（英文）"], ["name_zh", "服务器名称（中文）"],
     ["status", "状态", "select", ["在用", "维护中", "已停用", "已销毁", "未知"]],
     ["type", "类型", "select", ["云服务器", "物理服务器", "虚拟机", "网络设备", "其他"]],
-    ["purpose", "用途", "wide"], ["id", "服务器 ID"],
+    ["purpose", "用途", "wide"],
   ] },
   { title: "网络与位置", fields: [
     ["primary_ip_type", "主要 IP 类型", "select", [["", "自动选择（兼容旧数据）"], ["ipv4", "公网 IPv4"], ["ipv6", "公网 IPv6"], ["private", "内网 IP"]]],
     ["public_ipv4", "公网 IPv4"], ["public_ipv6", "公网 IPv6"], ["private_ip", "内网 IP"],
-    ["provider", "服务商"], ["region", "地区 / 机房"], ["owner", "负责人"], ["host_server_id", "宿主机 ID"],
+    ["provider", "服务商"], ["region", "地区 / 机房"], ["owner", "负责人"], ["host_server_id", "宿主服务器", "server-select"],
   ] },
   { title: "系统与资源", fields: [
     ["operating_system", "操作系统"], ["os_version", "系统版本"], ["cpu", "CPU"],
@@ -238,10 +238,17 @@ function renderFieldGroup(title, fields) {
   return `<section class="form-section"><h3>${escapeHTML(title)}</h3><div class="form-grid">${fields}</div></section>`;
 }
 
-function fieldControl(field, record = {}) {
+function fieldControl(field, record = {}, servers = []) {
   const [name, label, type = "text", choices = [], visibility = ""] = field;
   const value = normalizeFieldValue(name, record[name] || "");
   const required = type === "required" ? "required" : "";
+  if (type === "server-select") {
+    const options = [`<option value="">无</option>`, ...servers.filter((server) => server.id !== record.id).map((server) => {
+      const displayName = [server.name_en || server.name, server.name_zh].filter(Boolean).join(" · ");
+      return `<option value="${escapeHTML(server.id)}" ${server.id === value ? "selected" : ""}>${escapeHTML(displayName)} · ${escapeHTML(server.id)}</option>`;
+    })].join("");
+    return `<label class="form-field"><span>${escapeHTML(label)}</span><select name="${name}">${options}</select></label>`;
+  }
   const inputType = type === "password" || type === "date" ? type : "text";
   const options = new Map(choices.map((option) => Array.isArray(option) ? option : [option, option]));
   if (value && !options.has(value)) options.set(value, value);
@@ -263,9 +270,13 @@ function normalizeFieldValue(name, value) {
 
 async function editServer(id = "") {
   let record = { primary_ip_type: "ipv4" };
-  if (id) record = await request(`/api/servers/${encodeURIComponent(id)}`);
+  const [savedRecord, servers] = await Promise.all([
+    id ? request(`/api/servers/${encodeURIComponent(id)}`) : Promise.resolve(null),
+    request("/api/servers"),
+  ]);
+  if (savedRecord) record = savedRecord;
   const [basicFields, networkFields, systemFields, operationsFields] = serverFieldGroups.map((group) =>
-    renderFieldGroup(group.title, group.fields.map((field) => fieldControl(field, record)).join("")));
+    renderFieldGroup(group.title, group.fields.map((field) => fieldControl(field, record, servers)).join("")));
   openModal(id ? "编辑服务器" : "新增服务器", "server-form", `
     ${basicFields}${networkFields}${systemFields}
     <section class="access-method-editor" aria-labelledby="access-method-heading">
@@ -273,7 +284,7 @@ async function editServer(id = "") {
       <div id="access-method-list">${(record.access_methods || []).map((method, index) => accessMethodCard(method, index)).join("")}</div>
     </section>
     ${operationsFields}
-    <p class="form-note">凭据保存在本机 SQLite 中，当前版本为明文。MCP 默认只返回台账信息，读取账号和密码需要桌面程序生成的临时授权码。</p>
+    <p class="form-note">服务器 ID 和关联记录 ID 由程序生成且不可修改。凭据保存在本机 SQLite 中，读取账号和密码需要桌面程序生成的临时授权码。</p>
     <p class="form-error" role="alert" hidden></p>
     <div class="modal-actions"><button class="button button-secondary" type="button" data-close>取消</button><button class="button button-primary" type="submit">保存服务器</button></div>`);
   const form = document.querySelector("#server-form");
@@ -525,7 +536,7 @@ function applicationRow(application) {
     <td><strong>${escapeHTML(application.name)}</strong><small class="mono">${escapeHTML(application.id)}</small></td>
     <td>${statusChip(application.status)}</td>
     <td class="mono">${escapeHTML(application.url || application.port || "—")}</td>
-    <td>${escapeHTML(application.server_name || "未关联")}</td>
+    <td>${application.server_id ? `<strong>${escapeHTML(application.server_name_en || application.server_name)}</strong>${application.server_name_zh ? `<small>${escapeHTML(application.server_name_zh)}</small>` : ""}` : "未关联"}</td>
     <td>${escapeHTML(application.purpose || "—")}</td>
     <td>${escapeHTML(application.deployment_mode || "—")}</td>
     <td class="table-actions"><button class="text-button" type="button" data-edit-application="${escapeHTML(application.id)}">详情 / 编辑</button><button class="text-button text-danger" type="button" data-delete-application="${escapeHTML(application.id)}">删除</button></td>
@@ -539,7 +550,7 @@ function bindApplicationActions() {
 
 const applicationFieldGroups = [
   { title: "基本信息", fields: [
-    ["name", "应用名称", "required"], ["status", "状态"], ["purpose", "用途", "wide"], ["id", "应用 ID"],
+    ["name", "应用名称", "required"], ["status", "状态"], ["purpose", "用途", "wide"],
   ] },
   { title: "连接信息", fields: [
     ["server_id", "所属服务器", "server-select"], ["url", "域名 / 访问地址"], ["port", "对外端口"],
@@ -558,7 +569,10 @@ const applicationFieldGroups = [
 async function applicationFieldControl(field, record, servers) {
   const [name, label, type = "text"] = field;
   if (type === "server-select") {
-    const options = [`<option value="">未关联</option>`, ...servers.map((server) => `<option value="${escapeHTML(server.id)}" ${server.id === record.server_id ? "selected" : ""}>${escapeHTML(server.name)} · ${escapeHTML(server.id)}</option>`)].join("");
+    const options = [`<option value="">未关联</option>`, ...servers.map((server) => {
+      const displayName = [server.name_en || server.name, server.name_zh].filter(Boolean).join(" · ");
+      return `<option value="${escapeHTML(server.id)}" ${server.id === record.server_id ? "selected" : ""}>${escapeHTML(displayName)} · ${escapeHTML(server.id)}</option>`;
+    })].join("");
     return `<label class="form-field"><span>${escapeHTML(label)}</span><select name="server_id">${options}</select></label>`;
   }
   return fieldControl(field, record);
@@ -683,7 +697,8 @@ async function renderAIAuthorization() {
 }
 
 function authorizationOption(resource, name) {
-  return `<label class="authorization-option"><input type="checkbox" name="${name}" value="${escapeHTML(resource.id)}"><span><strong>${escapeHTML(resource.name)}</strong><small class="mono">ID ${escapeHTML(resource.id)}</small></span></label>`;
+  const displayName = [resource.name_en || resource.name, resource.name_zh].filter(Boolean).join(" · ");
+  return `<label class="authorization-option"><input type="checkbox" name="${name}" value="${escapeHTML(resource.id)}"><span><strong>${escapeHTML(displayName)}</strong><small class="mono">ID ${escapeHTML(resource.id)}</small></span></label>`;
 }
 
 function updateAuthorizationSelection() {
@@ -830,14 +845,15 @@ async function previewImport(event) {
   const preview = await request("/api/import/preview", { method: "POST", body: formData });
   state.pendingImportToken = preview.token;
   const warnings = preview.warnings.map((warning) => `<li>${escapeHTML(warning)}</li>`).join("");
-  const servers = preview.servers.map((server) => `<tr><td>${escapeHTML(server.name)}</td><td class="mono">${escapeHTML(server.id)}</td><td>${escapeHTML(server.status)}</td><td>${escapeHTML(server.public_ipv4 || "—")}</td></tr>`).join("");
+  const servers = preview.servers.map((server) => `<tr><td><strong>${escapeHTML(server.name_en || server.name)}</strong>${server.name_zh ? `<small>${escapeHTML(server.name_zh)}</small>` : ""}</td><td class="mono">${escapeHTML(server.id)}</td><td>${escapeHTML(server.status)}</td><td>${escapeHTML(server.public_ipv4 || "—")}</td></tr>`).join("");
   const applications = preview.applications.map((application) => `<tr><td>${escapeHTML(application.name)}</td><td class="mono">${escapeHTML(application.id)}</td><td>${escapeHTML(application.server_id || "未关联")}</td><td>${escapeHTML(application.url || "—")}</td></tr>`).join("");
   document.querySelector("#import-result").innerHTML = `
     <div class="import-preview">
       <div class="preview-heading"><strong>预览结果</strong><span>${preview.server_count} 台服务器 · ${preview.application_count} 个应用</span></div>
+      <p class="form-note">下表显示工作簿中的来源 ID。确认导入后，新记录会由程序生成 ID，并自动重映射服务器层级和应用关联。</p>
       ${warnings ? `<ul class="warning-list">${warnings}</ul>` : ""}
-      <details><summary>服务器（${preview.server_count}）</summary><div class="preview-table"><table><thead><tr><th>名称</th><th>ID</th><th>状态</th><th>公网 IPv4</th></tr></thead><tbody>${servers}</tbody></table></div></details>
-      <details><summary>应用（${preview.application_count}）</summary><div class="preview-table"><table><thead><tr><th>名称</th><th>ID</th><th>服务器 ID</th><th>访问地址</th></tr></thead><tbody>${applications}</tbody></table></div></details>
+      <details><summary>服务器（${preview.server_count}）</summary><div class="preview-table"><table><thead><tr><th>名称</th><th>来源 ID</th><th>状态</th><th>公网 IPv4</th></tr></thead><tbody>${servers}</tbody></table></div></details>
+      <details><summary>应用（${preview.application_count}）</summary><div class="preview-table"><table><thead><tr><th>名称</th><th>来源 ID</th><th>来源服务器 ID</th><th>访问地址</th></tr></thead><tbody>${applications}</tbody></table></div></details>
       <div class="modal-actions"><button class="button button-secondary" id="cancel-import" type="button">取消预览</button><button class="button button-primary" id="commit-import" type="button">确认导入</button></div>
     </div>`;
   document.querySelector("#cancel-import").addEventListener("click", () => {

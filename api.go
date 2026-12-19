@@ -253,6 +253,9 @@ func (a *appServer) handleCreateServer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	server.ID = ""
+	for index := range server.AccessMethods {
+		server.AccessMethods[index].ID = ""
+	}
 	saved, err := a.store.SaveServer(r.Context(), server)
 	if err != nil {
 		writeStoreError(w, err)
@@ -511,7 +514,7 @@ func (a *appServer) handleImportPreview(w http.ResponseWriter, r *http.Request) 
 	a.pendingMu.Unlock()
 	serverPreview := make([]ServerSummary, 0, len(bundle.Servers))
 	for _, server := range bundle.Servers {
-		serverPreview = append(serverPreview, ServerSummary{ID: server.ID, Name: server.Name, Status: server.Status, Type: server.Type, Provider: server.Provider, Region: server.Region, PrimaryIPType: server.PrimaryIPType, PublicIPv4: server.PublicIPv4, PublicIPv6: server.PublicIPv6, PrivateIP: server.PrivateIP})
+		serverPreview = append(serverPreview, ServerSummary{ID: server.ID, Name: server.Name, NameEn: server.NameEn, NameZh: server.NameZh, Status: server.Status, Type: server.Type, Provider: server.Provider, Region: server.Region, PrimaryIPType: server.PrimaryIPType, PublicIPv4: server.PublicIPv4, PublicIPv6: server.PublicIPv6, PrivateIP: server.PrivateIP})
 	}
 	applicationPreview := make([]ApplicationSummary, 0, len(bundle.Applications))
 	for _, application := range bundle.Applications {
@@ -585,7 +588,7 @@ func writeStoreError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusNotFound, "找不到对应记录")
 	case strings.Contains(err.Error(), "FOREIGN KEY constraint failed"):
 		writeError(w, http.StatusConflict, "该记录仍被其他资产引用，请先调整关联")
-	case strings.Contains(err.Error(), "服务器名称不能为空"), strings.Contains(err.Error(), "应用名称不能为空"), strings.Contains(err.Error(), "访问方式协议不能为空"), strings.Contains(err.Error(), "访问方式认证方式无效"):
+	case strings.Contains(err.Error(), "服务器名称不能为空"), strings.Contains(err.Error(), "至少填写一个服务器名称"), strings.Contains(err.Error(), "应用名称不能为空"), strings.Contains(err.Error(), "访问方式协议不能为空"), strings.Contains(err.Error(), "访问方式认证方式无效"):
 		writeError(w, http.StatusBadRequest, err.Error())
 	default:
 		writeError(w, http.StatusInternalServerError, "保存失败，请检查资料和数据库状态")

@@ -39,6 +39,8 @@ type mcpToolResult struct {
 
 type serverListResult struct {
 	Name          string                       `json:"name"`
+	NameEn        string                       `json:"name_en"`
+	NameZh        string                       `json:"name_zh"`
 	Status        string                       `json:"status"`
 	Type          string                       `json:"type"`
 	Purpose       string                       `json:"purpose"`
@@ -52,6 +54,8 @@ type serverListResult struct {
 type serverMetadataResult struct {
 	ID              string                       `json:"id"`
 	Name            string                       `json:"name"`
+	NameEn          string                       `json:"name_en"`
+	NameZh          string                       `json:"name_zh"`
 	Status          string                       `json:"status"`
 	Type            string                       `json:"type"`
 	Purpose         string                       `json:"purpose"`
@@ -93,6 +97,8 @@ type accessMethodMetadataResult struct {
 type serverAccessResult struct {
 	ID            string                     `json:"id"`
 	Name          string                     `json:"name"`
+	NameEn        string                     `json:"name_en"`
+	NameZh        string                     `json:"name_zh"`
 	PrimaryIPType string                     `json:"primary_ip_type"`
 	PublicIPv4    string                     `json:"public_ipv4"`
 	PublicIPv6    string                     `json:"public_ipv6"`
@@ -125,6 +131,8 @@ type applicationMetadataResult struct {
 	Purpose         string `json:"purpose"`
 	ServerID        string `json:"server_id"`
 	ServerName      string `json:"server_name"`
+	ServerNameEn    string `json:"server_name_en"`
+	ServerNameZh    string `json:"server_name_zh"`
 	URL             string `json:"url"`
 	Port            string `json:"port"`
 	DeploymentMode  string `json:"deployment_mode"`
@@ -146,6 +154,8 @@ type applicationAccessResult struct {
 	Name          string `json:"name"`
 	ServerID      string `json:"server_id"`
 	ServerName    string `json:"server_name"`
+	ServerNameEn  string `json:"server_name_en"`
+	ServerNameZh  string `json:"server_name_zh"`
 	URL           string `json:"url"`
 	Port          string `json:"port"`
 	AdminUsername string `json:"admin_username"`
@@ -339,7 +349,7 @@ func (s *mcpServer) callTool(ctx context.Context, raw json.RawMessage) (mcpToolR
 		items := make([]serverListResult, 0, len(servers))
 		for _, server := range servers {
 			items = append(items, serverListResult{
-				Name: server.Name, Status: server.Status, Type: server.Type, Purpose: server.Purpose, PrimaryIPType: server.PrimaryIPType,
+				Name: server.Name, NameEn: server.NameEn, NameZh: server.NameZh, Status: server.Status, Type: server.Type, Purpose: server.Purpose, PrimaryIPType: server.PrimaryIPType,
 				PublicIPv4: server.PublicIPv4, PublicIPv6: server.PublicIPv6, PrivateIP: server.PrivateIP,
 				AccessMethods: accessMethodMetadata(server),
 			})
@@ -427,7 +437,7 @@ func (s *mcpServer) callTool(ctx context.Context, raw json.RawMessage) (mcpToolR
 		}
 		value = applicationAccessResult{
 			ID: application.ID, Name: application.Name, ServerID: application.ServerID,
-			ServerName: application.ServerName, URL: application.URL, Port: application.Port,
+			ServerName: application.ServerName, ServerNameEn: application.ServerNameEn, ServerNameZh: application.ServerNameZh, URL: application.URL, Port: application.Port,
 			AdminUsername: application.AdminUsername, AdminSecret: application.AdminSecret,
 		}
 	default:
@@ -459,7 +469,7 @@ func (s *mcpServer) checkAuthorizationScope(ctx context.Context, kind, resourceI
 
 func serverMetadata(server Server) serverMetadataResult {
 	return serverMetadataResult{
-		ID: server.ID, Name: server.Name, Status: server.Status, Type: server.Type, Purpose: server.Purpose, PrimaryIPType: server.PrimaryIPType,
+		ID: server.ID, Name: server.Name, NameEn: server.NameEn, NameZh: server.NameZh, Status: server.Status, Type: server.Type, Purpose: server.Purpose, PrimaryIPType: server.PrimaryIPType,
 		PublicIPv4: server.PublicIPv4, PublicIPv6: server.PublicIPv6, PrivateIP: server.PrivateIP,
 		AccessMethods: accessMethodMetadata(server), HostServerID: server.HostServerID,
 		Provider: server.Provider, Region: server.Region, Owner: server.Owner,
@@ -506,7 +516,7 @@ func serverAccessMetadata(server Server, protocol string) serverAccessResult {
 		})
 	}
 	return serverAccessResult{
-		ID: server.ID, Name: server.Name, PrimaryIPType: server.PrimaryIPType, PublicIPv4: server.PublicIPv4, PublicIPv6: server.PublicIPv6,
+		ID: server.ID, Name: server.Name, NameEn: server.NameEn, NameZh: server.NameZh, PrimaryIPType: server.PrimaryIPType, PublicIPv4: server.PublicIPv4, PublicIPv6: server.PublicIPv6,
 		PrivateIP: server.PrivateIP, AccessMethods: methods,
 	}
 }
@@ -514,7 +524,7 @@ func serverAccessMetadata(server Server, protocol string) serverAccessResult {
 func applicationMetadata(application Application) applicationMetadataResult {
 	return applicationMetadataResult{
 		ID: application.ID, Name: application.Name, Status: application.Status, Purpose: application.Purpose,
-		ServerID: application.ServerID, ServerName: application.ServerName, URL: application.URL, Port: application.Port,
+		ServerID: application.ServerID, ServerName: application.ServerName, ServerNameEn: application.ServerNameEn, ServerNameZh: application.ServerNameZh, URL: application.URL, Port: application.Port,
 		DeploymentMode: application.DeploymentMode, Platform: application.Platform,
 		DataDirectory: application.DataDirectory, ConfigDirectory: application.ConfigDirectory,
 		Dependencies: application.Dependencies, BackupMethod: application.BackupMethod,

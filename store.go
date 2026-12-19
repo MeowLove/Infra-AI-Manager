@@ -19,7 +19,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 12
+const schemaVersion = 13
 
 type Store struct {
 	DB        *sql.DB
@@ -494,7 +494,41 @@ func (s *Store) ensureSchema(ctx context.Context) error {
 		if _, err := tx.ExecContext(ctx, "PRAGMA user_version = 12"); err != nil {
 			return fmt.Errorf("update SQLite schema version: %w", err)
 		}
-		return tx.Commit()
+		if err := tx.Commit(); err != nil {
+			return fmt.Errorf("commit primary IP schema migration: %w", err)
+		}
+		version = 12
+	}
+	if version == 12 {
+		tx, err := s.DB.BeginTx(ctx, nil)
+		if err != nil {
+			return fmt.Errorf("begin bilingual server name migration: %w", err)
+		}
+		for _, column := range []string{"name_en", "name_zh"} {
+			hasColumn, err := sqliteTableHasColumn(ctx, tx, "servers", column)
+			if err != nil {
+				_ = tx.Rollback()
+				return err
+			}
+			if !hasColumn {
+				if _, err := tx.ExecContext(ctx, "ALTER TABLE servers ADD COLUMN "+column+" TEXT NOT NULL DEFAULT ''"); err != nil {
+					_ = tx.Rollback()
+					return fmt.Errorf("add bilingual server name field %s: %w", column, err)
+				}
+			}
+			if _, err := tx.ExecContext(ctx, "UPDATE servers SET "+column+" = name WHERE "+column+" = ''"); err != nil {
+				_ = tx.Rollback()
+				return fmt.Errorf("migrate legacy server name to %s: %w", column, err)
+			}
+		}
+		if _, err := tx.ExecContext(ctx, "PRAGMA user_version = 13"); err != nil {
+			_ = tx.Rollback()
+			return fmt.Errorf("update SQLite schema version: %w", err)
+		}
+		if err := tx.Commit(); err != nil {
+			return fmt.Errorf("commit bilingual server name migration: %w", err)
+		}
+		version = 13
 	}
 	statements := []string{
 		`CREATE TABLE IF NOT EXISTS servers (
@@ -528,7 +562,9 @@ func (s *Store) ensureSchema(ctx context.Context) error {
 			notes TEXT NOT NULL DEFAULT '',
 			created_at TEXT NOT NULL,
 			updated_at TEXT NOT NULL,
-			primary_ip_type TEXT NOT NULL DEFAULT ''
+			primary_ip_type TEXT NOT NULL DEFAULT '',
+			name_en TEXT NOT NULL DEFAULT '',
+			name_zh TEXT NOT NULL DEFAULT ''
 		)`,
 		`CREATE TABLE IF NOT EXISTS applications (
 			id TEXT PRIMARY KEY,
@@ -816,7 +852,7 @@ func utcNow() string {
 func (s *Store) ListServers(ctx context.Context, search, status string) ([]Server, error) {
 	const query = `SELECT ` + serverColumns + ` FROM servers
 		WHERE (? = '' OR status = ?)
-		AND (? = '' OR lower(name || ' ' || id || ' ' || purpose || ' ' || provider || ' ' || region || ' ' || public_ipv4 || ' ' || public_ipv6 || ' ' || private_ip) LIKE '%' || lower(?) || '%'
+		AND (? = '' OR lower(name || ' ' || name_en || ' ' || name_zh || ' ' || id || ' ' || purpose || ' ' || provider || ' ' || region || ' ' || public_ipv4 || ' ' || public_ipv6 || ' ' || private_ip) LIKE '%' || lower(?) || '%'
 			OR id IN (SELECT server_id FROM server_access_methods WHERE lower(protocol || ' ' || auth_mode || ' ' || host || ' ' || port) LIKE '%' || lower(?) || '%'))
 		ORDER BY name COLLATE NOCASE, id`
 	rows, err := s.DB.QueryContext(ctx, query, status, status, search, search, search)
@@ -957,6 +993,15 @@ func (s *Store) SaveServerAccessMethod(ctx context.Context, method ServerAccessM
 			return ServerAccessMethod{}, err
 		}
 		method.ID = id
+	} else {
+		var exists int
+		err := s.DB.QueryRowContext(ctx, `SELECT 1 FROM server_access_methods WHERE id = ? AND server_id = ?`, method.ID, method.ServerID).Scan(&exists)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ServerAccessMethod{}, ErrNotFound
+		}
+		if err != nil {
+			return ServerAccessMethod{}, err
+		}
 	}
 	var createdAt string
 	_ = s.DB.QueryRowContext(ctx, `SELECT created_at FROM server_access_methods WHERE id = ?`, method.ID).Scan(&createdAt)
@@ -1019,7 +1064,7 @@ const serverColumns = `id, name, status, type, purpose, primary_ip_type, public_
 	provider, region, owner, operating_system, os_version, cpu, memory_mb, disk_gb,
 	ssh_port, login_method, admin_username, admin_password, ssh_key_notes, ssh_public_key, ssh_private_key, ssh_key_passphrase,
 	backup_location, last_verified, notes,
-	created_at, updated_at`
+	created_at, updated_at, name_en, name_zh`
 
 type rowScanner interface {
 	Scan(dest ...any) error
@@ -1034,8 +1079,14 @@ func scanServer(row rowScanner) (Server, error) {
 		&server.CPU, &server.MemoryMB, &server.DiskGB, &server.SSHPort, &server.LoginMethod,
 		&server.AdminUsername, &server.AdminPassword, &server.SSHKeyNotes,
 		&server.SSHPublicKey, &server.SSHPrivateKey, &server.SSHKeyPassphrase, &server.BackupLocation, &server.LastVerified,
-		&server.Notes, &server.CreatedAt, &server.UpdatedAt,
+		&server.Notes, &server.CreatedAt, &server.UpdatedAt, &server.NameEn, &server.NameZh,
 	)
+	if server.Name == "" {
+		server.Name = server.NameEn
+		if server.Name == "" {
+			server.Name = server.NameZh
+		}
+	}
 	return server, err
 }
 
@@ -1046,8 +1097,18 @@ func (s *Store) SaveServer(ctx context.Context, server Server) (Server, error) {
 		return Server{}, err
 	}
 	server.Name = strings.TrimSpace(server.Name)
+	server.NameEn = strings.TrimSpace(server.NameEn)
+	server.NameZh = strings.TrimSpace(server.NameZh)
+	if server.NameEn == "" && server.NameZh == "" {
+		server.NameEn = server.Name
+		server.NameZh = server.Name
+	}
+	if server.NameEn == "" && server.NameZh == "" {
+		return Server{}, errors.New("至少填写一个服务器名称")
+	}
+	server.Name = server.NameEn
 	if server.Name == "" {
-		return Server{}, errors.New("服务器名称不能为空")
+		server.Name = server.NameZh
 	}
 	if server.ID == "" {
 		id, err := newID("srv")
@@ -1081,14 +1142,15 @@ func (s *Store) SaveServer(ctx context.Context, server Server) (Server, error) {
 		id, name, status, type, purpose, primary_ip_type, public_ipv4, public_ipv6, private_ip, host_server_id,
 		provider, region, owner, operating_system, os_version, cpu, memory_mb, disk_gb,
 		ssh_port, login_method, admin_username, admin_password, ssh_key_notes, ssh_public_key, ssh_private_key, ssh_key_passphrase,
-		backup_location, last_verified, notes,
+		backup_location, last_verified, notes, name_en, name_zh,
 		created_at, updated_at
 	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''),
 		?, ?, ?, ?, ?, ?, ?, ?,
 		?, ?, ?, ?, ?, ?, ?, ?,
-		?, ?, ?, ?, ?)
+		?, ?, ?, ?, ?, ?, ?)
 	ON CONFLICT(id) DO UPDATE SET
-		name=excluded.name, status=excluded.status, type=excluded.type, purpose=excluded.purpose,
+		name=excluded.name, name_en=excluded.name_en, name_zh=excluded.name_zh,
+		status=excluded.status, type=excluded.type, purpose=excluded.purpose,
 		primary_ip_type=excluded.primary_ip_type,
 		public_ipv4=excluded.public_ipv4, public_ipv6=excluded.public_ipv6, private_ip=excluded.private_ip,
 		host_server_id=excluded.host_server_id, provider=excluded.provider, region=excluded.region, owner=excluded.owner,
@@ -1106,7 +1168,7 @@ func (s *Store) SaveServer(ctx context.Context, server Server) (Server, error) {
 		server.CPU, server.MemoryMB, server.DiskGB, server.SSHPort, server.LoginMethod,
 		server.AdminUsername, server.AdminPassword, server.SSHKeyNotes,
 		server.SSHPublicKey, server.SSHPrivateKey, server.SSHKeyPassphrase,
-		server.BackupLocation, server.LastVerified, server.Notes, server.CreatedAt, server.UpdatedAt,
+		server.BackupLocation, server.LastVerified, server.Notes, server.NameEn, server.NameZh, server.CreatedAt, server.UpdatedAt,
 	)
 	if err != nil {
 		_ = tx.Rollback()
@@ -1194,6 +1256,26 @@ func ensureLegacyAccessMethodTx(ctx context.Context, tx *sql.Tx, server Server) 
 }
 
 func replaceServerAccessMethodsTx(ctx context.Context, tx *sql.Tx, serverID string, methods []ServerAccessMethod) error {
+	rows, err := tx.QueryContext(ctx, `SELECT id FROM server_access_methods WHERE server_id = ?`, serverID)
+	if err != nil {
+		return fmt.Errorf("read existing access method IDs: %w", err)
+	}
+	existingIDs := make(map[string]struct{})
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return fmt.Errorf("read existing access method ID: %w", err)
+		}
+		existingIDs[id] = struct{}{}
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return fmt.Errorf("iterate existing access method IDs: %w", err)
+	}
+	if err := rows.Close(); err != nil {
+		return fmt.Errorf("close existing access method IDs: %w", err)
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM server_access_methods WHERE server_id = ?`, serverID); err != nil {
 		return fmt.Errorf("replace server access methods: %w", err)
 	}
@@ -1220,7 +1302,7 @@ func replaceServerAccessMethodsTx(ctx context.Context, tx *sql.Tx, serverID stri
 		if method.Protocol != "SSH" {
 			method.AuthMode = ""
 		}
-		if method.ID == "" {
+		if _, exists := existingIDs[method.ID]; !exists {
 			id, err := newID("access")
 			if err != nil {
 				return err
@@ -1271,10 +1353,10 @@ func (s *Store) DeleteServer(ctx context.Context, id string) error {
 }
 
 func (s *Store) ListApplications(ctx context.Context, search, serverID string) ([]Application, error) {
-	const query = `SELECT ` + applicationColumns + `, COALESCE(servers.name, '')
+	const query = `SELECT ` + applicationColumns + `, COALESCE(NULLIF(servers.name_zh, ''), NULLIF(servers.name_en, ''), servers.name, ''), COALESCE(servers.name_en, ''), COALESCE(servers.name_zh, '')
 		FROM applications LEFT JOIN servers ON servers.id = applications.server_id
 		WHERE (? = '' OR applications.server_id = ?)
-		AND (? = '' OR lower(applications.name || ' ' || applications.id || ' ' || applications.purpose || ' ' || applications.url || ' ' || COALESCE(servers.name, '')) LIKE '%' || lower(?) || '%')
+		AND (? = '' OR lower(applications.name || ' ' || applications.id || ' ' || applications.purpose || ' ' || applications.url || ' ' || COALESCE(servers.name, '') || ' ' || COALESCE(servers.name_en, '') || ' ' || COALESCE(servers.name_zh, '')) LIKE '%' || lower(?) || '%')
 		ORDER BY applications.name COLLATE NOCASE, applications.id`
 	rows, err := s.DB.QueryContext(ctx, query, serverID, serverID, search, search)
 	if err != nil {
@@ -1293,7 +1375,7 @@ func (s *Store) ListApplications(ctx context.Context, search, serverID string) (
 }
 
 func (s *Store) GetApplication(ctx context.Context, id string) (Application, error) {
-	application, err := scanApplication(s.DB.QueryRowContext(ctx, `SELECT `+applicationColumns+`, COALESCE(servers.name, '')
+	application, err := scanApplication(s.DB.QueryRowContext(ctx, `SELECT `+applicationColumns+`, COALESCE(NULLIF(servers.name_zh, ''), NULLIF(servers.name_en, ''), servers.name, ''), COALESCE(servers.name_en, ''), COALESCE(servers.name_zh, '')
 		FROM applications LEFT JOIN servers ON servers.id = applications.server_id WHERE applications.id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Application{}, ErrNotFound
@@ -1318,7 +1400,7 @@ func scanApplication(row rowScanner) (Application, error) {
 		&application.DeploymentMode, &application.Platform, &application.DataDirectory,
 		&application.ConfigDirectory, &application.Dependencies, &application.BackupMethod,
 		&application.AutoUpdate, &application.Runbook, &application.LastVerified, &application.Notes,
-		&application.CreatedAt, &application.UpdatedAt, &application.ServerName,
+		&application.CreatedAt, &application.UpdatedAt, &application.ServerName, &application.ServerNameEn, &application.ServerNameZh,
 	)
 	return application, err
 }

@@ -9,6 +9,8 @@ import (
 type Server struct {
 	ID               string               `json:"id"`
 	Name             string               `json:"name"`
+	NameEn           string               `json:"name_en"`
+	NameZh           string               `json:"name_zh"`
 	Status           string               `json:"status"`
 	Type             string               `json:"type"`
 	Purpose          string               `json:"purpose"`
@@ -135,6 +137,8 @@ type Application struct {
 	Purpose         string `json:"purpose"`
 	ServerID        string `json:"server_id"`
 	ServerName      string `json:"server_name"`
+	ServerNameEn    string `json:"server_name_en"`
+	ServerNameZh    string `json:"server_name_zh"`
 	URL             string `json:"url"`
 	Port            string `json:"port"`
 	AdminUsername   string `json:"admin_username"`
@@ -161,6 +165,8 @@ func (a Application) withoutSecrets() Application {
 type ServerSummary struct {
 	ID              string `json:"id"`
 	Name            string `json:"name"`
+	NameEn          string `json:"name_en"`
+	NameZh          string `json:"name_zh"`
 	Status          string `json:"status"`
 	Type            string `json:"type"`
 	Purpose         string `json:"purpose"`

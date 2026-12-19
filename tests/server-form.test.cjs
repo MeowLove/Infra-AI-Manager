@@ -12,7 +12,7 @@ function serverForm(methods = []) {
   const saveButton = { disabled: false, textContent: "保存服务器" };
   const errorMessage = { hidden: true, scrollIntoView() {} };
   const values = new Map([
-    ["name", "Save regression"], ["notes", "Server notes"],
+    ["name_en", "Save regression"], ["name_zh", "保存回归测试"], ["notes", "Server notes"],
     ["access_0_host", "192.0.2.40"], ["access_0_password", "test-password"],
   ]);
   const form = {
@@ -38,7 +38,12 @@ function serverForm(methods = []) {
     URL,
     FormData: class extends Map { constructor(form) { super(form.values); } },
     fetch: async (url, options = {}) => {
-      if (!options.method) return { ok: true, json: async () => ({ access_methods: methods }) };
+      if (!options.method) {
+        const value = url === "/api/servers"
+          ? [{ id: "srv-host", name_en: "host-server", name_zh: "宿主服务器" }]
+          : { access_methods: methods, name_en: "Existing server", name_zh: "现有服务器" };
+        return { ok: true, json: async () => value };
+      }
       context.requests.push({ url, ...options, payload: JSON.parse(options.body) });
       return context.response;
     },
@@ -71,7 +76,8 @@ for (const id of ["", "srv-existing"]) {
     const request = context.requests[0];
     assert.equal(request.url, id ? `/api/servers/${id}` : "/api/servers");
     assert.equal(request.method, id ? "PUT" : "POST");
-    assert.equal(request.payload.name, "Save regression");
+    assert.equal(request.payload.name_en, "Save regression");
+    assert.equal(request.payload.name_zh, "保存回归测试");
     assert.equal(request.payload.notes, "Server notes");
     assert.deepEqual(Object.keys(request.payload).filter((key) => key.startsWith("access_")), ["access_methods"]);
     for (const [index, method] of methods.entries()) {
@@ -91,7 +97,7 @@ test("failed saves show an inline error, retain inputs, and allow retry", async 
   assert.equal(context.closed, false);
   assert.equal(errorMessage.hidden, false);
   assert.equal(errorMessage.textContent, "Save rejected");
-  assert.equal(form.values.get("name"), "Save regression");
+  assert.equal(form.values.get("name_en"), "Save regression");
   assert.equal(saveButton.disabled, false);
   assert.equal(saveButton.textContent, "保存服务器");
   context.response = { ok: true, json: async () => ({}) };
