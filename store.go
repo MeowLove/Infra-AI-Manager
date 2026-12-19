@@ -19,7 +19,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 16
+const schemaVersion = 17
 
 type Store struct {
 	DB        *sql.DB
@@ -225,7 +225,11 @@ func (s *Store) ensureSchema(ctx context.Context) error {
 			host_server_id TEXT REFERENCES servers(id) DEFERRABLE INITIALLY DEFERRED,
 			provider TEXT NOT NULL DEFAULT '',
 			region TEXT NOT NULL DEFAULT '',
+			rack_position TEXT NOT NULL DEFAULT '',
 			owner TEXT NOT NULL DEFAULT '',
+			serial_number TEXT NOT NULL DEFAULT '',
+			mac_address TEXT NOT NULL DEFAULT '',
+			purchase_warranty_info TEXT NOT NULL DEFAULT '',
 			operating_system TEXT NOT NULL DEFAULT '',
 			os_version TEXT NOT NULL DEFAULT '',
 			cpu TEXT NOT NULL DEFAULT '',
@@ -325,7 +329,7 @@ func utcNow() string {
 func (s *Store) ListServers(ctx context.Context, search, status string) ([]Server, error) {
 	const query = `SELECT ` + serverColumns + ` FROM servers
 		WHERE (? = '' OR status = ?)
-		AND (? = '' OR lower(name_en || ' ' || name_zh || ' ' || id || ' ' || purpose || ' ' || provider || ' ' || region || ' ' || public_ipv4 || ' ' || public_ipv6 || ' ' || private_ip || ' ' || cpu_model) LIKE '%' || lower(?) || '%'
+		AND (? = '' OR lower(name_en || ' ' || name_zh || ' ' || id || ' ' || purpose || ' ' || provider || ' ' || region || ' ' || rack_position || ' ' || serial_number || ' ' || mac_address || ' ' || purchase_warranty_info || ' ' || public_ipv4 || ' ' || public_ipv6 || ' ' || private_ip || ' ' || cpu_model) LIKE '%' || lower(?) || '%'
 			OR id IN (SELECT server_id FROM server_access_methods WHERE lower(protocol || ' ' || auth_mode || ' ' || host || ' ' || port) LIKE '%' || lower(?) || '%'))
 		ORDER BY name_en COLLATE NOCASE, id`
 	rows, err := s.DB.QueryContext(ctx, query, status, status, search, search, search)
@@ -534,7 +538,7 @@ func boolInt(value bool) int {
 }
 
 const serverColumns = `id, name_en, name_zh, status, type, purpose, primary_ip_type, public_ipv4, public_ipv6, private_ip, COALESCE(host_server_id, ''),
-	provider, region, owner, operating_system, os_version, cpu, cpu_model, memory_mb, disk_gb,
+	provider, region, rack_position, owner, serial_number, mac_address, purchase_warranty_info, operating_system, os_version, cpu, cpu_model, memory_mb, disk_gb,
 	backup_location, last_verified, notes,
 	created_at, updated_at`
 
@@ -547,7 +551,8 @@ func scanServer(row rowScanner) (Server, error) {
 	err := row.Scan(
 		&server.ID, &server.NameEn, &server.NameZh, &server.Status, &server.Type, &server.Purpose, &server.PrimaryIPType,
 		&server.PublicIPv4, &server.PublicIPv6, &server.PrivateIP, &server.HostServerID,
-		&server.Provider, &server.Region, &server.Owner, &server.OperatingSystem, &server.OSVersion,
+		&server.Provider, &server.Region, &server.RackPosition, &server.Owner,
+		&server.SerialNumber, &server.MACAddress, &server.PurchaseWarrantyInfo, &server.OperatingSystem, &server.OSVersion,
 		&server.CPU, &server.CPUModel, &server.MemoryMB, &server.DiskGB, &server.BackupLocation, &server.LastVerified,
 		&server.Notes, &server.CreatedAt, &server.UpdatedAt,
 	)
@@ -588,24 +593,26 @@ func (s *Store) SaveServer(ctx context.Context, server Server) (Server, error) {
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO servers (
 		id, name_en, name_zh, status, type, purpose, primary_ip_type, public_ipv4, public_ipv6, private_ip, host_server_id,
-		provider, region, owner, operating_system, os_version, cpu, cpu_model, memory_mb, disk_gb,
+		provider, region, rack_position, owner, serial_number, mac_address, purchase_warranty_info, operating_system, os_version, cpu, cpu_model, memory_mb, disk_gb,
 		backup_location, last_verified, notes,
 		created_at, updated_at
 	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''),
-		?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	ON CONFLICT(id) DO UPDATE SET
 		name_en=excluded.name_en, name_zh=excluded.name_zh,
 		status=excluded.status, type=excluded.type, purpose=excluded.purpose,
 		primary_ip_type=excluded.primary_ip_type,
 		public_ipv4=excluded.public_ipv4, public_ipv6=excluded.public_ipv6, private_ip=excluded.private_ip,
-		host_server_id=excluded.host_server_id, provider=excluded.provider, region=excluded.region, owner=excluded.owner,
+		host_server_id=excluded.host_server_id, provider=excluded.provider, region=excluded.region, rack_position=excluded.rack_position, owner=excluded.owner,
+		serial_number=excluded.serial_number, mac_address=excluded.mac_address, purchase_warranty_info=excluded.purchase_warranty_info,
 		operating_system=excluded.operating_system, os_version=excluded.os_version, cpu=excluded.cpu, cpu_model=excluded.cpu_model,
 		memory_mb=excluded.memory_mb, disk_gb=excluded.disk_gb,
 		backup_location=excluded.backup_location,
 		last_verified=excluded.last_verified, notes=excluded.notes, updated_at=excluded.updated_at`,
 		server.ID, server.NameEn, server.NameZh, server.Status, server.Type, server.Purpose, server.PrimaryIPType,
 		server.PublicIPv4, server.PublicIPv6, server.PrivateIP, server.HostServerID,
-		server.Provider, server.Region, server.Owner, server.OperatingSystem, server.OSVersion,
+		server.Provider, server.Region, server.RackPosition, server.Owner, server.SerialNumber, server.MACAddress, server.PurchaseWarrantyInfo,
+		server.OperatingSystem, server.OSVersion,
 		server.CPU, server.CPUModel, server.MemoryMB, server.DiskGB,
 		server.BackupLocation, server.LastVerified, server.Notes, server.CreatedAt, server.UpdatedAt,
 	)

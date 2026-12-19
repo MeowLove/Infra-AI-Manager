@@ -419,7 +419,7 @@ func TestDatabaseTablesUseCoreFirstColumnOrder(t *testing.T) {
 			table: "servers",
 			want: []string{
 				"id", "name_en", "name_zh", "status", "type", "purpose", "public_ipv4", "public_ipv6", "private_ip",
-				"host_server_id", "provider", "region", "owner", "operating_system", "os_version", "cpu", "cpu_model",
+				"host_server_id", "provider", "region", "rack_position", "owner", "serial_number", "mac_address", "purchase_warranty_info", "operating_system", "os_version", "cpu", "cpu_model",
 				"memory_mb", "disk_gb", "backup_location", "last_verified", "notes", "created_at", "updated_at", "primary_ip_type",
 			},
 		},
@@ -483,6 +483,26 @@ func TestServerCPUModelPersistsAndCanBeSearched(t *testing.T) {
 	metadata := serverMetadata(saved)
 	if metadata.CPU != "8" || metadata.CPUModel != "AMD EPYC 9654" {
 		t.Fatalf("MCP CPU fields = cores %q, model %q", metadata.CPU, metadata.CPUModel)
+	}
+}
+
+func TestServerAssetFieldsPersistAndCanBeSearched(t *testing.T) {
+	store, _ := openTestStore(t)
+	saved := saveTestServer(t, store, Server{
+		NameEn: "asset-fields-test", NameZh: "资产字段测试", PrimaryIPType: "ipv4",
+		SerialNumber: "SN-TEST-123", MACAddress: "02:00:00:00:00:01",
+		PurchaseWarrantyInfo: "Purchased 2026; warranty through 2028", RackPosition: "Rack A / U12",
+	})
+	for _, query := range []string{"SN-TEST-123", "02:00:00:00:00:01", "warranty through 2028", "Rack A / U12"} {
+		matches, err := store.ListServers(context.Background(), query, "")
+		if err != nil || len(matches) != 1 || matches[0].ID != saved.ID {
+			t.Fatalf("asset field search returned %d servers for query, err=%v", len(matches), err)
+		}
+	}
+	metadata := serverMetadata(saved)
+	if metadata.SerialNumber != saved.SerialNumber || metadata.MACAddress != saved.MACAddress ||
+		metadata.PurchaseWarrantyInfo != saved.PurchaseWarrantyInfo || metadata.RackPosition != saved.RackPosition {
+		t.Fatal("MCP metadata did not preserve server asset fields")
 	}
 }
 
@@ -850,14 +870,15 @@ func TestImportGeneratesIDsAndRemapsServerRelationships(t *testing.T) {
 
 func TestParseServerRowsAcceptsBilingualNamesAndPrimaryIPType(t *testing.T) {
 	servers, warnings, err := parseServerRows(map[int]map[int]string{
-		1: {1: "ID", 2: "英文名称", 3: "中文名称", 4: "状态", 5: "主要 IP 类型", 6: "CPU 型号", 7: "CPU 核心数"},
-		2: {1: "source-server", 2: "edge-node", 3: "边缘节点", 4: "在用", 5: "IPv4", 6: "AMD EPYC 9654", 7: "96"},
+		1: {1: "ID", 2: "英文名称", 3: "中文名称", 4: "状态", 5: "主要 IP 类型", 6: "CPU 型号", 7: "CPU 核心数", 8: "序列号", 9: "MAC 地址", 10: "采购与保修信息", 11: "机柜位置"},
+		2: {1: "source-server", 2: "edge-node", 3: "边缘节点", 4: "在用", 5: "IPv4", 6: "AMD EPYC 9654", 7: "96", 8: "SN-123", 9: "02:00:00:00:00:01", 10: "Purchased in 2026", 11: "Rack A / U12"},
 	})
 	if err != nil {
 		t.Fatalf("parseServerRows() error = %v", err)
 	}
 	if len(warnings) != 0 || len(servers) != 1 || servers[0].NameEn != "edge-node" || servers[0].NameZh != "边缘节点" ||
-		servers[0].CPUModel != "AMD EPYC 9654" || servers[0].CPU != "96" {
+		servers[0].CPUModel != "AMD EPYC 9654" || servers[0].CPU != "96" || servers[0].SerialNumber != "SN-123" ||
+		servers[0].MACAddress != "02:00:00:00:00:01" || servers[0].PurchaseWarrantyInfo != "Purchased in 2026" || servers[0].RackPosition != "Rack A / U12" {
 		t.Fatalf("parsed servers = %#v, warnings = %#v", servers, warnings)
 	}
 }

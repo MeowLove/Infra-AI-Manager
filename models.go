@@ -7,32 +7,36 @@ import (
 )
 
 type Server struct {
-	ID              string               `json:"id"`
-	NameEn          string               `json:"name_en"`
-	NameZh          string               `json:"name_zh"`
-	Status          string               `json:"status"`
-	Type            string               `json:"type"`
-	Purpose         string               `json:"purpose"`
-	PrimaryIPType   string               `json:"primary_ip_type"`
-	PublicIPv4      string               `json:"public_ipv4"`
-	PublicIPv6      string               `json:"public_ipv6"`
-	PrivateIP       string               `json:"private_ip"`
-	AccessMethods   []ServerAccessMethod `json:"access_methods,omitempty"`
-	HostServerID    string               `json:"host_server_id"`
-	Provider        string               `json:"provider"`
-	Region          string               `json:"region"`
-	Owner           string               `json:"owner"`
-	OperatingSystem string               `json:"operating_system"`
-	OSVersion       string               `json:"os_version"`
-	CPU             string               `json:"cpu"`
-	CPUModel        string               `json:"cpu_model"`
-	MemoryMB        string               `json:"memory_mb"`
-	DiskGB          string               `json:"disk_gb"`
-	BackupLocation  string               `json:"backup_location"`
-	LastVerified    string               `json:"last_verified"`
-	Notes           string               `json:"notes"`
-	CreatedAt       string               `json:"created_at"`
-	UpdatedAt       string               `json:"updated_at"`
+	ID                   string               `json:"id"`
+	NameEn               string               `json:"name_en"`
+	NameZh               string               `json:"name_zh"`
+	Status               string               `json:"status"`
+	Type                 string               `json:"type"`
+	Purpose              string               `json:"purpose"`
+	PrimaryIPType        string               `json:"primary_ip_type"`
+	PublicIPv4           string               `json:"public_ipv4"`
+	PublicIPv6           string               `json:"public_ipv6"`
+	PrivateIP            string               `json:"private_ip"`
+	AccessMethods        []ServerAccessMethod `json:"access_methods,omitempty"`
+	HostServerID         string               `json:"host_server_id"`
+	Provider             string               `json:"provider"`
+	Region               string               `json:"region"`
+	RackPosition         string               `json:"rack_position"`
+	Owner                string               `json:"owner"`
+	SerialNumber         string               `json:"serial_number"`
+	MACAddress           string               `json:"mac_address"`
+	PurchaseWarrantyInfo string               `json:"purchase_warranty_info"`
+	OperatingSystem      string               `json:"operating_system"`
+	OSVersion            string               `json:"os_version"`
+	CPU                  string               `json:"cpu"`
+	CPUModel             string               `json:"cpu_model"`
+	MemoryMB             string               `json:"memory_mb"`
+	DiskGB               string               `json:"disk_gb"`
+	BackupLocation       string               `json:"backup_location"`
+	LastVerified         string               `json:"last_verified"`
+	Notes                string               `json:"notes"`
+	CreatedAt            string               `json:"created_at"`
+	UpdatedAt            string               `json:"updated_at"`
 }
 
 func (s Server) PrimaryIP() string {

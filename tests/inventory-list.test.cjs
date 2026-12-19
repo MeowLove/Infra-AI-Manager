@@ -142,6 +142,21 @@ test("server filtering combines exact data values with case-insensitive metadata
   assert.deepEqual(selectedIDs(page, "servers", { q: "linux" }), ["srv-10"]);
 });
 
+test("server list searches asset metadata and filters and sorts by rack position", () => {
+  const page = inventoryPage();
+  Object.assign(servers[0], {
+    serial_number: "SN-10",
+    mac_address: "02:00:00:00:00:10",
+    purchase_warranty_info: "Warranty through 2028",
+    rack_position: "Rack A / U12",
+  });
+  for (const q of ["SN-10", "02:00:00:00:00:10", "Warranty 2028"]) {
+    assert.deepEqual(selectedIDs(page, "servers", { q }), ["srv-10"]);
+  }
+  assert.deepEqual(selectedIDs(page, "servers", { rack_position: "Rack A / U12" }), ["srv-10"]);
+  assert.deepEqual(selectedIDs(page, "servers", { sort: "rack_position" }), ["srv-10", "srv-1", "srv-2", "srv-3"]);
+});
+
 test("sorting uses natural names, chronological timestamps, stable ties, and missing values last", () => {
   const page = inventoryPage();
   assert.deepEqual(selectedIDs(page, "servers", {}), ["srv-1", "srv-2", "srv-3", "srv-10"]);

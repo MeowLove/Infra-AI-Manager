@@ -2,7 +2,7 @@
 
 Infra AI Manager is a local inventory for servers, applications, and connection methods. A Windows desktop application manages records and backups. A separate, read-only MCP server lets Codex, Claude, and other AI agents search inventory data and retrieve credentials after a short-lived user authorization.
 
-Current application version: **v1.0.0**.
+Current application version: **v1.1.0**.
 
 [简体中文](README_CN.md)
 
@@ -15,6 +15,7 @@ The MCP server does not modify inventory records or open remote sessions. The AI
 - Portable SQLite database stored beside the application
 - Multiple connection methods per server, including SSH, RDP, VNC, WinRM, and web consoles
 - Record CPU model and core count separately for each server
+- Track serial number, MAC address, purchase and warranty details, and rack position
 - Select a server's primary IP type and let individual connections follow it or use a custom address
 - Separate MCP and one-shot CLI executables
 - Read-only MCP inventory tools with multiple, scoped, time-limited credential authorizations
@@ -32,7 +33,7 @@ Run `infra-ai-manager-mcp.exe help` for one-shot CLI commands. With no arguments
 
 ### Inventory filtering and sorting
 
-Search updates the list as you type. Space-separated terms must all match the record's searchable metadata. Server filters cover status, type, provider, and region. Application filters cover status, linked server (including unlinked applications), and deployment mode. Filter choices come from the current inventory and include missing values when present.
+Search updates the list as you type. Space-separated terms must all match the record's searchable metadata. Server filters cover status, type, provider, region, and rack position. Application filters cover status, linked server (including unlinked applications), and deployment mode. Filter choices come from the current inventory and include missing values when present. Server searches include serial number, MAC address, purchase and warranty details, and rack position.
 
 Choose a sort field and ascending or descending order. Names use Chinese-aware natural sorting, so numbered names such as `server-2` precede `server-10`. Missing sort values appear last in both directions. The result count shows matching and total records. Each list retains its own search, filters, and sorting while navigating or saving records during the current session. **Reset** clears the filters and restores name-ascending sorting.
 

@@ -45,6 +45,9 @@ type serverListResult struct {
 	Purpose       string                       `json:"purpose"`
 	CPU           string                       `json:"cpu"`
 	CPUModel      string                       `json:"cpu_model"`
+	RackPosition  string                       `json:"rack_position"`
+	SerialNumber  string                       `json:"serial_number"`
+	MACAddress    string                       `json:"mac_address"`
 	PrimaryIPType string                       `json:"primary_ip_type"`
 	PublicIPv4    string                       `json:"public_ipv4"`
 	PublicIPv6    string                       `json:"public_ipv6"`
@@ -53,32 +56,36 @@ type serverListResult struct {
 }
 
 type serverMetadataResult struct {
-	ID              string                       `json:"id"`
-	NameEn          string                       `json:"name_en"`
-	NameZh          string                       `json:"name_zh"`
-	Status          string                       `json:"status"`
-	Type            string                       `json:"type"`
-	Purpose         string                       `json:"purpose"`
-	PrimaryIPType   string                       `json:"primary_ip_type"`
-	PublicIPv4      string                       `json:"public_ipv4"`
-	PublicIPv6      string                       `json:"public_ipv6"`
-	PrivateIP       string                       `json:"private_ip"`
-	AccessMethods   []accessMethodMetadataResult `json:"access_methods"`
-	HostServerID    string                       `json:"host_server_id"`
-	Provider        string                       `json:"provider"`
-	Region          string                       `json:"region"`
-	Owner           string                       `json:"owner"`
-	OperatingSystem string                       `json:"operating_system"`
-	OSVersion       string                       `json:"os_version"`
-	CPU             string                       `json:"cpu"`
-	CPUModel        string                       `json:"cpu_model"`
-	MemoryMB        string                       `json:"memory_mb"`
-	DiskGB          string                       `json:"disk_gb"`
-	BackupLocation  string                       `json:"backup_location"`
-	LastVerified    string                       `json:"last_verified"`
-	Notes           string                       `json:"notes"`
-	CreatedAt       string                       `json:"created_at"`
-	UpdatedAt       string                       `json:"updated_at"`
+	ID                   string                       `json:"id"`
+	NameEn               string                       `json:"name_en"`
+	NameZh               string                       `json:"name_zh"`
+	Status               string                       `json:"status"`
+	Type                 string                       `json:"type"`
+	Purpose              string                       `json:"purpose"`
+	PrimaryIPType        string                       `json:"primary_ip_type"`
+	PublicIPv4           string                       `json:"public_ipv4"`
+	PublicIPv6           string                       `json:"public_ipv6"`
+	PrivateIP            string                       `json:"private_ip"`
+	AccessMethods        []accessMethodMetadataResult `json:"access_methods"`
+	HostServerID         string                       `json:"host_server_id"`
+	Provider             string                       `json:"provider"`
+	Region               string                       `json:"region"`
+	RackPosition         string                       `json:"rack_position"`
+	Owner                string                       `json:"owner"`
+	SerialNumber         string                       `json:"serial_number"`
+	MACAddress           string                       `json:"mac_address"`
+	OperatingSystem      string                       `json:"operating_system"`
+	OSVersion            string                       `json:"os_version"`
+	CPU                  string                       `json:"cpu"`
+	CPUModel             string                       `json:"cpu_model"`
+	MemoryMB             string                       `json:"memory_mb"`
+	DiskGB               string                       `json:"disk_gb"`
+	BackupLocation       string                       `json:"backup_location"`
+	PurchaseWarrantyInfo string                       `json:"purchase_warranty_info"`
+	LastVerified         string                       `json:"last_verified"`
+	Notes                string                       `json:"notes"`
+	CreatedAt            string                       `json:"created_at"`
+	UpdatedAt            string                       `json:"updated_at"`
 }
 
 type accessMethodMetadataResult struct {
@@ -275,13 +282,13 @@ func mcpToolDefinitions() []map[string]any {
 	return []map[string]any{
 		{
 			"name":        "list_servers",
-			"description": "List server names, IP addresses, purposes, statuses, types, and enabled connection methods with SSH authentication mode. Never returns account credentials.",
+			"description": "List server names, serial numbers, MAC addresses, rack positions, IP addresses, purposes, statuses, types, and enabled connection methods. Never returns account credentials.",
 			"inputSchema": objectSchema(map[string]any{}, nil),
 		},
 		{
 			"name":        "search_servers",
-			"description": "Search server metadata by hostname, server ID, IP address, purpose, provider, or region. Results include non-secret connection protocol and SSH authentication mode. Credential fields are omitted. Use get_server_access after authorization to read credentials.",
-			"inputSchema": objectSchema(map[string]any{"query": stringSchema("Hostname, server ID, IP address, purpose, provider, or region")}, []string{"query"}),
+			"description": "Search server metadata by hostname, server ID, IP address, serial number, MAC address, rack position, purpose, provider, or region. Credential fields are omitted.",
+			"inputSchema": objectSchema(map[string]any{"query": stringSchema("Hostname, server ID, IP address, serial number, MAC address, rack position, purpose, provider, or region")}, []string{"query"}),
 		},
 		{
 			"name":        "search_applications",
@@ -346,7 +353,8 @@ func (s *mcpServer) callTool(ctx context.Context, raw json.RawMessage) (mcpToolR
 		for _, server := range servers {
 			items = append(items, serverListResult{
 				NameEn: server.NameEn, NameZh: server.NameZh, Status: server.Status, Type: server.Type, Purpose: server.Purpose, PrimaryIPType: server.PrimaryIPType,
-				CPU: server.CPU, CPUModel: server.CPUModel,
+				CPU: server.CPU, CPUModel: server.CPUModel, RackPosition: server.RackPosition,
+				SerialNumber: server.SerialNumber, MACAddress: server.MACAddress,
 				PublicIPv4: server.PublicIPv4, PublicIPv6: server.PublicIPv6, PrivateIP: server.PrivateIP,
 				AccessMethods: accessMethodMetadata(server),
 			})
@@ -469,11 +477,13 @@ func serverMetadata(server Server) serverMetadataResult {
 		ID: server.ID, NameEn: server.NameEn, NameZh: server.NameZh, Status: server.Status, Type: server.Type, Purpose: server.Purpose, PrimaryIPType: server.PrimaryIPType,
 		PublicIPv4: server.PublicIPv4, PublicIPv6: server.PublicIPv6, PrivateIP: server.PrivateIP,
 		AccessMethods: accessMethodMetadata(server), HostServerID: server.HostServerID,
-		Provider: server.Provider, Region: server.Region, Owner: server.Owner,
+		Provider: server.Provider, Region: server.Region, RackPosition: server.RackPosition, Owner: server.Owner,
+		SerialNumber: server.SerialNumber, MACAddress: server.MACAddress,
 		OperatingSystem: server.OperatingSystem, OSVersion: server.OSVersion,
 		CPU: server.CPU, CPUModel: server.CPUModel,
 		MemoryMB: server.MemoryMB, DiskGB: server.DiskGB, BackupLocation: server.BackupLocation,
-		LastVerified: server.LastVerified, Notes: server.Notes,
+		PurchaseWarrantyInfo: server.PurchaseWarrantyInfo,
+		LastVerified:         server.LastVerified, Notes: server.Notes,
 		CreatedAt: server.CreatedAt, UpdatedAt: server.UpdatedAt,
 	}
 }

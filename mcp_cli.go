@@ -28,8 +28,9 @@ ONE-SHOT QUERIES
     connection-method details such as protocol, host, and port.
 
   search <query>
-    Search server metadata by hostname, server ID, IP, purpose, provider,
-    region, or access-method protocol, host, and port. Account, password,
+    Search server metadata by hostname, server ID, IP, serial number, MAC,
+    rack position, purchase and warranty details, purpose, provider, region,
+    or access-method protocol, host, and port. Account, password,
     and key fields are omitted.
     Use passwd to read server credentials.
 
@@ -58,8 +59,8 @@ MCP TOOLS
 
 RECOMMENDED AGENT WORKFLOW
   1. Call list_servers for a server overview.
-  2. Call search_servers with a hostname, ID, IP address, purpose, provider,
-     or region to inspect non-sensitive server metadata and connection methods.
+  2. Call search_servers with a hostname, ID, IP, serial number, MAC address,
+     rack position, purchase details, purpose, provider, or region.
   3. Call search_applications to find application metadata. Its account and
      password fields are always omitted.
   4. Ask the user for a five-minute code whose scope includes the requested resource.
@@ -104,7 +105,7 @@ func runMCPCommand(dataDir string, arguments []string) error {
 	case "search":
 		query := strings.TrimSpace(strings.Join(arguments[1:], " "))
 		if query == "" {
-			return errors.New("search requires a hostname, server ID, IP, purpose, provider, or region")
+			return errors.New("search requires a hostname, server ID, IP, serial number, MAC address, rack position, purchase details, purpose, provider, or region")
 		}
 		toolName = "search_servers"
 		toolArgs["query"] = query

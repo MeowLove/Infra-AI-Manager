@@ -406,7 +406,8 @@ func parseServerRows(rows map[int]map[int]string) ([]Server, []string, error) {
 		"provider": findHeader(headers, func(value string) bool {
 			return strings.Contains(value, "服务商") || strings.Contains(value, "厂商")
 		}),
-		"region":         headers["地区机房"],
+		"region": headers["地区机房"], "rack_position": headers["机柜位置"],
+		"serial_number": headers["序列号"], "mac_address": headers["mac地址"], "purchase_warranty_info": headers["采购与保修信息"],
 		"host_server_id": findHeader(headers, func(value string) bool { return strings.HasPrefix(value, "宿主机id") }),
 		"public_ipv4":    headers["公网ipv4"], "public_ipv6": headers["公网ipv6"], "private_ip": headers["内网ip"],
 		"operating_system": headers["操作系统"], "os_version": headers["系统版本"],
@@ -441,7 +442,10 @@ func parseServerRows(rows map[int]map[int]string) ([]Server, []string, error) {
 			ID: id, NameEn: nameEn, NameZh: nameZh, Status: cellValue(row, columns["status"]),
 			Type: cellValue(row, columns["type"]), Purpose: cellValue(row, columns["purpose"]),
 			Owner: cellValue(row, columns["owner"]), Provider: cellValue(row, columns["provider"]),
-			Region: cellValue(row, columns["region"]), PrimaryIPType: cellValue(row, columns["primary_ip_type"]), HostServerID: cellValue(row, columns["host_server_id"]),
+			Region: cellValue(row, columns["region"]), RackPosition: cellValue(row, columns["rack_position"]),
+			SerialNumber: cellValue(row, columns["serial_number"]), MACAddress: cellValue(row, columns["mac_address"]),
+			PurchaseWarrantyInfo: cellValue(row, columns["purchase_warranty_info"]),
+			PrimaryIPType:        cellValue(row, columns["primary_ip_type"]), HostServerID: cellValue(row, columns["host_server_id"]),
 			PublicIPv4: cellValue(row, columns["public_ipv4"]), PublicIPv6: cellValue(row, columns["public_ipv6"]),
 			PrivateIP: cellValue(row, columns["private_ip"]), OperatingSystem: cellValue(row, columns["operating_system"]),
 			OSVersion: cellValue(row, columns["os_version"]), CPU: cellValue(row, columns["cpu"]), CPUModel: cellValue(row, columns["cpu_model"]),

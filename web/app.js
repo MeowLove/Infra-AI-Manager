@@ -147,10 +147,10 @@ async function renderSection() {
 
 const inventoryListConfig = {
   servers: {
-    filters: [["status", "状态"], ["type", "类型"], ["provider", "服务商"], ["region", "地区 / 机房"]],
-    sorts: [["name_en", "英文名称"], ["name_zh", "中文名称"], ["status", "状态"], ["type", "类型"], ["provider", "服务商"], ["region", "地区 / 机房"], ["operating_system", "操作系统"], ["updated_at", "更新时间"]],
-    searchFields: ["name_en", "name_zh", "id", "purpose", "provider", "region", "public_ipv4", "public_ipv6", "private_ip", "status", "type", "operating_system", "os_version", "owner"],
-    placeholder: "中英文名、IP、用途、服务商、系统或连接方式",
+    filters: [["status", "状态"], ["type", "类型"], ["provider", "服务商"], ["region", "地区 / 机房"], ["rack_position", "机柜位置"]],
+    sorts: [["name_en", "英文名称"], ["name_zh", "中文名称"], ["status", "状态"], ["type", "类型"], ["provider", "服务商"], ["region", "地区 / 机房"], ["rack_position", "机柜位置"], ["operating_system", "操作系统"], ["updated_at", "更新时间"]],
+    searchFields: ["name_en", "name_zh", "id", "purpose", "provider", "region", "rack_position", "serial_number", "mac_address", "purchase_warranty_info", "public_ipv4", "public_ipv6", "private_ip", "status", "type", "operating_system", "os_version", "owner"],
+    placeholder: "名称、IP、序列号、MAC、位置或用途",
     emptyTitle: "暂无服务器",
     emptyHint: "导入现有 Excel 台账，或新增第一台服务器。",
   },
@@ -437,7 +437,12 @@ const serverFieldGroups = [
   { title: "网络与位置", fields: [
     ["primary_ip_type", "主要 IP 类型", "select", [["ipv4", "公网 IPv4"], ["ipv6", "公网 IPv6"], ["private", "内网 IP"]]],
     ["public_ipv4", "公网 IPv4"], ["public_ipv6", "公网 IPv6"], ["private_ip", "内网 IP"],
-    ["provider", "服务商"], ["region", "地区 / 机房"], ["owner", "负责人"], ["host_server_id", "宿主服务器", "server-select"],
+    ["provider", "服务商"], ["region", "地区 / 机房"], ["rack_position", "机柜位置"],
+    ["owner", "负责人"], ["host_server_id", "宿主服务器", "server-select"],
+  ] },
+  { title: "资产信息", fields: [
+    ["serial_number", "序列号"], ["mac_address", "MAC 地址"],
+    ["purchase_warranty_info", "采购与保修信息", "textarea"],
   ] },
   { title: "系统与资源", fields: [
     ["operating_system", "操作系统"], ["os_version", "系统版本"],
@@ -491,10 +496,10 @@ async function editServer(id = "") {
     request("/api/servers"),
   ]);
   if (savedRecord) record = savedRecord;
-  const [basicFields, networkFields, systemFields, operationsFields] = serverFieldGroups.map((group) =>
+  const [basicFields, networkFields, assetFields, systemFields, operationsFields] = serverFieldGroups.map((group) =>
     renderFieldGroup(group.title, group.fields.map((field) => fieldControl(field, record, servers)).join("")));
   openModal(id ? "编辑服务器" : "新增服务器", "server-form", `
-    ${basicFields}${networkFields}${systemFields}
+    ${basicFields}${networkFields}${assetFields}${systemFields}
     <section class="access-method-editor" aria-labelledby="access-method-heading">
       <div class="section-heading"><div><h3 id="access-method-heading">访问方式</h3><p>一台服务器可以保存多个 SSH、RDP、VNC、WinRM 或 Web Console 连接。凭据会保存到本机 SQLite。</p></div><button class="button button-secondary" id="add-access-method" type="button">新增访问方式</button></div>
       <div id="access-method-list">${(record.access_methods || []).map((method, index) => accessMethodCard(method, index)).join("")}</div>

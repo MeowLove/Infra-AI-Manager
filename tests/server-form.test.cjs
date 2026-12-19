@@ -13,6 +13,8 @@ function serverForm(methods = []) {
   const errorMessage = { hidden: true, scrollIntoView() {} };
   const values = new Map([
     ["name_en", "Save regression"], ["name_zh", "保存回归测试"], ["notes", "Server notes"],
+    ["serial_number", "SN-TEST-123"], ["mac_address", "02:00:00:00:00:01"],
+    ["purchase_warranty_info", "Purchased 2026\nWarranty through 2028"], ["rack_position", "Rack A / U12"],
     ["access_0_host", "192.0.2.40"], ["access_0_password", "test-password"],
   ]);
   const form = {
@@ -79,6 +81,10 @@ for (const id of ["", "srv-existing"]) {
     assert.equal(request.payload.name_en, "Save regression");
     assert.equal(request.payload.name_zh, "保存回归测试");
     assert.equal(request.payload.notes, "Server notes");
+    assert.equal(request.payload.serial_number, "SN-TEST-123");
+    assert.equal(request.payload.mac_address, "02:00:00:00:00:01");
+    assert.equal(request.payload.purchase_warranty_info, "Purchased 2026\nWarranty through 2028");
+    assert.equal(request.payload.rack_position, "Rack A / U12");
     assert.deepEqual(Object.keys(request.payload).filter((key) => key.startsWith("access_")), ["access_methods"]);
     for (const [index, method] of methods.entries()) {
       for (const [key, value] of Object.entries(method)) {

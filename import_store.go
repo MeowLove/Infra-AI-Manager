@@ -148,15 +148,17 @@ func insertServerIfNew(ctx context.Context, tx *sql.Tx, server Server) (bool, er
 		server.Status = "在用"
 	}
 	result, err := tx.ExecContext(ctx, `INSERT INTO servers (
-		id, name_en, name_zh, status, type, purpose, primary_ip_type, owner, provider, region, host_server_id,
+		id, name_en, name_zh, status, type, purpose, primary_ip_type, owner, provider, region, rack_position,
+		serial_number, mac_address, purchase_warranty_info, host_server_id,
 		public_ipv4, public_ipv6, private_ip,
 		operating_system, os_version, cpu, cpu_model, memory_mb, disk_gb, backup_location, last_verified, notes,
 		created_at, updated_at
-	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''),
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''),
 		?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	ON CONFLICT(id) DO NOTHING`,
 		server.ID, server.NameEn, server.NameZh, server.Status, server.Type, server.Purpose, server.PrimaryIPType, server.Owner, server.Provider,
-		server.Region, server.HostServerID, server.PublicIPv4, server.PublicIPv6, server.PrivateIP,
+		server.Region, server.RackPosition, server.SerialNumber, server.MACAddress, server.PurchaseWarrantyInfo, server.HostServerID,
+		server.PublicIPv4, server.PublicIPv6, server.PrivateIP,
 		server.OperatingSystem, server.OSVersion, server.CPU, server.CPUModel, server.MemoryMB, server.DiskGB,
 		server.BackupLocation, server.LastVerified, server.Notes, now, now,
 	)
