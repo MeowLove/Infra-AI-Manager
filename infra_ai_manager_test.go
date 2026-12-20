@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -286,6 +287,152 @@ func TestMCPAuthorizationScopesAndRevocation(t *testing.T) {
 	}
 	if _, err := mcp.callTool(context.Background(), allowedParams); err == nil {
 		t.Fatal("revoked authorization remained usable")
+	}
+}
+
+func TestMCPAuthorizationDuration(t *testing.T) {
+	store, _ := openTestStore(t)
+	server := saveTestServer(t, store, Server{ID: "srv-duration", NameEn: "duration-server", NameZh: "时长测试", PrimaryIPType: "ipv4"})
+	now := time.Now().UTC().Truncate(time.Second)
+	selection := mcpAuthorizationSelection{ServerIDs: []string{server.ID}}
+	authorization, err := store.createMCPAuthorization(context.Background(), mcpCodeHash("default-duration"), now, selection)
+	if err != nil || !authorization.ExpiresAt.Equal(now.Add(15*time.Minute)) {
+		t.Fatalf("default authorization expiry = %v, error = %v", authorization.ExpiresAt, err)
+	}
+	for _, minutes := range []int{10, 15, 60, 73, 360, 720, -1, 0, 9, 721, int(^uint(0) >> 1)} {
+		selection.DurationMinutes = &minutes
+		authorization, err := store.createMCPAuthorization(context.Background(), mcpCodeHash(time.Duration(minutes).String()), now, selection)
+		if minutes < 10 || minutes > 720 {
+			if !errors.Is(err, errInvalidMCPAuthorizationDuration) {
+				t.Errorf("duration %d error = %v", minutes, err)
+			}
+			continue
+		}
+		if err != nil || !authorization.ExpiresAt.Equal(now.Add(time.Duration(minutes)*time.Minute)) {
+			t.Errorf("duration %d expiry = %v, error = %v", minutes, authorization.ExpiresAt, err)
+		}
+		id, expires, err := store.verifyMCPAuthorization(context.Background(), mcpCodeHash(time.Duration(minutes).String()), now.Add(time.Minute))
+		if err != nil || id != authorization.ID || !expires.Equal(authorization.ExpiresAt) {
+			t.Errorf("duration %d verification changed expiry or failed: %v", minutes, err)
+		}
+		if err := store.checkMCPAuthorizationScope(context.Background(), authorization.ID, authorization.ExpiresAt.Add(-time.Second), "server", server.ID); err != nil {
+			t.Errorf("duration %d expired early: %v", minutes, err)
+		}
+		if err := store.checkMCPAuthorizationScope(context.Background(), authorization.ID, authorization.ExpiresAt, "server", server.ID); err == nil {
+			t.Errorf("duration %d accepted a credential read at expiry", minutes)
+		}
+	}
+}
+
+func TestMCPAuthorizationCleanup(t *testing.T) {
+	for _, trigger := range []string{"cleanup", "generation", "failed generation"} {
+		t.Run(trigger, func(t *testing.T) {
+			store, _ := openTestStore(t)
+			ctx := context.Background()
+			server := saveTestServer(t, store, Server{ID: "srv-cleanup", NameEn: "cleanup-server", NameZh: "清理测试", PrimaryIPType: "ipv4"})
+			application, err := store.SaveApplication(ctx, Application{ID: "app-cleanup", Name: "cleanup-app"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			now := time.Now().UTC().Truncate(time.Second)
+			selection := mcpAuthorizationSelection{ServerIDs: []string{server.ID}, ApplicationIDs: []string{application.ID}}
+			active, err := store.createMCPAuthorization(ctx, mcpCodeHash("active-cleanup"), now, selection)
+			if err != nil {
+				t.Fatal(err)
+			}
+			expired, err := store.createMCPAuthorization(ctx, mcpCodeHash("expired-cleanup"), now.Add(-15*time.Minute), selection)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if id, _, err := store.verifyMCPAuthorization(ctx, mcpCodeHash("expired-cleanup"), now); err != nil || id != "" {
+				t.Fatalf("expired authorization verification error = %v", err)
+			}
+			if err := store.checkMCPAuthorizationScope(ctx, expired.ID, now, "server", server.ID); err == nil {
+				t.Fatal("expired authorization allowed a credential read before cleanup")
+			}
+			listed, err := store.listMCPAuthorizations(ctx, now)
+			if err != nil || len(listed) != 1 || listed[0].ID != active.ID {
+				t.Fatalf("active authorization listing failed: %v", err)
+			}
+			if err := store.cleanupExpiredMCPAuthorizations(ctx, now.Add(-time.Second)); err != nil {
+				t.Fatal(err)
+			}
+			var count int
+			if err := store.DB.QueryRow(`SELECT COUNT(*) FROM mcp_authorizations`).Scan(&count); err != nil || count != 2 {
+				t.Fatalf("cleanup removed an authorization before expiry: count %d, error %v", count, err)
+			}
+			wantExpired := 0
+			switch trigger {
+			case "cleanup":
+				if err := store.cleanupExpiredMCPAuthorizations(ctx, now); err != nil {
+					t.Fatal(err)
+				}
+			case "generation":
+				if _, err := store.createMCPAuthorization(ctx, mcpCodeHash("new-cleanup"), now, selection); err != nil {
+					t.Fatal(err)
+				}
+			case "failed generation":
+				selection.ServerIDs = []string{"missing-server"}
+				if _, err := store.createMCPAuthorization(ctx, mcpCodeHash("failed-cleanup"), now, selection); !errors.Is(err, ErrNotFound) {
+					t.Fatalf("invalid scope error = %v", err)
+				}
+				wantExpired = 1
+			}
+			for _, table := range []string{"mcp_authorizations", "mcp_authorized_servers", "mcp_authorized_applications"} {
+				column := "authorization_id"
+				if table == "mcp_authorizations" {
+					column = "id"
+				}
+				query := `SELECT COUNT(*) FROM ` + table + ` WHERE ` + column + ` = ?`
+				if err := store.DB.QueryRow(query, expired.ID).Scan(&count); err != nil || count != wantExpired {
+					t.Errorf("%s expired row count = %d, want %d, error = %v", table, count, wantExpired, err)
+				}
+				if err := store.DB.QueryRow(query, active.ID).Scan(&count); err != nil || count != 1 {
+					t.Errorf("%s active row count = %d, error = %v", table, count, err)
+				}
+			}
+		})
+	}
+}
+
+func TestMCPAuthorizationAPIDurationValidation(t *testing.T) {
+	store, _ := openTestStore(t)
+	server := saveTestServer(t, store, Server{ID: "srv-api-duration", NameEn: "api-duration", NameZh: "接口时长测试", PrimaryIPType: "ipv4"})
+	handler := newAppHandler(store)
+	for _, duration := range []string{"", "15", "60", "360", "720", "10", "73", "0", "9", "721", "-1", "10.5", `"60"`} {
+		body := `{"server_ids":["` + server.ID + `"]`
+		if duration != "" {
+			body += `,"duration_minutes":` + duration
+		}
+		body += `}`
+		request := httptest.NewRequest(http.MethodPost, "/api/mcp/authorization", strings.NewReader(body))
+		request.RemoteAddr = "127.0.0.1:12345"
+		request.Host = "localhost"
+		request.Header.Set("Content-Type", "application/json")
+		response := httptest.NewRecorder()
+		before := time.Now().Truncate(time.Second)
+		handler.ServeHTTP(response, request)
+		var minutes int
+		invalid := duration != "" && (json.Unmarshal([]byte(duration), &minutes) != nil || minutes < 10 || minutes > 720)
+		if invalid {
+			if response.Code != http.StatusBadRequest {
+				t.Errorf("duration %q status = %d, want 400", duration, response.Code)
+			}
+			continue
+		}
+		if duration == "" {
+			minutes = 15
+		}
+		if response.Code != http.StatusOK {
+			t.Fatalf("duration %q status = %d", duration, response.Code)
+		}
+		var result mcpAuthorization
+		if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+			t.Fatal(err)
+		}
+		if result.ExpiresAt.Before(before.Add(time.Duration(minutes)*time.Minute)) || result.ExpiresAt.After(time.Now().Add(time.Duration(minutes)*time.Minute)) {
+			t.Errorf("duration %q generated an incorrect expiry", duration)
+		}
 	}
 }
 

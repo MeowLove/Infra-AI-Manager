@@ -119,6 +119,9 @@ func runDesktopApp(dataDir, listenAddress string) error {
 		return fmt.Errorf("打开台账失败。可用 -check 检查数据库，或用 -restore 从备份恢复: %w", err)
 	}
 	defer store.DB.Close()
+	if err := store.cleanupExpiredMCPAuthorizations(context.Background(), time.Now()); err != nil {
+		log.Printf("清理过期授权失败: %v", err)
+	}
 	profileDir, err := prepareWebView2Profile(store.DataDir)
 	if err != nil {
 		return err
@@ -143,6 +146,7 @@ func runDesktopApp(dataDir, listenAddress string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go maintainDailyBackups(ctx, store)
+	go maintainMCPAuthorizations(ctx, store)
 	serveErr := make(chan error, 1)
 	go func() {
 		serveErr <- server.Serve(listener)
@@ -193,6 +197,21 @@ func maintainDailyBackups(ctx context.Context, store *Store) {
 		case <-ticker.C:
 			if _, err := store.CreateBackup(ctx, "daily"); err != nil {
 				log.Printf("每日备份未创建: %v", err)
+			}
+		}
+	}
+}
+
+func maintainMCPAuthorizations(ctx context.Context, store *Store) {
+	ticker := time.NewTicker(time.Minute)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if err := store.cleanupExpiredMCPAuthorizations(ctx, time.Now()); err != nil {
+				log.Printf("清理过期授权失败: %v", err)
 			}
 		}
 	}

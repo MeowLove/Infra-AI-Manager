@@ -30,7 +30,7 @@ These exclusions remain in force after authorization.
 | search_servers | Required query | Case-insensitive substring search over fields returned by server operational detail. Sensitive fields and access methods do not participate in matching. |
 | list_applications | Optional server_id | Lists application overview fields. |
 | search_applications | Optional query, optional server_id | Searches all returned application operational-detail fields. Private notes and administrator credentials do not participate in matching. The server filter uses the exact server ID. |
-| unlock_credentials | Required code | Verifies the five-minute code and authorizes this MCP process for the resources in its scope. |
+| unlock_credentials | Required code | Verifies an active desktop code and authorizes this MCP process for its resource scope until the code's expiry time. The user chooses 15 minutes (default), 1 hour, 6 hours, 12 hours, or a custom integer from 10 to 720 minutes at generation. |
 | get_server_access | Required query, optional protocol | Requires a uniquely matched server and a code whose server scope includes it. The query must be an exact server name or ID, or a complete IP address. Private access methods are never returned. |
 | get_application_access | Required query | Requires a uniquely matched application and a code whose application scope includes it. An exact application ID is recommended. |
 

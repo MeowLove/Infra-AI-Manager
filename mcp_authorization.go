@@ -10,7 +10,13 @@ import (
 	"time"
 )
 
-const mcpAuthorizationLifetime = 5 * time.Minute
+const (
+	mcpAuthorizationDefaultMinutes = 15
+	mcpAuthorizationMinMinutes     = 10
+	mcpAuthorizationMaxMinutes     = 720
+)
+
+const deleteExpiredMCPAuthorizations = `DELETE FROM mcp_authorizations WHERE expires_at <= ?`
 
 const mcpAuthorizationSchema = `CREATE TABLE IF NOT EXISTS mcp_authorizations (
 	id TEXT PRIMARY KEY,
@@ -46,12 +52,14 @@ type mcpAuthorizationScope struct {
 }
 
 type mcpAuthorizationSelection struct {
-	Label          string   `json:"label"`
-	ServerIDs      []string `json:"server_ids"`
-	ApplicationIDs []string `json:"application_ids"`
+	Label           string   `json:"label"`
+	ServerIDs       []string `json:"server_ids"`
+	ApplicationIDs  []string `json:"application_ids"`
+	DurationMinutes *int     `json:"duration_minutes,omitempty"`
 }
 
 var errEmptyMCPAuthorizationScope = errors.New("select at least one server or application")
+var errInvalidMCPAuthorizationDuration = errors.New("authorization duration must be an integer from 10 to 720 minutes")
 
 func mcpCodeHash(code string) string {
 	hash := sha256.Sum256([]byte(code))
@@ -62,17 +70,24 @@ func (s *Store) createMCPAuthorization(ctx context.Context, codeHash string, now
 	if len(selection.ServerIDs)+len(selection.ApplicationIDs) == 0 {
 		return mcpAuthorization{}, errEmptyMCPAuthorizationScope
 	}
+	minutes := mcpAuthorizationDefaultMinutes
+	if selection.DurationMinutes != nil {
+		minutes = *selection.DurationMinutes
+	}
+	if minutes < mcpAuthorizationMinMinutes || minutes > mcpAuthorizationMaxMinutes {
+		return mcpAuthorization{}, errInvalidMCPAuthorizationDuration
+	}
 	id, err := newID("auth")
 	if err != nil {
 		return mcpAuthorization{}, err
 	}
-	expires := time.Unix(now.Add(mcpAuthorizationLifetime).Unix(), 0).UTC()
+	expires := time.Unix(now.Add(time.Duration(minutes)*time.Minute).Unix(), 0).UTC()
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return mcpAuthorization{}, err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `DELETE FROM mcp_authorizations WHERE expires_at <= ?`, now.Unix()); err != nil {
+	if _, err := tx.ExecContext(ctx, deleteExpiredMCPAuthorizations, now.Unix()); err != nil {
 		return mcpAuthorization{}, err
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO mcp_authorizations (id, label, code_hash, expires_at) VALUES (?, ?, ?, ?)`,
@@ -107,6 +122,11 @@ func (s *Store) createMCPAuthorization(ctx context.Context, codeHash string, now
 		return mcpAuthorization{}, err
 	}
 	return mcpAuthorization{ID: id, Label: selection.Label, ExpiresAt: expires}, nil
+}
+
+func (s *Store) cleanupExpiredMCPAuthorizations(ctx context.Context, now time.Time) error {
+	_, err := s.DB.ExecContext(ctx, deleteExpiredMCPAuthorizations, now.Unix())
+	return err
 }
 
 func (s *Store) listMCPAuthorizations(ctx context.Context, now time.Time) ([]mcpAuthorization, error) {

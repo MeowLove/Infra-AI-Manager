@@ -64,7 +64,7 @@ RECOMMENDED AGENT WORKFLOW
   1. Call list_servers for a server overview.
   2. Call search_servers with a name, ID, IP or other visible operational field.
   3. Call list_applications for an overview and search_applications for details.
-  4. Ask the user for a five-minute code whose scope includes the requested resource.
+  4. Ask the user for an active desktop code whose scope includes the requested resource.
   5. Call unlock_credentials with that code.
   6. Call get_server_access or get_application_access. For servers, use a full
      hostname, server ID, or complete IP address. Add protocol when needed.
@@ -72,7 +72,7 @@ RECOMMENDED AGENT WORKFLOW
 
 This MCP only reads inventory and credentials. It never opens or executes a
 remote SSH, RDP, VNC, WinRM, or other session. Credential access is authorized
-for five minutes per MCP process.
+until the code's expiry time, measured from generation in the desktop app.
 Private notes, server owner, serial number and purchase/warranty information
 are never exposed. Private access methods cannot be retrieved with any code.
 `

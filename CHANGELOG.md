@@ -1,5 +1,19 @@
 # Release notes · 发布说明
 
+## v1.5.0
+
+### English
+
+- **Authorization duration.** Choose 15 minutes (the default), 1 hour, 6 hours, 12 hours, or a custom integer from 10 to 720 minutes. The validity period starts at generation. Each credential read checks the authorization's expiry time and scope.
+- **Expired authorization cleanup.** The GUI deletes expired database authorizations and their resource scopes at startup, every minute while running, and when generating a new authorization. Codes expire while the GUI is closed. Remaining expired records are cleaned at the next GUI startup.
+- **Upgrade.** v1.5.0 uses SQLite schema 18, shared with v1.1.0 and v1.3.0. Follow the [upgrade instructions](README.md#install-or-upgrade).
+
+### 简体中文
+
+- **授权时长。** 可选择默认的 15 分钟、1 小时、6 小时、12 小时，或输入 10–720 的整数分钟。有效期从生成时开始计算。每次读取凭据都会检查授权到期时间和资源范围。
+- **过期授权清理。** GUI 在启动时、运行期间每分钟以及生成新授权时，删除数据库中的过期授权及其资源范围。GUI 关闭期间授权仍会按时到期，遗留的过期记录在下次启动 GUI 时清理。
+- **升级。** v1.5.0 使用 SQLite 数据库结构版本 18，与 v1.1.0、v1.3.0 一致。详见[升级说明](README_CN.md#安装与升级)。
+
 ## v1.3.0
 
 ### English

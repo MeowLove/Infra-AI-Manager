@@ -117,6 +117,10 @@ func (a *appServer) handleMCPAuthorization(w http.ResponseWriter, r *http.Reques
 			writeError(w, http.StatusBadRequest, "请至少选择一台服务器或一个应用")
 			return
 		}
+		if errors.Is(err, errInvalidMCPAuthorizationDuration) {
+			writeError(w, http.StatusBadRequest, "授权时长须为 10–720 的整数分钟")
+			return
+		}
 		writeStoreError(w, err)
 		return
 	}

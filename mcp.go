@@ -300,7 +300,7 @@ func mcpToolDefinitions() []map[string]any {
 		},
 		{
 			"name":        "unlock_credentials",
-			"description": "Unlock credential queries in this MCP process for five minutes using a short-lived code whose selected server or application scope includes the requested resource. Ask the user for the code first.",
+			"description": "Unlock credential queries in this MCP process until the desktop code's expiry time. The user chooses the duration at generation (default 15 minutes, range 10-720 minutes) and the server or application scope. Ask the user for the code first.",
 			"inputSchema": objectSchema(map[string]any{"code": stringSchema("Short-lived code shown by the desktop app")}, []string{"code"}),
 		},
 		{

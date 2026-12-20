@@ -1,5 +1,5 @@
 param(
-    [string]$Version = 'v1.3.0'
+    [string]$Version = 'v1.5.0'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -26,7 +26,7 @@ $files = @(
     'LICENSE'
 )
 
-if ($Version -ne 'v1.3.0') {
+if ($Version -ne 'v1.5.0') {
     throw 'Update the release documentation and package version before packaging a different version.'
 }
 

@@ -953,7 +953,9 @@ async function renderAIAuthorization() {
           <span class="review-icon" aria-hidden="true"><svg class="icon"><use href="#icon-key"/></svg></span>
           <h3 id="authorization-review-title">生成临时授权</h3>
           <p>Agent 可使用授权码读取所选资源的账号、密码及密钥等凭据。私有访问方式和私密备注始终不会提供给 Agent。</p>
-          <dl class="authorization-facts"><dt>已选范围</dt><dd id="authorization-scope-summary">尚未选择资源</dd><dt>有效时间</dt><dd>生成后 5 分钟</dd><dt>访问控制</dt><dd>随时可以撤销</dd></dl>
+          <dl class="authorization-facts"><dt>已选范围</dt><dd id="authorization-scope-summary">尚未选择资源</dd><dt>访问控制</dt><dd>随时可以撤销</dd></dl>
+          <label class="form-field"><span>授权有效期（从生成时开始）</span><select name="duration" id="authorization-duration"><option value="15" selected>15 分钟</option><option value="60">1 小时</option><option value="360">6 小时</option><option value="720">12 小时</option><option value="custom">自定义分钟</option></select></label>
+          <label class="form-field" id="authorization-custom-duration" hidden><span>自定义分钟（10–720 的整数）</span><input type="number" name="duration_minutes" min="10" max="720" step="1" value="15" disabled></label>
           <label class="form-field"><span>授权用途（选填）</span><input name="label" placeholder="例如，排查应用连接问题" maxlength="80" autocomplete="off"></label>
           <p id="mcp-authorization-error" class="form-error" role="alert" tabindex="-1" hidden></p>
           <button class="button button-primary" id="generate-authorization" type="submit" ${state.authorizationPending ? "disabled" : ""}>${state.authorizationPending ? "正在生成…" : "生成授权码"}</button>
@@ -968,6 +970,15 @@ async function renderAIAuthorization() {
     createMCPAuthorization();
   });
   form.addEventListener("change", updateAuthorizationSelection);
+  document.querySelector("#authorization-duration").addEventListener("change", (event) => {
+    const custom = event.target.value === "custom";
+    const field = document.querySelector("#authorization-custom-duration");
+    const input = field.querySelector("input");
+    field.hidden = !custom;
+    input.disabled = !custom;
+    input.required = custom;
+    if (custom) input.focus();
+  });
   document.querySelector("#authorization-search").addEventListener("input", filterAuthorizationOptions);
   document.querySelectorAll("[data-select-servers]").forEach((button) => button.addEventListener("click", () => {
     document.querySelectorAll('.authorization-option input[name="server_ids"]').forEach((checkbox) => {
@@ -1030,6 +1041,14 @@ async function createMCPAuthorization() {
   const serverIDs = formData.getAll("server_ids");
   const applicationIDs = formData.getAll("application_ids");
   const errorMessage = document.querySelector("#mcp-authorization-error");
+  const duration = formData.get("duration");
+  const durationMinutes = Number(duration === "custom" ? formData.get("duration_minutes") : duration);
+  if (!Number.isInteger(durationMinutes) || durationMinutes < 10 || durationMinutes > 720) {
+    errorMessage.textContent = "授权时长须为 10–720 的整数分钟";
+    errorMessage.hidden = false;
+    errorMessage.focus();
+    return;
+  }
   if (!serverIDs.length && !applicationIDs.length) {
     errorMessage.textContent = "请至少选择一台服务器或一个应用";
     errorMessage.hidden = false;
@@ -1042,7 +1061,7 @@ async function createMCPAuthorization() {
   submitButton.disabled = true;
   submitButton.textContent = "正在生成…";
   try {
-    const result = await request("/api/mcp/authorization", { method: "POST", body: JSON.stringify({ label: formData.get("label"), server_ids: serverIDs, application_ids: applicationIDs }) });
+    const result = await request("/api/mcp/authorization", { method: "POST", body: JSON.stringify({ label: formData.get("label"), server_ids: serverIDs, application_ids: applicationIDs, duration_minutes: durationMinutes }) });
     if (!form.isConnected) {
       notify("授权已生成，可在 AI 授权的有效授权列表中查看和复制。");
       return;
