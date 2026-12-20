@@ -61,6 +61,13 @@ type mcpAuthorizationSelection struct {
 var errEmptyMCPAuthorizationScope = errors.New("select at least one server or application")
 var errInvalidMCPAuthorizationDuration = errors.New("authorization duration must be an integer from 10 to 720 minutes")
 
+var (
+	errMCPAuthorizationRequired        = errors.New("AUTHORIZATION_REQUIRED: This MCP process has not been unlocked. Call unlock_credentials with the existing active code already provided by the user, then retry this credential request once. Each new or restarted MCP process needs its own unlock. Ask the user for an active code only if none is available in this task")
+	errMCPAuthorizationExpired         = errors.New("AUTHORIZATION_EXPIRED: The credential authorization has reached its expiry time. Use another active user-provided code for this resource, or ask the user for a new desktop authorization")
+	errMCPAuthorizationRevoked         = errors.New("AUTHORIZATION_REVOKED: The credential authorization was revoked or removed. Use another active user-provided code for this resource, or ask the user for a replacement desktop authorization")
+	errMCPAuthorizationCodeUnavailable = errors.New("AUTHORIZATION_CODE_UNAVAILABLE: The supplied code could not be verified. It may be incorrect, expired, or revoked. Check that the code matches the one provided by the user. Use another active user-provided code for this resource, or ask the user for an active desktop authorization")
+)
+
 func mcpCodeHash(code string) string {
 	hash := sha256.Sum256([]byte(code))
 	return hex.EncodeToString(hash[:])
@@ -185,34 +192,42 @@ func (s *Store) verifyMCPAuthorization(ctx context.Context, codeHash string, now
 	var id string
 	var expires int64
 	err := s.DB.QueryRowContext(ctx, `SELECT id, expires_at FROM mcp_authorizations
-		WHERE code_hash = ? AND expires_at > ?`, codeHash, now.Unix()).Scan(&id, &expires)
+		WHERE code_hash = ?`, codeHash).Scan(&id, &expires)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", time.Time{}, nil
 	}
 	if err != nil {
 		return "", time.Time{}, fmt.Errorf("read credential authorization; open the updated desktop app to initialize or upgrade the database: %w", err)
 	}
-	return id, time.Unix(expires, 0).UTC(), nil
+	expiresAt := time.Unix(expires, 0).UTC()
+	if !now.Before(expiresAt) {
+		return "", expiresAt, nil
+	}
+	return id, expiresAt, nil
 }
 
 func (s *Store) checkMCPAuthorizationScope(ctx context.Context, authorizationID string, now time.Time, kind, resourceID string) error {
 	var allowed bool
-	err := s.DB.QueryRowContext(ctx, `SELECT
+	var expires int64
+	err := s.DB.QueryRowContext(ctx, `SELECT a.expires_at,
 		CASE ? WHEN 'server' THEN EXISTS (
 			SELECT 1 FROM mcp_authorized_servers WHERE authorization_id = a.id AND server_id = ?
 		) WHEN 'application' THEN EXISTS (
 			SELECT 1 FROM mcp_authorized_applications WHERE authorization_id = a.id AND application_id = ?
 		) ELSE 0 END
-		FROM mcp_authorizations a WHERE a.id = ? AND a.expires_at > ?`,
-		kind, resourceID, resourceID, authorizationID, now.Unix()).Scan(&allowed)
+		FROM mcp_authorizations a WHERE a.id = ?`,
+		kind, resourceID, resourceID, authorizationID).Scan(&expires, &allowed)
 	if errors.Is(err, sql.ErrNoRows) {
-		return errors.New("credential authorization has expired or been revoked. Ask the user for a new desktop code")
+		return errMCPAuthorizationRevoked
 	}
 	if err != nil {
 		return fmt.Errorf("check credential authorization: %w", err)
 	}
+	if now.Unix() >= expires {
+		return errMCPAuthorizationExpired
+	}
 	if !allowed {
-		return fmt.Errorf("this %s is outside the credential authorization scope. Ask the user for a code that includes it", kind)
+		return fmt.Errorf("AUTHORIZATION_SCOPE_MISMATCH: This %s is outside the credential authorization scope. Call unlock_credentials with another active user-provided code that includes this resource, then retry once. Ask the user to authorize this resource if no suitable code is available", kind)
 	}
 	return nil
 }

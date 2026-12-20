@@ -161,9 +161,13 @@ type applicationAccessResult struct {
 }
 
 type credentialUnlockResult struct {
-	Status    string `json:"status"`
-	ExpiresIn string `json:"expires_in"`
+	Status       string `json:"status"`
+	ExpiresIn    string `json:"expires_in"`
+	ExpiresAt    string `json:"expires_at"`
+	Instructions string `json:"instructions"`
 }
+
+const mcpAuthorizationWorkflow = "Authorization applies to this MCP process. For each new Agent session or restarted MCP process, call unlock_credentials with the same active user-provided code. On AUTHORIZATION_REQUIRED, reuse that code and retry the credential request once. Ask the user for a code only if none is available, or the available code cannot authorize the requested resource. The expiry time is fixed at generation. Follow the specific error guidance if a retry fails."
 
 type mcpServer struct {
 	store           *Store
@@ -256,7 +260,7 @@ func (s *mcpServer) handle(ctx context.Context, request mcpRequest) (any, *mcpRP
 			"protocolVersion": version,
 			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
 			"serverInfo":      map[string]string{"name": "infra-ai-manager", "version": appVersion},
-			"instructions":    "Use list_servers, search_servers, or search_applications for inventory metadata. To read credentials, ask the user for a desktop authorization code whose selected scope includes the requested server or application, call unlock_credentials, then call get_server_access or get_application_access.",
+			"instructions":    "Use list_servers, search_servers, or search_applications for inventory metadata. To read credentials, call unlock_credentials with a user-provided desktop code whose scope includes the resource, then call get_server_access or get_application_access. " + mcpAuthorizationWorkflow,
 		}, nil, false
 	case "ping":
 		return map[string]any{}, nil, false
@@ -300,17 +304,17 @@ func mcpToolDefinitions() []map[string]any {
 		},
 		{
 			"name":        "unlock_credentials",
-			"description": "Unlock credential queries in this MCP process until the desktop code's expiry time. The user chooses the duration at generation (default 15 minutes, range 10-720 minutes) and the server or application scope. Ask the user for the code first.",
-			"inputSchema": objectSchema(map[string]any{"code": stringSchema("Short-lived code shown by the desktop app")}, []string{"code"}),
+			"description": "Unlock credential queries until the desktop code's expiry time (default 15 minutes, range 10-720 minutes). Returns expires_at and expires_in. " + mcpAuthorizationWorkflow,
+			"inputSchema": objectSchema(map[string]any{"code": stringSchema("Existing active desktop code provided by the user for this task; reuse it after an MCP restart or in a new Agent session")}, []string{"code"}),
 		},
 		{
 			"name":        "get_server_access",
-			"description": "Return enabled non-private connection methods, usernames and secrets for one uniquely matched server in the authorization scope. Private methods are always excluded, including address matching. Each SSH method includes auth_mode. Provide a full server name, ID or IP. Optionally filter protocol. Requires temporary authorization.",
+			"description": "Return enabled non-private connection methods, usernames and secrets for one uniquely matched server in the authorization scope. Private methods are always excluded, including address matching. Each SSH method includes auth_mode. Provide a full server name, ID or IP. Optionally filter protocol. " + mcpAuthorizationWorkflow,
 			"inputSchema": objectSchema(map[string]any{"query": stringSchema("Full hostname, server ID, or public/private IPv4 or IPv6 address"), "protocol": stringSchema("Optional protocol filter such as SSH, RDP, VNC, Web Console, WinRM, or Other")}, []string{"query"}),
 		},
 		{
 			"name":        "get_application_access",
-			"description": "Return login details for one uniquely matched application whose ID is included in the authorization scope. Prefer the application ID returned by search_applications. Requires temporary authorization.",
+			"description": "Return login details for one uniquely matched application whose ID is included in the authorization scope. Prefer the application ID returned by search_applications. " + mcpAuthorizationWorkflow,
 			"inputSchema": objectSchema(map[string]any{"query": stringSchema("Search by application name, application ID, purpose, URL, or server name. Prefer the application ID from search_applications to identify one result.")}, []string{"query"}),
 		},
 	}
@@ -409,16 +413,22 @@ func (s *mcpServer) callTool(ctx context.Context, raw json.RawMessage) (mcpToolR
 			return mcpToolResult{}, err
 		}
 		if authorizationID == "" {
-			return mcpToolResult{}, errors.New("authorization code is invalid or expired. Generate a new code in the desktop app")
+			if !expiresAt.IsZero() {
+				return mcpToolResult{}, errMCPAuthorizationExpired
+			}
+			return mcpToolResult{}, errMCPAuthorizationCodeUnavailable
 		}
 		s.authorizationMu.Lock()
 		s.authorizationID = authorizationID
 		s.authorizedUntil = expiresAt
 		s.authorizationMu.Unlock()
-		value = credentialUnlockResult{Status: "authorized", ExpiresIn: time.Until(expiresAt).Round(time.Second).String()}
+		value = credentialUnlockResult{
+			Status: "authorized", ExpiresIn: time.Until(expiresAt).Round(time.Second).String(),
+			ExpiresAt: expiresAt.Format(time.RFC3339), Instructions: mcpAuthorizationWorkflow,
+		}
 	case "get_server_access":
-		if !s.credentialsAuthorized() {
-			return mcpToolResult{}, errors.New("credential access is not authorized. Ask the user for the code shown by the desktop app, then call unlock_credentials")
+		if _, err := s.credentialAuthorization(); err != nil {
+			return mcpToolResult{}, err
 		}
 		servers, err := s.store.ListServersByAccessQuery(ctx, args["query"])
 		if err != nil {
@@ -433,8 +443,8 @@ func (s *mcpServer) callTool(ctx context.Context, raw json.RawMessage) (mcpToolR
 		}
 		value = serverAccessMetadata(server, strings.TrimSpace(args["protocol"]))
 	case "get_application_access":
-		if !s.credentialsAuthorized() {
-			return mcpToolResult{}, errors.New("credential access is not authorized. Ask the user for the code shown by the desktop app, then call unlock_credentials")
+		if _, err := s.credentialAuthorization(); err != nil {
+			return mcpToolResult{}, err
 		}
 		query := strings.TrimSpace(args["query"])
 		if query == "" {
@@ -474,19 +484,22 @@ func (s *mcpServer) callTool(ctx context.Context, raw json.RawMessage) (mcpToolR
 	return mcpToolResult{Content: []map[string]string{{"type": "text", "text": string(encoded)}}}, nil
 }
 
-func (s *mcpServer) credentialsAuthorized() bool {
+func (s *mcpServer) credentialAuthorization() (string, error) {
 	s.authorizationMu.Lock()
 	defer s.authorizationMu.Unlock()
-	return time.Now().Before(s.authorizedUntil)
+	if s.authorizationID == "" {
+		return "", errMCPAuthorizationRequired
+	}
+	if !time.Now().Before(s.authorizedUntil) {
+		return "", errMCPAuthorizationExpired
+	}
+	return s.authorizationID, nil
 }
 
 func (s *mcpServer) checkAuthorizationScope(ctx context.Context, kind, resourceID string) error {
-	s.authorizationMu.Lock()
-	authorizationID := s.authorizationID
-	expiresAt := s.authorizedUntil
-	s.authorizationMu.Unlock()
-	if authorizationID == "" || !time.Now().Before(expiresAt) {
-		return errors.New("credential access is not authorized. Ask the user for the code shown by the desktop app, then call unlock_credentials")
+	authorizationID, err := s.credentialAuthorization()
+	if err != nil {
+		return err
 	}
 	return s.store.checkMCPAuthorizationScope(ctx, authorizationID, time.Now(), kind, resourceID)
 }

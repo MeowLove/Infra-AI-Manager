@@ -30,9 +30,25 @@ These exclusions remain in force after authorization.
 | search_servers | Required query | Case-insensitive substring search over fields returned by server operational detail. Sensitive fields and access methods do not participate in matching. |
 | list_applications | Optional server_id | Lists application overview fields. |
 | search_applications | Optional query, optional server_id | Searches all returned application operational-detail fields. Private notes and administrator credentials do not participate in matching. The server filter uses the exact server ID. |
-| unlock_credentials | Required code | Verifies an active desktop code and authorizes this MCP process for its resource scope until the code's expiry time. The user chooses 15 minutes (default), 1 hour, 6 hours, 12 hours, or a custom integer from 10 to 720 minutes at generation. |
+| unlock_credentials | Required code | Verifies an active desktop code and authorizes this MCP process for its resource scope until the code's expiry time. Returns status, expires_in, expires_at (RFC 3339), and instructions. Reuse the same active user-provided code in each new or restarted MCP process. The user chooses 15 minutes (default), 1 hour, 6 hours, 12 hours, or a custom integer from 10 to 720 minutes at generation. |
 | get_server_access | Required query, optional protocol | Requires a uniquely matched server and a code whose server scope includes it. The query must be an exact server name or ID, or a complete IP address. Private access methods are never returned. |
 | get_application_access | Required query | Requires a uniquely matched application and a code whose application scope includes it. An exact application ID is recommended. |
+
+### Authorization recovery
+
+Use a code already provided by the user for the current task. Each MCP process keeps its own unlock state. New Agent sessions and MCP restarts require `unlock_credentials` with that same active code. Unlocking preserves the absolute expiry set when the code was generated.
+
+Tool failures use `isError: true` and a stable prefix in `content[0].text`.
+
+| Prefix | Meaning and next action |
+| --- | --- |
+| AUTHORIZATION_REQUIRED | This process has no unlock state. Unlock with the existing active user-provided code and retry the credential request once. Ask the user for an active code if none is available in this task. |
+| AUTHORIZATION_EXPIRED | The known process deadline or stored authorization has expired. Use another active user-provided code covering the resource, or request a new desktop authorization. |
+| AUTHORIZATION_REVOKED | An authorization previously unlocked by this process was revoked or removed. Use another active user-provided code covering the resource, or request a replacement. |
+| AUTHORIZATION_SCOPE_MISMATCH | The authorization omits this resource. Unlock with another active user-provided code covering it, or ask the user to authorize it. |
+| AUTHORIZATION_CODE_UNAVAILABLE | The submitted code could not be verified. It may be incorrect, expired, or revoked. Verify the submitted value and use another active user-provided code or ask the user for one. Expired and revoked rows are deleted, so their former state may be unavailable during a fresh unlock. |
+
+Follow the specific error guidance if the single recovery attempt fails. Use only codes the user has provided for this task. Keep code values out of logs and error messages.
 
 Credential retrieval also works through the CLI after supplying the desktop
 code:

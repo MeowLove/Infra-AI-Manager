@@ -2,7 +2,7 @@
 
 [简体中文](README_CN.md) · [Downloads](https://github.com/MeowLove/Infra-AI-Manager/releases) · [Release notes](CHANGELOG.md) · [MCP reference](MCP-REFERENCE.md)
 
-**Version documented here: v1.5.0**
+**Version documented here: v1.5.1**
 
 Infra AI Manager is a local inventory for servers, applications, and connection methods. Use the Windows desktop app to manage records and backups. Use the separate MCP executable to query the inventory from Codex, Claude Desktop, or another MCP client.
 
@@ -15,7 +15,7 @@ Infra AI Manager is a local inventory for servers, applications, and connection 
 
 **First install.** Extract the Windows package to a writable local folder. Keep both executables together and start the desktop app. It creates `data/servers.sqlite` beside the executable.
 
-**Upgrade from v1.1.0 or v1.3.0.** These releases and v1.5.0 use SQLite schema 18. Save a backup from **Backups/Restore**, close the desktop app, and stop the MCP process that uses this inventory. Replace both executables in place and retain the data directory. Reopen the GUI to confirm the inventory loads, then restart the MCP client. The app has no automatic migration for other database schemas.
+**Upgrade from v1.1.0, v1.3.0, or v1.5.0.** These releases and v1.5.1 use SQLite schema 18. Save a backup from **Backups/Restore**, close the desktop app, and stop the MCP process that uses this inventory. Replace both executables in place and retain the data directory. Reopen the GUI to confirm the inventory loads, then restart the MCP client. The app has no automatic migration for other database schemas.
 
 **Custom data directory.** Pass the directory containing `servers.sqlite` to the desktop app. Configure MCP to use the same directory.
 
@@ -81,6 +81,8 @@ Restart the AI client after saving the configuration. Run `.\infra-ai-manager-mc
 
 The validity period starts when the code is generated. Unlocking or reading credentials uses the same expiry time. You can revoke an authorization before it expires. A longer duration allows credential reads for a longer period.
 
+Unlock state belongs to each MCP process. A new Agent session or restarted MCP process must call `unlock_credentials` with the same active user-provided code. The unlock response includes the absolute `expires_at` time, remaining `expires_in`, and recovery instructions. On `AUTHORIZATION_REQUIRED`, the Agent should unlock with that existing code and retry the credential request once. It should request a code from the user when none is available for the task, or when the available code cannot authorize the requested resource. Follow the specific error guidance if a retry fails.
+
 The database stores the code hash, expiry time, and resource scopes. The GUI deletes expired authorization records and their scopes at startup, every minute while running, and when generating a new authorization. After the GUI exits, an issued code remains usable until expiry or revocation. MCP checks the expiry time on each credential read. Expired records left while the GUI is closed are cleaned at the next GUI startup. The desktop process retains the copyable code only in memory, so reopening the GUI shows the active authorization's scope and expiry time.
 
 Inventory list and search tools are available without a code and omit credentials. Private access methods and private notes stay in the desktop inventory. Server owner, serial number, purchase and warranty details, and backup location are also excluded from MCP. MCP accesses SQLite in read-only mode. Remote connections and actions require separately authorized tools.
@@ -88,7 +90,7 @@ Inventory list and search tools are available without a code and omit credential
 Suggested instruction for your AI client's rules:
 
 ```text
-When a task requires information about managed servers or applications, use the infra-ai-manager MCP if configured. Retrieve credentials only for resources authorized in the desktop app. Use separately authorized tools for remote sessions or actions.
+When a task requires information about managed servers or applications, use the infra-ai-manager MCP if configured. Retrieve credentials only for resources authorized in the desktop app. In each new MCP process, call unlock_credentials with the active code already provided by the user for this task. On AUTHORIZATION_REQUIRED, reuse that code and retry the credential request once. Follow the specific error guidance if a retry fails. Ask the user for a code when none is available or the available code cannot authorize the requested resource. Use separately authorized tools for remote sessions or actions.
 ```
 
 ## Backups and local data
@@ -124,7 +126,7 @@ node --test tests/*.test.cjs
 .\package-release.ps1
 ```
 
-`build.ps1` runs Go tests for both build tags and writes both executables to `release/`. `package-release.ps1` rebuilds the programs, checks that the MCP version is `v1.5.0`, and creates the ZIP plus its SHA-256 output.
+`build.ps1` runs Go tests for both build tags and writes both executables to `release/`. `package-release.ps1` rebuilds the programs, checks that the MCP version is `v1.5.1`, and creates the ZIP plus its SHA-256 output.
 
 The script packages only the following files at the archive root:
 

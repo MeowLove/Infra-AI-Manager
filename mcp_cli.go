@@ -64,11 +64,19 @@ RECOMMENDED AGENT WORKFLOW
   1. Call list_servers for a server overview.
   2. Call search_servers with a name, ID, IP or other visible operational field.
   3. Call list_applications for an overview and search_applications for details.
-  4. Ask the user for an active desktop code whose scope includes the requested resource.
-  5. Call unlock_credentials with that code.
+  4. Reuse the active desktop code already provided by the user for this task.
+     Ask for a code if none is available for the requested resource.
+  5. Call unlock_credentials with that code in each new or restarted MCP process.
   6. Call get_server_access or get_application_access. For servers, use a full
      hostname, server ID, or complete IP address. Add protocol when needed.
   7. Use the returned details with your own SSH, RDP, VNC, WinRM, or web tools.
+
+On AUTHORIZATION_REQUIRED, call unlock_credentials with the same active user-provided code
+and retry the credential request once. Follow the specific error guidance if
+the retry fails. Unlock responses include expires_at and expires_in.
+AUTHORIZATION_EXPIRED indicates expiry. AUTHORIZATION_REVOKED indicates a
+removed grant. AUTHORIZATION_SCOPE_MISMATCH needs a code covering the resource.
+AUTHORIZATION_CODE_UNAVAILABLE means the submitted code could not be verified.
 
 This MCP only reads inventory and credentials. It never opens or executes a
 remote SSH, RDP, VNC, WinRM, or other session. Credential access is authorized

@@ -1,5 +1,19 @@
 # Release notes · 发布说明
 
+## v1.5.1
+
+### English
+
+- **Agent authorization recovery.** MCP initialization, tool descriptions, unlock responses, and CLI help guide Agents to reuse an existing active user-provided code in each new or restarted MCP process. Recovery retries the credential request once.
+- **Authorization errors.** Distinguish a process awaiting unlock, an expired authorization, a revoked or removed grant, a scope mismatch, and an unverifiable code. Unlock responses include the absolute expiry time and remaining lifetime.
+- **Upgrade.** Uses SQLite schema 18. Replace both executables and restart the MCP client to load the updated Agent guidance. Follow the [upgrade instructions](README.md#install-or-upgrade).
+
+### 简体中文
+
+- **Agent 授权恢复。** MCP 初始化说明、工具描述、解锁返回信息和 CLI 帮助会指导 Agent 在新进程或重启后复用用户已提供且仍有效的授权码。恢复解锁后重试一次凭据请求。
+- **授权错误。** 区分当前进程待解锁、授权到期、授权已撤销或删除、资源范围不符以及授权码无法验证。解锁结果包含绝对到期时间和剩余有效期。
+- **升级。** 使用 SQLite 数据库结构版本 18。替换两个 EXE 并重启 MCP 客户端，以加载更新后的 Agent 指导。详见[升级说明](README_CN.md#安装与升级)。
+
 ## v1.5.0
 
 ### English
