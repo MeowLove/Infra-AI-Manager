@@ -33,6 +33,7 @@
 *.rdp
 *.exe
 *.exe~
+/app_icon_windows_*.syso
 *.log
 *.tmp
 *.bak

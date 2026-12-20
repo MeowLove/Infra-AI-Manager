@@ -119,6 +119,8 @@ The build script writes executables to `release/` inside the repository root, re
 
 Build tags keep the MCP executable independent of WebView2 and the GUI write API.
 
+The build script generates the embedded Windows icon from `web/logo.png` using `go-winres`. Go downloads the pinned tool on the first build if it is missing from the module cache.
+
 ## License
 
 Infra AI Manager is distributed under the GNU General Public License v3.0. See [LICENSE](LICENSE).

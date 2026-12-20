@@ -119,6 +119,8 @@ node --test tests/*.test.cjs
 
 Go 构建标签确保 MCP 程序不依赖 WebView2 和 GUI 写入 API。
 
+构建脚本使用 `go-winres` 从 `web/logo.png` 生成嵌入程序的 Windows 图标。如果模块缓存里没有该工具，Go 会在首次构建时下载固定版本。
+
 ## 许可证
 
 Infra AI Manager 按 GNU GPL v3.0 许可证发布。详见 [LICENSE](LICENSE)。
