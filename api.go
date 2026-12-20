@@ -219,6 +219,8 @@ func (a *appServer) handleAsset(w http.ResponseWriter, r *http.Request) {
 		body, contentType = a.appJS, "text/javascript; charset=utf-8"
 	case "styles.css":
 		body, contentType = a.appCSS, "text/css; charset=utf-8"
+	case "logo.png":
+		body, contentType = appLogo, "image/png"
 	default:
 		http.NotFound(w, r)
 		return

@@ -242,4 +242,12 @@ test("copy connection reads the current form address and mode", () => {
   values.address_mode = "custom";
   click();
   assert.equal(copied, "ssh -p 1022 root@custom.example.test");
+  values.auth_mode = "key";
+  click();
+  assert.equal(copied, 'ssh -i "<私钥路径>" -p 1022 root@custom.example.test');
+  const row = context.serverRow({ access_methods: [{ ...values, primary: true }] });
+  assert.ok(row.includes('data-copy-text="ssh -i &quot;&lt;私钥路径&gt;&quot; -p 1022 root@custom.example.test"'));
+  values.auth_mode = "password_and_key";
+  click();
+  assert.equal(copied, "ssh -p 1022 root@custom.example.test");
 });

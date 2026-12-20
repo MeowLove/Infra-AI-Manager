@@ -7,8 +7,11 @@ import (
 	"io/fs"
 )
 
-//go:embed web/*
+//go:embed web/index.html web/app.js web/styles.css
 var webFiles embed.FS
+
+//go:embed web/logo.png
+var appLogo string
 
 func loadWebAssets() (string, string, string, error) {
 	assets, err := fs.Sub(webFiles, "web")

@@ -2,7 +2,7 @@
 
 Infra AI Manager is a local inventory for servers, applications, and connection methods. A Windows desktop application manages records and backups. A separate, read-only MCP server lets Codex, Claude, and other AI agents search inventory data and retrieve credentials after a short-lived user authorization.
 
-Current application version: **v1.1.0**.
+Current application version: **v1.3.0**.
 
 [简体中文](README_CN.md)
 
@@ -74,6 +74,8 @@ Choose public IPv4, public IPv6, or private IP as the server's primary IP type. 
 For each new server, select its primary IP type explicitly. Connections can follow that address with **Server primary IP** or keep a separate target with **Custom address**. The selected primary address must be valid for its type.
 
 When adding a connection, Windows suggests RDP on port 3389. Other operating systems suggest SSH on port 22. You can select any supported protocol. Changing the operating system preserves existing connection protocols. IPv6 endpoints include brackets where the connection format requires them.
+
+Each connection method can import a local file into either key field and export the current contents of that field. Select **Save Server** to keep imported keys in the inventory. The private key export contains only the private key field. For key-only SSH, the displayed and copied commands include `-i "<私钥路径>"`. Replace the placeholder with the path to your local private key file before running the command.
 
 ### WebView2 storage
 

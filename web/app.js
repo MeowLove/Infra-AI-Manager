@@ -408,7 +408,7 @@ function serverRow(server) {
   return `<tr>
     <td><strong>${escapeHTML(server.name_en)}</strong>${server.name_zh ? `<small>${escapeHTML(server.name_zh)}</small>` : ""}<small class="mono">${escapeHTML(server.id)}</small></td>
     <td>${statusChip(server.status)}</td>
-    <td class="connection-cell"><span class="mono connection-summary">${escapeHTML(primaryCommand || "未设置首选连接")}</span>${primary ? `<small>${escapeHTML(primary.protocol)}${primaryAuthMode ? ` · ${escapeHTML(primaryAuthMode)}` : ""}${methods ? ` · ${escapeHTML(methods)}` : ""}</small>` : ""}</td>
+    <td class="connection-cell"><span class="mono connection-summary">${escapeHTML(primaryCommand || "未设置首选连接")}</span>${primary ? `<small>${escapeHTML(primary.protocol)}${primaryAuthMode ? ` · ${escapeHTML(primaryAuthMode)}` : ""}${methods ? ` · ${escapeHTML(methods)}` : ""}</small>` : ""}${primaryCommand && isSSHKeyOnly(primary) ? `<small>${escapeHTML(sshKeyPathHint)}</small>` : ""}</td>
     <td class="mono">${escapeHTML(address)}</td>
     <td>${escapeHTML(server.purpose || "—")}<small>${escapeHTML(server.type || "未标记类型")}</small></td>
     <td>${escapeHTML(server.operating_system || "—")}<small>${escapeHTML(server.os_version || "")}</small></td>
@@ -421,6 +421,12 @@ const sshAuthModeLabels = {
   key: "仅密钥",
   password_and_key: "密码 + 密钥",
 };
+
+const sshKeyPathHint = "请将 <私钥路径> 替换为本机私钥文件的路径。";
+
+function isSSHKeyOnly(method) {
+  return method?.protocol === "SSH" && method.auth_mode === "key";
+}
 
 function statusChip(status) {
   const active = status === "在用" || status === "运行中";
@@ -545,6 +551,20 @@ async function editServer(id = "") {
 
 const accessProtocols = ["SSH", "RDP", "VNC", "WinRM", "Web Console", "Other"];
 
+function keyField(name, label, content = "", rows, filename) {
+  return `<div class="form-field field-wide" data-key-field>
+    <div class="key-field-header">
+      <label for="${name}">${label}</label>
+      <div class="key-field-actions">
+        <button class="text-button" type="button" data-import-key aria-label="导入${label}">导入</button>
+        <button class="text-button" type="button" data-export-key="${filename}" aria-label="导出${label}" ${content.trim() ? "" : "disabled"}>导出</button>
+        <input type="file" hidden>
+      </div>
+    </div>
+    <textarea id="${name}" name="${name}" rows="${rows}" spellcheck="false">\n${escapeHTML(content)}</textarea>
+  </div>`;
+}
+
 function accessMethodCard(method = {}, index) {
   const value = (name) => escapeHTML(method[name] ?? "");
   const selectedProtocol = method.protocol || "SSH";
@@ -568,8 +588,8 @@ function accessMethodCard(method = {}, index) {
       <label class="form-field"><span>启用</span><input name="access_${index}_enabled" type="checkbox" ${method.enabled !== false ? "checked" : ""}></label>
       <label class="form-field"><span>首选方式</span><input name="access_${index}_primary" type="checkbox" ${method.primary ? "checked" : ""}></label>
       <label class="form-field field-wide private-access-option"><span><input name="access_${index}_is_private" type="checkbox" ${method.is_private ? "checked" : ""}> 私有访问方式</span><small class="form-note">整条访问方式永不提供给 Agent，包括地址、账号、密码、密钥和备注。临时授权也不会放行。</small></label>
-      <label class="form-field field-wide"><span>公钥</span><textarea name="access_${index}_public_key" rows="2">${value("public_key")}</textarea></label>
-      <label class="form-field field-wide"><span>私钥</span><textarea name="access_${index}_private_key" rows="3">${value("private_key")}</textarea></label>
+      ${keyField(`access_${index}_public_key`, "公钥", method.public_key ?? "", 2, "public_key.pub")}
+      ${keyField(`access_${index}_private_key`, "私钥", method.private_key ?? "", 3, "private_key")}
       <label class="form-field"><span>私钥口令</span><div class="secret-control"><input name="access_${index}_key_passphrase" type="password" value="${value("key_passphrase")}" autocomplete="off"><button class="secret-action" type="button" data-secret-action="toggle" data-secret-name="access_${index}_key_passphrase">显示</button><button class="secret-action" type="button" data-secret-action="copy" data-secret-name="access_${index}_key_passphrase">复制</button></div></label>
       <label class="form-field field-wide"><span>备注</span><textarea name="access_${index}_notes" rows="2">${value("notes")}</textarea></label>
       <p class="form-note field-wide" data-address-preview></p>
@@ -602,7 +622,7 @@ function connectionCommand(method = {}, server = {}) {
   const bareHost = host.replace(/^\[(.*)\]$/, "$1");
   const endpointHost = bareHost.includes(":") ? `[${bareHost}]` : bareHost;
   switch (method.protocol) {
-    case "SSH": return `ssh${port ? ` -p ${port}` : ""} ${username ? `${username}@` : ""}${bareHost}`;
+    case "SSH": return `ssh${isSSHKeyOnly(method) ? ' -i "<私钥路径>"' : ""}${port ? ` -p ${port}` : ""} ${username ? `${username}@` : ""}${bareHost}`;
     case "RDP": return `mstsc /v:${endpointHost}${port ? `:${port}` : ""}`;
     case "VNC": return `vnc://${endpointHost}${port ? `:${port}` : ""}`;
     case "WinRM": return `Enter-PSSession -ComputerName ${bareHost}${port ? ` -Port ${port}` : ""}`;
@@ -676,6 +696,7 @@ function collectAccessMethods(form) {
 
 function bindAccessMethodActions(card) {
   updateAccessAddressPreview(card);
+  card.querySelectorAll("[data-key-field]").forEach(bindKeyField);
   const privacy = card.querySelector('[name$="_is_private"]');
   privacy?.addEventListener?.("change", () => {
     card.querySelector("[data-private-badge]").hidden = !privacy.checked;
@@ -690,8 +711,9 @@ function bindAccessMethodActions(card) {
   card.querySelector("[data-copy-connection]")?.addEventListener("click", () => {
     const value = (suffix) => card.querySelector(`[name$="_${suffix}"]`)?.value || "";
     const server = serverAddressFields(card.closest("form"));
-    const command = connectionCommand({ protocol: value("protocol"), address_mode: value("address_mode"), host: value("host"), port: value("port"), username: value("username") }, server);
-    if (command) copyText(command);
+    const method = Object.fromEntries(["protocol", "auth_mode", "address_mode", "host", "port", "username"].map((field) => [field, value(field)]));
+    const command = connectionCommand(method, server);
+    if (command) copyText(command, isSSHKeyOnly(method) ? `已复制。${sshKeyPathHint}` : undefined);
     else notify("请先补全有效的连接地址", true);
   });
   card.querySelectorAll("[data-copy-input]").forEach((button) => button.addEventListener("click", () => {
@@ -699,6 +721,59 @@ function bindAccessMethodActions(card) {
     if (input?.value) copyText(input.value);
     else notify("当前没有可复制的内容", true);
   }));
+}
+
+function bindKeyField(field) {
+  const key = field.querySelector("textarea");
+  const fileInput = field.querySelector('input[type="file"]');
+  const importButton = field.querySelector("[data-import-key]");
+  const exportButton = field.querySelector("[data-export-key]");
+  key.addEventListener("input", () => { exportButton.disabled = !key.value.trim(); });
+  importButton.addEventListener("click", () => fileInput.click());
+  fileInput.addEventListener("change", async () => {
+    const file = fileInput.files[0];
+    fileInput.value = "";
+    if (!file) return;
+    const previousValue = key.value;
+    importButton.disabled = true;
+    try {
+      const content = await file.text();
+      if (!content.trim()) {
+        notify("所选文件没有可导入的内容", true);
+        return;
+      }
+      if (!field.isConnected || !modal.open || key.value !== previousValue) return;
+      key.value = content;
+      key.dispatchEvent(new Event("input", { bubbles: true }));
+    } catch {
+      notify("无法读取密钥文件", true);
+    } finally {
+      importButton.disabled = false;
+    }
+  });
+  exportButton.addEventListener("click", () => exportKey(key.value, exportButton.dataset.exportKey));
+}
+
+async function exportKey(content, filename) {
+  if (!content.trim()) return;
+  try {
+    if (typeof window.showSaveFilePicker === "function") {
+      const file = await window.showSaveFilePicker({ suggestedName: filename });
+      const writer = await file.createWritable();
+      await writer.write(content);
+      await writer.close();
+      notify("密钥文件已导出");
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([content], { type: "application/octet-stream" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (error) {
+    if (error.name !== "AbortError") notify("无法保存密钥文件", true);
+  }
 }
 
 function bindSSHAuthVisibility(card) {
@@ -713,14 +788,14 @@ function bindSSHAuthVisibility(card) {
   });
 }
 
-async function copyText(value) {
+async function copyText(value, successMessage = "已复制到剪贴板") {
   if (!value) {
     notify("当前没有可复制的内容", true);
     return;
   }
   try {
     await navigator.clipboard.writeText(value);
-    notify("已复制到剪贴板");
+    notify(successMessage);
   } catch {
     notify("复制失败，请检查桌面应用的剪贴板权限", true);
   }
