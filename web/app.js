@@ -1,7 +1,149 @@
 "use strict";
 
+const localeOptions = [
+  ["zh-Hans", "中文"],
+  ["en", "English"],
+  ["ru", "Русский"],
+];
+const localeCookieName = "infra-ai-manager-locale";
+const localeCatalog = {
+  en: {
+    "主导航": "Main navigation", "本地基础设施台账": "Local infrastructure inventory", "工作空间": "Workspace", "功能页面": "Workspace pages", "服务器": "Servers", "应用": "Applications", "AI 授权": "AI authorization", "备份/恢复": "Backup / restore", "本地工作空间": "Local workspace", "数据保存在此设备": "Data stays on this device", "正在连接": "Connecting", "基础设施工作台": "Infrastructure workspace", "台账概况": "Inventory overview", "服务器总数": "Total servers", "应用总数": "Total applications", "最近备份": "Latest backup", "台账与备份以明文保存。MCP 默认可读取非敏感信息，读取账号和密码需要临时授权。": "Inventory and backups are stored as plain text. MCP can read non-sensitive information by default. Credentials require temporary authorization.", "未保存内容": "Unsaved changes", "放弃未保存的更改？": "Discard unsaved changes?", "已填写的内容将会丢失。你可以继续编辑，或确认放弃这些更改。": "Your changes will be lost. Continue editing or discard them.", "继续编辑": "Continue editing", "放弃更改": "Discard changes",
+    "新增服务器": "Add server", "新增应用": "Add application", "生成授权码": "Generate code", "立即备份": "Back up now", "集中管理服务器、连接方式与部署信息。": "Manage servers, access methods, and deployment information.", "关联基础设施，整理应用访问与部署信息。": "Organize application access and deployment information with infrastructure links.", "选择资源，为当前 Agent 开放短时凭据访问。": "Select resources to grant the current agent temporary credential access.", "保存台账快照，管理数据恢复与本地存储。": "Save inventory snapshots and manage recovery and local storage.", "尚无备份": "No backups yet", "本机服务已连接": "Local service connected", "连接失败": "Connection failed", "读取失败": "Read failed", "搜索": "Search", "筛选": "Filter", "排序": "Sort", "全部": "All", "状态": "Status", "类型": "Type", "服务商": "Provider", "地区 / 机房": "Region / facility", "机柜位置": "Rack position", "英文名称": "English name", "中文名称": "Chinese name", "操作系统": "Operating system", "最近更新": "Last updated", "用途": "Purpose", "序列号": "Serial number", "MAC 地址": "MAC address", "采购与保修": "Purchase and warranty", "公网 IPv4": "Public IPv4", "公网 IPv6": "Public IPv6", "内网 IP": "Private IP", "系统": "System", "系统版本": "System version", "负责人": "Owner", "名称、IP、序列号、MAC、位置或用途": "Name, IP, serial number, MAC, location, or purpose", "暂无服务器": "No servers", "导入现有 Excel 台账，或新增第一台服务器。": "Import an existing Excel inventory or add the first server.", "所属服务器": "Server", "部署方式": "Deployment mode", "应用名称": "Application name", "服务器英文名": "Server English name", "服务器中文名": "Server Chinese name", "访问地址": "Access address", "端口": "Port", "所属服务器 ID": "Server ID", "平台 / 镜像版本": "Platform / image version", "名称、用途、地址、端口或服务器": "Name, purpose, address, port, or server", "暂无应用": "No applications", "可以新增应用并关联服务器。": "Add an application and link it to a server.", "未关联服务器": "No linked server", "未填写": "Not specified", "降序": "Descending", "升序": "Ascending", "按": "Sort by", "当前": "Current", "切换为": "Switch to", "清除全部": "Clear all", "访问方式": "Access method", "没有匹配项": "No matches", "请调整搜索词、筛选条件，或点击清除全部。": "Adjust the search or filters, or clear all.", "服务器清单": "Server inventory", "输入即搜索，可组合筛选并调整排序。": "Type to search, combine filters, and change sorting.", "首选连接": "Primary connection", "IP 地址": "IP address", "操作": "Actions", "认证方式未指定": "Authentication method not specified", "未设置首选连接": "No primary connection", "未标记类型": "Type not set", "复制首选连接信息": "Copy primary connection details", "复制连接": "Copy connection", "详情 / 编辑": "Details / edit", "删除": "Delete", "仅密码": "Password only", "仅密钥": "Key only", "密码 + 密钥": "Password + key", "基本信息": "Basic information", "服务器名称（英文）": "Server name (English)", "服务器名称（中文）": "Server name (Chinese)", "维护中": "Maintenance", "已停用": "Disabled", "已销毁": "Decommissioned", "未知": "Unknown", "在用": "Active", "运行中": "Running", "云服务器": "Cloud server", "物理服务器": "Physical server", "虚拟机": "Virtual machine", "网络设备": "Network device", "个人电脑": "Personal computer", "其他": "Other", "主要 IP 类型": "Primary IP type", "地址与位置": "Address and location", "宿主服务器": "Host server", "资产信息": "Asset information", "采购与保修信息": "Purchase and warranty information", "系统与资源": "System and resources", "CPU 型号": "CPU model", "CPU 核心数": "CPU cores", "内存（MB）": "Memory (MB)", "磁盘（GB）": "Disk (GB)", "运维补充": "Operations notes", "备份位置": "Backup location", "最后核验日期": "Last verified", "备注": "Notes", "私密备注": "Private notes", "无": "None", "请选择": "Select", "显示": "Show", "隐藏": "Hide", "复制": "Copy", "编辑服务器": "Edit server", "新增访问方式": "Add access method", "取消": "Cancel", "保存服务器": "Save server", "保存中…": "Saving…", "服务器已保存": "Server saved", "导入": "Import", "导出": "Export", "首选": "Primary", "公钥": "Public key", "私钥": "Private key", "私有 · MCP 不可见": "Private · hidden from MCP", "复制账号": "Copy username", "复制密码": "Copy password", "协议": "Protocol", "SSH 认证方式": "SSH authentication", "地址来源": "Address source", "使用服务器主要 IP": "Use server primary IP", "自定义地址": "Custom address", "自定义地址": "Custom address", "用户名": "Username", "密码": "Password", "域 / 工作组": "Domain / workgroup", "启用": "Enabled", "首选方式": "Primary method", "私有访问方式": "Private access method", "私钥口令": "Key passphrase", "复制失败，请检查桌面应用的剪贴板权限": "Copy failed. Check desktop clipboard permissions.", "应用清单": "Application inventory", "输入即搜索，可按状态、所属服务器和部署方式组合筛选。": "Type to search, then filter by status, server, or deployment mode.", "未关联": "Unlinked", "域名 / 访问地址": "Domain / access URL", "对外端口": "Public port", "管理员凭据": "Administrator credentials", "应用管理员账号": "Application admin username", "应用管理员密码": "Application admin password", "部署信息": "Deployment information", "数据目录": "Data directory", "配置目录": "Configuration directory", "数据库 / 关键依赖": "Database / key dependencies", "备份方式": "Backup method", "自动更新": "Automatic updates", "部署脚本 / 运行手册": "Deployment script / runbook", "编辑应用": "Edit application", "保存应用": "Save application", "应用已保存": "Application saved", "删除应用记录吗？删除前会自动创建备份。": "Delete this application record? A backup is created first.", "应用已删除，删除前备份已创建": "Application deleted. A pre-delete backup was created.", "暂无备份": "No backups", "SQLite 备份": "SQLite backups", "每日保留最近 14 份；删除记录前会另建手动备份。": "Daily backups keep the latest 14 files. A manual backup is created before deleting records.", "文件": "File", "创建时间": "Created", "大小": "Size", "恢复说明": "Recovery notes", "WebView2 存储": "WebView2 storage", "正在统计占用…": "Calculating usage…", "查找资源": "Find resources", "搜索资源名称或 ID": "Search resource name or ID", "全选": "Select all", "反选": "Invert selection", "生成临时授权": "Generate temporary authorization", "当前有效授权": "Current authorizations", "撤销": "Revoke", "确认撤销": "Confirm revoke", "授权已撤销": "Authorization revoked", "每日": "Daily", "手动": "Manual", "下载": "Download", "预览结果": "Preview", "名称": "Name", "来源 ID": "Source ID", "取消预览": "Cancel preview", "确认导入": "Confirm import", "导入完成": "Import complete", "工作簿数据已导入": "Workbook data imported", "未保存": "Unsaved", "展开": "Expand", "关闭": "Close", "还原": "Restore", "隐藏": "Hide",
+  },
+  ru: {
+    "主导航": "Основная навигация", "本地基础设施台账": "Локальный реестр инфраструктуры", "工作空间": "Рабочая область", "功能页面": "Разделы", "服务器": "Серверы", "应用": "Приложения", "AI 授权": "Авторизация AI", "备份/恢复": "Резервное копирование / восстановление", "本地工作空间": "Локальная рабочая область", "数据保存在此设备": "Данные хранятся на этом устройстве", "正在连接": "Подключение", "基础设施工作台": "Рабочая область инфраструктуры", "台账概况": "Обзор реестра", "服务器总数": "Всего серверов", "应用总数": "Всего приложений", "最近备份": "Последняя резервная копия", "台账与备份以明文保存。MCP 默认可读取非敏感信息，读取账号和密码需要临时授权。": "Реестр и резервные копии хранятся в открытом виде. MCP по умолчанию читает несекретные данные. Для учетных данных нужна временная авторизация.", "未保存内容": "Несохраненные изменения", "放弃未保存的更改？": "Отменить несохраненные изменения?", "已填写的内容将会丢失。你可以继续编辑，或确认放弃这些更改。": "Введенные изменения будут потеряны. Продолжить редактирование или отменить изменения?", "继续编辑": "Продолжить редактирование", "放弃更改": "Отменить изменения",
+    "新增服务器": "Добавить сервер", "新增应用": "Добавить приложение", "生成授权码": "Создать код", "立即备份": "Создать резервную копию", "集中管理服务器、连接方式与部署信息。": "Управляйте серверами, способами доступа и сведениями о развертывании.", "关联基础设施，整理应用访问与部署信息。": "Связывайте приложения с инфраструктурой и храните сведения о доступе и развертывании.", "选择资源，为当前 Agent 开放短时凭据访问。": "Выберите ресурсы для временного доступа агента к учетным данным.", "保存台账快照，管理数据恢复与本地存储。": "Сохраняйте снимки реестра и управляйте восстановлением и локальным хранилищем.", "尚无备份": "Резервных копий пока нет", "本机服务已连接": "Локальная служба подключена", "连接失败": "Ошибка подключения", "读取失败": "Ошибка чтения", "搜索": "Поиск", "筛选": "Фильтр", "排序": "Сортировка", "全部": "Все", "状态": "Статус", "类型": "Тип", "服务商": "Поставщик", "地区 / 机房": "Регион / площадка", "机柜位置": "Позиция в стойке", "英文名称": "Название на английском", "中文名称": "Название на китайском", "操作系统": "Операционная система", "最近更新": "Последнее изменение", "用途": "Назначение", "序列号": "Серийный номер", "MAC 地址": "MAC-адрес", "采购与保修": "Покупка и гарантия", "公网 IPv4": "Публичный IPv4", "公网 IPv6": "Публичный IPv6", "内网 IP": "Внутренний IP", "系统": "Система", "系统版本": "Версия системы", "负责人": "Ответственный", "暂无服务器": "Нет серверов", "暂无应用": "Нет приложений", "所属服务器": "Сервер", "部署方式": "Способ развертывания", "应用名称": "Название приложения", "访问地址": "Адрес доступа", "端口": "Порт", "操作": "Действия", "首选连接": "Основное подключение", "IP 地址": "IP-адрес", "复制连接": "Копировать подключение", "详情 / 编辑": "Подробности / изменить", "删除": "Удалить", "基本信息": "Основная информация", "维护中": "На обслуживании", "已停用": "Отключен", "已销毁": "Удален", "未知": "Неизвестно", "在用": "Активен", "运行中": "Работает", "云服务器": "Облачный сервер", "物理服务器": "Физический сервер", "虚拟机": "Виртуальная машина", "网络设备": "Сетевое устройство", "个人电脑": "Персональный компьютер", "其他": "Другое", "主要 IP 类型": "Основной тип IP", "地址与位置": "Адрес и расположение", "宿主服务器": "Сервер-хост", "资产信息": "Сведения об активе", "采购与保修信息": "Покупка и гарантия", "系统与资源": "Система и ресурсы", "CPU 型号": "Модель CPU", "CPU 核心数": "Ядра CPU", "内存（MB）": "Память (МБ)", "磁盘（GB）": "Диск (ГБ)", "运维补充": "Дополнительные сведения", "备份位置": "Расположение резервных копий", "最后核验日期": "Дата проверки", "备注": "Примечания", "私密备注": "Приватные примечания", "无": "Нет", "请选择": "Выберите", "显示": "Показать", "隐藏": "Скрыть", "复制": "Копировать", "编辑服务器": "Изменить сервер", "新增访问方式": "Добавить способ доступа", "取消": "Отмена", "保存服务器": "Сохранить сервер", "保存中…": "Сохранение…", "服务器已保存": "Сервер сохранен", "导入": "Импорт", "导出": "Экспорт", "首选": "Основной", "公钥": "Открытый ключ", "私钥": "Закрытый ключ", "私有 · MCP 不可见": "Приватный · скрыт от MCP", "复制账号": "Копировать имя пользователя", "复制密码": "Копировать пароль", "协议": "Протокол", "SSH 认证方式": "Аутентификация SSH", "地址来源": "Источник адреса", "使用服务器主要 IP": "Использовать основной IP сервера", "自定义地址": "Пользовательский адрес", "用户名": "Имя пользователя", "密码": "Пароль", "域 / 工作组": "Домен / рабочая группа", "启用": "Включен", "首选方式": "Основной способ", "私有访问方式": "Приватный способ доступа", "私钥口令": "Пароль закрытого ключа", "应用清单": "Реестр приложений", "未关联": "Не связан", "域名 / 访问地址": "Домен / адрес доступа", "对外端口": "Внешний порт", "管理员凭据": "Учетные данные администратора", "应用管理员账号": "Имя администратора приложения", "应用管理员密码": "Пароль администратора приложения", "部署信息": "Сведения о развертывании", "数据目录": "Каталог данных", "配置目录": "Каталог конфигурации", "数据库 / 关键依赖": "База данных / зависимости", "备份方式": "Способ резервного копирования", "自动更新": "Автоматические обновления", "部署脚本 / 运行手册": "Скрипт развертывания / руководство", "编辑应用": "Изменить приложение", "保存应用": "Сохранить приложение", "应用已保存": "Приложение сохранено", "应用已删除，删除前备份已创建": "Приложение удалено. Резервная копия создана до удаления.", "SQLite 备份": "Резервные копии SQLite", "每日": "Ежедневная", "手动": "Вручную", "下载": "Скачать", "预览结果": "Предпросмотр", "名称": "Название", "来源 ID": "Исходный ID", "取消预览": "Отменить предпросмотр", "确认导入": "Подтвердить импорт", "导入完成": "Импорт завершен", "工作簿数据已导入": "Данные книги импортированы", "未保存": "Не сохранено", "展开": "Развернуть", "关闭": "Закрыть", "还原": "Восстановить",
+  },
+};
+
+Object.assign(localeCatalog.en, {
+  "界面语言": "Interface language",
+  "跳到主内容": "Skip to main content",
+  "WebView2 存储已占用 {0} MiB，超过 500 MiB，建议检查并按需清理。相同提醒至少间隔 30 天。": "WebView2 storage uses {0} MiB, exceeds 500 MiB, and should be reviewed and cleaned when needed. The same reminder appears at most every 30 days.",
+  "查看存储与清理指引": "View storage and cleanup guidance",
+  "暂时忽略": "Dismiss for now",
+  "服务器资料格式无效": "Invalid server data",
+  "访问方式资料格式无效": "Invalid access method data",
+  "应用资料格式无效": "Invalid application data",
+  "删除前备份失败，未删除服务器": "The pre-delete backup failed. The server was not deleted.",
+  "删除前备份失败，未删除访问方式": "The pre-delete backup failed. The access method was not deleted.",
+  "删除前备份失败，未删除应用": "The pre-delete backup failed. The application was not deleted.",
+  "请至少选择一台服务器或一个应用": "Select at least one server or application.",
+  "授权时长须为 10–720 的整数分钟": "Authorization duration must be an integer from 10 to 720 minutes.",
+  "生成授权码失败": "Failed to generate authorization code",
+  "读取备份清单失败": "Failed to read the backup list",
+});
+Object.assign(localeCatalog.ru, {
+  "界面语言": "Язык интерфейса",
+  "跳到主内容": "Перейти к основному содержимому",
+  "WebView2 存储已占用 {0} MiB，超过 500 MiB，建议检查并按需清理。相同提醒至少间隔 30 天。": "Хранилище WebView2 использует {0} МиБ и превышает 500 МиБ. Проверьте его и очистите при необходимости. Повторное напоминание появляется не чаще одного раза в 30 дней.",
+  "查看存储与清理指引": "Открыть инструкции по хранилищу и очистке",
+  "暂时忽略": "Скрыть на время",
+  "服务器资料格式无效": "Недопустимые данные сервера",
+  "访问方式资料格式无效": "Недопустимые данные способа доступа",
+  "应用资料格式无效": "Недопустимые данные приложения",
+  "删除前备份失败，未删除服务器": "Не удалось создать резервную копию. Сервер не удален.",
+  "删除前备份失败，未删除访问方式": "Не удалось создать резервную копию. Способ доступа не удален.",
+  "删除前备份失败，未删除应用": "Не удалось создать резервную копию. Приложение не удалено.",
+  "请至少选择一台服务器或一个应用": "Выберите хотя бы один сервер или приложение.",
+  "授权时长须为 10–720 的整数分钟": "Срок авторизации должен быть целым числом от 10 до 720 минут.",
+  "生成授权码失败": "Не удалось создать код авторизации",
+  "读取备份清单失败": "Не удалось прочитать список резервных копий",
+});
+
+function readLocaleCookie() {
+  const value = String(document.cookie || "").split(";").map((part) => part.trim()).find((part) => part.startsWith(`${localeCookieName}=`))?.slice(localeCookieName.length + 1);
+  return localeOptions.some(([code]) => code === value) ? value : "zh-Hans";
+}
+
+function intlLocale() {
+  return state.locale === "en" ? "en-US" : state.locale === "ru" ? "ru-RU" : "zh-CN";
+}
+
+function translateMessage(message) {
+  const source = String(message ?? "");
+  let canonical = source;
+  if (!localeCatalog[state.locale]?.[canonical]) {
+    for (const catalog of Object.values(localeCatalog)) {
+      const entry = Object.entries(catalog).find(([, translated]) => translated === source);
+      if (entry) {
+        canonical = entry[0];
+        break;
+      }
+    }
+  }
+  if (state.locale === "zh-Hans") return canonical;
+  const direct = localeCatalog[state.locale][canonical];
+  if (direct) return direct;
+  let match = canonical.match(/^显示 (\d+) \/ (\d+) 条$/);
+  if (match) return state.locale === "en" ? `Showing ${match[1]} / ${match[2]}` : `Показано ${match[1]} из ${match[2]}`;
+  match = canonical.match(/^应用 \((\d+)\)$/);
+  if (match) return state.locale === "en" ? `Applications (${match[1]})` : `Приложения (${match[1]})`;
+  match = canonical.match(/^访问方式 (\d+) · (.*)$/);
+  if (match) return state.locale === "en" ? `Access method ${match[1]} · ${translateMessage(match[2])}` : `Способ доступа ${match[1]} · ${translateMessage(match[2])}`;
+  match = canonical.match(/^当前连接地址 (.*)$/);
+  if (match) return state.locale === "en" ? `Current connection address ${match[1]}` : `Текущий адрес подключения ${match[1]}`;
+  match = canonical.match(/^主要 IP (.*)$/);
+  if (match) return state.locale === "en" ? `Primary IP ${match[1]}` : `Основной IP ${match[1]}`;
+  match = canonical.match(/^请求失败（(\d+)）$/);
+  if (match) return state.locale === "en" ? `Request failed (${match[1]})` : `Ошибка запроса (${match[1]})`;
+  match = canonical.match(/^按(.+?)(排序)?(，当前(升序|降序))?$/);
+  if (match) {
+    const field = translateMessage(match[1]);
+    const current = match[4] ? (state.locale === "en" ? `, current ${translateMessage(match[4]).toLowerCase()}` : `, сейчас ${translateMessage(match[4]).toLowerCase()}`) : "";
+    return state.locale === "en" ? `Sort by ${field}${current}` : `Сортировка по полю ${field}${current}`;
+  }
+  match = canonical.match(/^切换为(.+)$/);
+  if (match) return state.locale === "en" ? `Switch to ${translateMessage(match[1])}` : `Переключить на «${translateMessage(match[1])}»`;
+  match = canonical.match(/^移除(.+?)筛选：(.+)$/);
+  if (match) return state.locale === "en" ? `Remove ${translateMessage(match[1])} filter: ${translateMessage(match[2])}` : `Удалить фильтр ${translateMessage(match[1])}: ${translateMessage(match[2])}`;
+  return canonical;
+}
+
+function translateDOM(root = document) {
+  if (typeof document.createTreeWalker !== "function") return;
+  const walker = document.createTreeWalker(root, globalThis.NodeFilter?.SHOW_TEXT || 4);
+  const nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  for (const node of nodes) {
+    const trimmed = node.nodeValue.trim();
+    if (!trimmed) continue;
+    const translated = translateMessage(trimmed);
+    if (translated !== trimmed) node.nodeValue = node.nodeValue.replace(trimmed, translated);
+  }
+  root.querySelectorAll?.("[aria-label], [title], [placeholder], [data-label]").forEach((element) => {
+    for (const attribute of ["aria-label", "title", "placeholder", "data-label"]) {
+      if (element.hasAttribute(attribute)) element.setAttribute(attribute, translateMessage(element.getAttribute(attribute)));
+    }
+  });
+}
+
+function setupLocaleSelector() {
+  const selector = document.querySelector("#language-selector");
+  if (!selector || typeof document.createElement !== "function" || typeof selector.addEventListener !== "function") return;
+  selector.replaceChildren(...localeOptions.map(([code, label]) => {
+    const option = document.createElement("option");
+    option.value = code;
+    option.textContent = label;
+    return option;
+  }));
+  selector.value = state.locale;
+  selector.addEventListener("change", () => {
+    const locale = localeOptions.some(([code]) => code === selector.value) ? selector.value : "zh-Hans";
+    state.locale = locale;
+    if ("cookie" in document) document.cookie = `${localeCookieName}=${locale}; Max-Age=31536000; Path=/; SameSite=Lax`;
+    document.documentElement?.setAttribute("lang", locale);
+    translateDOM();
+    if (state.summary) refreshSummary();
+    renderSection().then(() => translateDOM());
+  });
+  document.documentElement?.setAttribute("lang", state.locale);
+}
+
 const state = {
   section: "servers",
+  locale: readLocaleCookie(),
   summary: null,
   pendingImportToken: "",
   authorizationPending: false,
@@ -36,7 +178,7 @@ function escapeHTML(value) {
 function formatDate(value) {
   if (!value) return "—";
   const date = new Date(value);
-  return Number.isNaN(date.valueOf()) ? value : date.toLocaleString("zh-CN", { hour12: false });
+  return Number.isNaN(date.valueOf()) ? value : date.toLocaleString(intlLocale(), { hour12: false });
 }
 
 function formatBytes(value) {
@@ -53,12 +195,12 @@ async function request(path, options = {}) {
   const response = await fetch(path, { ...options, headers });
   if (response.status === 204) return null;
   const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(payload.error || `请求失败（${response.status}）`);
+  if (!response.ok) throw new Error(translateMessage(payload.error || `请求失败（${response.status}）`));
   return payload;
 }
 
 function notify(message, isError = false) {
-  toast.textContent = message;
+  toast.textContent = translateMessage(message);
   toast.classList.toggle("is-error", isError);
   toast.classList.add("is-visible");
   window.clearTimeout(notify.timer);
@@ -78,7 +220,7 @@ async function refreshSummary() {
     document.querySelector("#connection-state").textContent = "本机服务已连接";
     document.querySelector("#connection-dot").classList.add("is-online");
   } catch (error) {
-    document.querySelector("#connection-state").textContent = "连接失败";
+    document.querySelector("#connection-state").textContent = translateMessage("连接失败");
     document.querySelector("#connection-dot").classList.remove("is-online");
     notify(error.message, true);
   }
@@ -113,7 +255,7 @@ function setSection(section) {
     backups: "保存台账快照，管理数据恢复与本地存储。",
   };
   document.querySelector("#page-description").textContent = descriptions[section];
-  renderSection();
+  renderSection().then(() => translateDOM());
 }
 
 async function checkWebView2StorageReminder() {
@@ -121,14 +263,15 @@ async function checkWebView2StorageReminder() {
     const storage = await request("/api/webview2/storage-reminder", { method: "POST" });
     if (!storage.reminder_due) return;
     const reminder = document.querySelector("#storage-reminder");
-    reminder.innerHTML = `<p>WebView2 存储已占用 ${(storage.bytes / (1024 * 1024)).toFixed(1)} MiB，超过 500 MiB，建议检查并按需清理。相同提醒至少间隔 30 天。</p>
-      <div class="storage-reminder-actions"><button class="button button-secondary" type="button" data-storage-details>查看存储与清理指引</button><button class="text-button" type="button" data-dismiss-storage>暂时忽略</button></div>`;
+    reminder.innerHTML = `<p>${translateMessage("WebView2 存储已占用 {0} MiB，超过 500 MiB，建议检查并按需清理。相同提醒至少间隔 30 天。").replace("{0}", (storage.bytes / (1024 * 1024)).toFixed(1))}</p>
+      <div class="storage-reminder-actions"><button class="button button-secondary" type="button" data-storage-details>${translateMessage("查看存储与清理指引")}</button><button class="text-button" type="button" data-dismiss-storage>${translateMessage("暂时忽略")}</button></div>`;
     reminder.hidden = false;
     reminder.querySelector("[data-storage-details]").addEventListener("click", () => {
       setSection("backups");
       reminder.hidden = true;
     });
     reminder.querySelector("[data-dismiss-storage]").addEventListener("click", () => { reminder.hidden = true; });
+    translateDOM(reminder);
   } catch (error) {
     console.warn("WebView2 存储提醒检查失败", error.message);
   }
@@ -1421,5 +1564,7 @@ discardDialog?.addEventListener("cancel", (event) => {
 discardDialog?.querySelector?.("[data-keep-editing]")?.addEventListener("click", keepEditing);
 discardDialog?.querySelector?.("[data-discard-changes]")?.addEventListener("click", discardChanges);
 
+setupLocaleSelector();
+translateDOM();
 refreshSummary().then(() => setSection("servers"));
 checkWebView2StorageReminder();

@@ -47,6 +47,10 @@ The screenshots below show the main desktop views.
 
 ## Use the desktop app
 
+### Interface language
+
+The GUI supports Simplified Chinese, English, and Russian. Use the language selector in the top bar to switch immediately. The selected language is stored in the WebView2 profile as the `infra-ai-manager-locale` cookie. It is a display preference only and does not change the SQLite schema or inventory data. Add a locale entry to the frontend catalog when extending the GUI with another language.
+
 ### Inventory
 
 - **Servers** tracks hardware, network and asset details, and connection methods. New servers require English and Chinese names.

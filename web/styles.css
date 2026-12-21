@@ -47,6 +47,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .status-dot.is-online { background: #78d8bf; box-shadow: 0 0 0 3px #78d8bf18; }
 .main-shell { width: 100%; max-width: 1720px; min-width: 0; margin: 0 auto; padding: 34px 36px 48px; }
 .topbar { display: flex; justify-content: space-between; align-items: center; gap: 24px; margin-bottom: 26px; }
+.topbar-actions { display: flex; align-items: center; gap: 10px; }
+.language-switcher select { min-width: 112px; min-height: 44px; }
 .eyebrow { margin: 0 0 7px; color: var(--color-muted-foreground); font-size: 11px; letter-spacing: .09em; }
 h1, h2, h3, p { margin-top: 0; }
 h1 { margin-bottom: 7px; font-size: 28px; font-weight: 650; letter-spacing: -.04em; line-height: 1.35; }
