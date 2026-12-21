@@ -1,10 +1,32 @@
 # Infra AI Manager
 
-[English](README.md) · [下载发布版](https://github.com/MeowLove/Infra-AI-Manager/releases) · [发布说明](CHANGELOG.md) · [MCP 参考](MCP-REFERENCE.md)
+[English](README.md) · [产品博客](https://www.cxthhhhh.com/2026/12/21/infra-ai-manager-v2-0-0.html) · [下载发布版](https://github.com/MeowLove/Infra-AI-Manager/releases) · [发布说明](CHANGELOG.md) · [MCP 参考](MCP-REFERENCE.md)
 
 **本文档对应程序版本：v2.0.0**
 
 Infra AI Manager 是服务器、应用和连接方式的本地台账。使用 Windows 桌面程序管理记录与备份。可通过独立的 MCP 程序，从 Codex、Claude Desktop 或其他 MCP 客户端查询台账。
+
+## 产品概览
+
+你可以阅读[官网产品介绍文章](https://www.cxthhhhh.com/2026/12/21/infra-ai-manager-v2-0-0.html)，了解 Infra AI Manager v2.0.0 的主要功能和使用场景。
+
+下面的截图展示桌面程序的主要页面。
+
+### 服务器台账
+
+![Infra AI Manager 服务器台账](img/Demo-Servers.jpg)
+
+### 应用台账
+
+![Infra AI Manager 应用台账](img/Demo-Application.jpg)
+
+### AI 凭据授权
+
+![Infra AI Manager AI 授权](img/Demo-AI-Authorization.jpg)
+
+### 备份与恢复
+
+![Infra AI Manager 备份与恢复](img/Demo-Backup-Recovery.jpg)
 
 ## 安装与升级
 

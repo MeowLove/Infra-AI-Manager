@@ -1,10 +1,32 @@
 # Infra AI Manager
 
-[简体中文](README_CN.md) · [Downloads](https://github.com/MeowLove/Infra-AI-Manager/releases) · [Release notes](CHANGELOG.md) · [MCP reference](MCP-REFERENCE.md)
+[简体中文](README_CN.md) · [Product blog](https://www.cxthhhhh.com/2026/12/21/infra-ai-manager-v2-0-0.html) · [Downloads](https://github.com/MeowLove/Infra-AI-Manager/releases) · [Release notes](CHANGELOG.md) · [MCP reference](MCP-REFERENCE.md)
 
 **Version documented here: v2.0.0**
 
 Infra AI Manager is a local inventory for servers, applications, and connection methods. Use the Windows desktop app to manage records and backups. Use the separate MCP executable to query the inventory from Codex, Claude Desktop, or another MCP client.
+
+## Product overview
+
+Read the [official Infra AI Manager v2.0.0 product introduction](https://www.cxthhhhh.com/2026/12/21/infra-ai-manager-v2-0-0.html) for a feature overview and usage scenarios.
+
+The screenshots below show the main desktop views.
+
+### Server inventory
+
+![Infra AI Manager server inventory](img/Demo-Servers.jpg)
+
+### Application inventory
+
+![Infra AI Manager application inventory](img/Demo-Application.jpg)
+
+### AI credential authorization
+
+![Infra AI Manager AI authorization](img/Demo-AI-Authorization.jpg)
+
+### Backup and recovery
+
+![Infra AI Manager backup and recovery](img/Demo-Backup-Recovery.jpg)
 
 ## Install or upgrade
 
