@@ -119,6 +119,42 @@ test("failed saves show an inline error, retain inputs, and allow retry", async 
   assert.deepEqual(context.requests[1].payload.access_methods, []);
 });
 
+test("application form reports failed saves and keeps the record available for retry", async () => {
+  const saveButton = { disabled: false, textContent: "保存应用" };
+  const errorMessage = { hidden: true, focused: false, focus() { this.focused = true; } };
+  const values = new Map([["name", "search-test"], ["server_id", "srv-test"]]);
+  const form = {
+    addEventListener(name, handler) { this[name] = handler; },
+    querySelector(selector) { return selector === '[type="submit"]' ? saveButton : errorMessage; },
+  };
+  const context = vm.createContext({
+    document: { querySelector(selector) { return selector === "#application-form" ? form : { addEventListener() {}, querySelectorAll() { return []; } }; }, querySelectorAll() { return []; } },
+    Headers,
+    URL,
+    FormData: class extends Map { constructor() { super(values); } },
+    fetch: async (url, options = {}) => options.method
+      ? (context.requests.push({ url, ...options }), context.response)
+      : { ok: true, json: async () => url === "/api/servers" ? [] : { id: "app-test", name: "search-test" } },
+    requests: [],
+    response: { ok: false, status: 400, json: async () => ({ error: "应用名称不能为空" }) },
+  });
+  vm.runInContext(source, context);
+  vm.runInContext("openModal = () => {}; closeModal = () => { closed = true; }; notify = () => {}; refreshSummary = async () => {}; renderSection = async () => {};", context);
+  await context.editApplication();
+  await form.submit({ preventDefault() {} });
+  assert.equal(context.closed, undefined);
+  assert.equal(errorMessage.hidden, false);
+  assert.equal(errorMessage.focused, true);
+  assert.equal(errorMessage.textContent, "应用名称不能为空");
+  assert.equal(values.get("name"), "search-test");
+  assert.equal(saveButton.disabled, false);
+  assert.equal(saveButton.textContent, "保存应用");
+  context.response = { ok: true, json: async () => ({}) };
+  await form.submit({ preventDefault() {} });
+  assert.equal(context.closed, true);
+  assert.equal(context.requests[1].url, "/api/applications");
+});
+
 test("duplicate submits wait for the pending save", async () => {
   const { context, form, saveButton } = serverForm();
   let finish;

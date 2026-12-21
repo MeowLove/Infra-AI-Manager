@@ -230,6 +230,23 @@ test("inventory controls stay compact, expose removable filters, and synchronize
   assert.equal(page.options("servers").direction, "asc");
 });
 
+test("list rows show searchable field matches, linked resource counts, and mobile labels", async () => {
+  const page = inventoryPage();
+  Object.assign(servers[0], { serial_number: "SN-10", purpose: "Public gateway" });
+  await page.render("servers");
+  assert.match(page.rows.innerHTML, /data-server-applications="srv-10">应用 \(1\)/);
+  assert.match(page.rows.innerHTML, /data-label="操作"/);
+  page.change("q", "SN-10", "input");
+  assert.match(page.rows.innerHTML, /匹配字段：序列号/);
+  assert.doesNotMatch(page.rows.innerHTML, /<mark>SN-10<\/mark>/);
+  page.change("q", "gateway", "input");
+  assert.match(page.rows.innerHTML, /<mark>gateway<\/mark>/);
+
+  await page.render("applications");
+  assert.match(page.rows.innerHTML, /data-label="所属服务器"/);
+  assert.match(page.rows.innerHTML, /data-open-server="srv-10"/);
+});
+
 test("normal list controls update immediately, retain independent settings on refresh, and reset", async () => {
   const page = inventoryPage();
   await page.render("servers");
@@ -243,7 +260,11 @@ test("normal list controls update immediately, retain independent settings on re
   assert.match(page.rows.innerHTML, /server-10/);
   assert.doesNotMatch(page.rows.innerHTML, /server-2/);
   page.change("direction", "desc");
-  assert.deepEqual(page.requests, ["/api/servers"]);
+  assert.deepEqual(page.requests, ["/api/servers", "/api/applications"]);
+  page.change("direction", "asc");
+  page.change("sort", "updated_at");
+  assert.equal(page.options("servers").direction, "desc");
+  assert.equal(page.options("servers").sort, "updated_at");
 
   await page.render("applications");
   page.change("server_id", JSON.stringify(""));

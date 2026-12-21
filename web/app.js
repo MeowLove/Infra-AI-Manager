@@ -148,16 +148,16 @@ async function renderSection() {
 const inventoryListConfig = {
   servers: {
     filters: [["status", "状态"], ["type", "类型"], ["provider", "服务商"], ["region", "地区 / 机房"], ["rack_position", "机柜位置"]],
-    sorts: [["name_en", "英文名称"], ["name_zh", "中文名称"], ["status", "状态"], ["type", "类型"], ["provider", "服务商"], ["region", "地区 / 机房"], ["rack_position", "机柜位置"], ["operating_system", "操作系统"], ["updated_at", "更新时间"]],
-    searchFields: ["name_en", "name_zh", "id", "purpose", "provider", "region", "rack_position", "serial_number", "mac_address", "purchase_warranty_info", "public_ipv4", "public_ipv6", "private_ip", "status", "type", "operating_system", "os_version", "owner"],
+    sorts: [["name_en", "英文名称"], ["name_zh", "中文名称"], ["status", "状态"], ["type", "类型"], ["provider", "服务商"], ["region", "地区 / 机房"], ["rack_position", "机柜位置"], ["operating_system", "操作系统"], ["updated_at", "最近更新"]],
+    searchFields: { name_en: "英文名称", name_zh: "中文名称", id: "ID", purpose: "用途", provider: "服务商", region: "地区 / 机房", rack_position: "机柜位置", serial_number: "序列号", mac_address: "MAC 地址", purchase_warranty_info: "采购与保修", public_ipv4: "公网 IPv4", public_ipv6: "公网 IPv6", private_ip: "内网 IP", status: "状态", type: "类型", operating_system: "系统", os_version: "系统版本", owner: "负责人" },
     placeholder: "名称、IP、序列号、MAC、位置或用途",
     emptyTitle: "暂无服务器",
     emptyHint: "导入现有 Excel 台账，或新增第一台服务器。",
   },
   applications: {
     filters: [["status", "状态"], ["server_id", "所属服务器"], ["deployment_mode", "部署方式"]],
-    sorts: [["name", "应用名称"], ["status", "状态"], ["server_name_en", "服务器英文名"], ["server_name_zh", "服务器中文名"], ["deployment_mode", "部署方式"], ["updated_at", "更新时间"]],
-    searchFields: ["name", "id", "purpose", "url", "port", "server_id", "server_name_en", "server_name_zh", "status", "deployment_mode", "platform"],
+    sorts: [["name", "应用名称"], ["status", "状态"], ["server_name_en", "服务器英文名"], ["server_name_zh", "服务器中文名"], ["deployment_mode", "部署方式"], ["updated_at", "最近更新"]],
+    searchFields: { name: "应用名称", id: "ID", purpose: "用途", url: "访问地址", port: "端口", server_id: "所属服务器 ID", server_name_en: "服务器英文名", server_name_zh: "服务器中文名", status: "状态", deployment_mode: "部署方式", platform: "平台 / 镜像版本" },
     placeholder: "名称、用途、地址、端口或服务器",
     emptyTitle: "暂无应用",
     emptyHint: "可以新增应用并关联服务器。",
@@ -247,17 +247,12 @@ function renderInventoryActiveFilters(section, records, options) {
 
 function selectInventoryRecords(section, records, options) {
   const config = inventoryListConfig[section];
-  const terms = options.q.trim().toLocaleLowerCase("zh-CN").split(/\s+/).filter(Boolean);
+  const terms = searchTerms(options.q);
   const selected = records.filter((record) => {
     if (!config.filters.every(([field]) => options[field] === null || String(record[field] ?? "") === options[field])) return false;
-    const searchValues = config.searchFields.map((field) => record[field] ?? "");
-    if (section === "servers") {
-      for (const method of record.access_methods || []) {
-        searchValues.push(method.protocol, method.auth_mode, method.host, method.port);
-      }
-    }
-    const text = searchValues.join(" ").toLocaleLowerCase("zh-CN");
-    return terms.every((term) => text.includes(term));
+    if (!terms.length) return true;
+    const values = inventorySearchValues(section, record);
+    return terms.every((term) => values.some(([, value]) => value.toLowerCase().includes(term)));
   });
   const direction = options.direction === "desc" ? -1 : 1;
   return selected.sort((left, right) => {
@@ -270,6 +265,43 @@ function selectInventoryRecords(section, records, options) {
       : inventoryCollator.compare(leftValue, rightValue);
     return comparison * direction || inventoryCollator.compare(left.id, right.id);
   });
+}
+
+function searchTerms(query) {
+  return [...new Set(query.trim().toLowerCase().split(/\s+/).filter(Boolean))];
+}
+
+function inventorySearchValues(section, record) {
+  const values = Object.entries(inventoryListConfig[section].searchFields).map(([field, label]) => [label, String(record[field] ?? "")]);
+  if (section === "servers") {
+    for (const method of record.access_methods || []) {
+      values.push(["访问方式", [method.protocol, method.auth_mode, method.host, method.port].join(" ")]);
+    }
+  }
+  return values;
+}
+
+function inventoryHighlight(value, terms) {
+  const text = String(value ?? "");
+  if (!terms.length) return escapeHTML(text);
+  const literalTerms = [...terms].sort((left, right) => right.length - left.length)
+    .map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const matches = new RegExp(literalTerms.join("|"), "gi");
+  let result = "";
+  let offset = 0;
+  for (const match of text.matchAll(matches)) {
+    result += `${escapeHTML(text.slice(offset, match.index))}<mark>${escapeHTML(match[0])}</mark>`;
+    offset = match.index + match[0].length;
+  }
+  return result + escapeHTML(text.slice(offset));
+}
+
+function inventoryMatchHint(section, record, terms, displayed) {
+  const hiddenTerms = terms.filter((term) => !displayed.some((value) => String(value ?? "").toLowerCase().includes(term)));
+  if (!hiddenTerms.length) return "";
+  const labels = new Set(inventorySearchValues(section, record)
+    .filter(([, value]) => hiddenTerms.some((term) => value.toLowerCase().includes(term))).map(([label]) => label));
+  return labels.size ? `<small class="inventory-match">匹配字段：${escapeHTML([...labels].join("、"))}</small>` : "";
 }
 
 function bindInventoryControls(section, records, rowRenderer) {
@@ -286,11 +318,12 @@ function bindInventoryControls(section, records, rowRenderer) {
       options[field] = values.get(field) === "" ? null : JSON.parse(values.get(field));
     }
     const selected = selectInventoryRecords(section, records, options);
-    view.querySelector("[data-inventory-rows]").innerHTML = selected.map(rowRenderer).join("");
+    const terms = searchTerms(options.q);
+    view.querySelector("[data-inventory-rows]").innerHTML = selected.map((record) => rowRenderer(record, terms)).join("");
     const empty = view.querySelector("[data-inventory-empty]");
     empty.hidden = selected.length > 0;
     empty.innerHTML = records.length
-      ? "<strong>没有匹配项</strong><p>请调整搜索词、筛选条件，或点击重置。</p>"
+      ? "<strong>没有匹配项</strong><p>请调整搜索词、筛选条件，或点击清除全部。</p>"
       : `<strong>${config.emptyTitle}</strong><p>${config.emptyHint}</p>`;
     view.querySelector("#inventory-count").textContent = `显示 ${selected.length} / ${records.length} 条`;
     const filterCount = config.filters.filter(([field]) => options[field] !== null).length;
@@ -319,7 +352,12 @@ function bindInventoryControls(section, records, rowRenderer) {
     if (event.target.name === "q" && !event.isComposing) update();
   });
   form.addEventListener("compositionend", update);
-  form.addEventListener("change", update);
+  form.addEventListener("change", (event) => {
+    if (event.target.name === "sort") {
+      form.elements.namedItem("direction").value = form.elements.namedItem("sort").value === "updated_at" ? "desc" : "asc";
+    }
+    update();
+  });
   form.addEventListener("submit", (event) => { event.preventDefault(); update(); });
   form.addEventListener("click", (event) => {
     const toggleFilters = event.target.closest("[data-toggle-filters]");
@@ -371,7 +409,12 @@ function bindInventoryControls(section, records, rowRenderer) {
 
 async function renderServers() {
   const requestID = ++state.inventoryRequest;
-  const records = await request("/api/servers");
+  const [records, applications] = await Promise.all([request("/api/servers"), request("/api/applications")]);
+  const applicationCounts = new Map();
+  for (const application of applications) {
+    if (application.server_id) applicationCounts.set(application.server_id, (applicationCounts.get(application.server_id) || 0) + 1);
+  }
+  for (const server of records) server.application_count = applicationCounts.get(server.id) || 0;
   if (state.section !== "servers" || requestID !== state.inventoryRequest) return;
   view.innerHTML = `
     <div class="view-heading">
@@ -380,7 +423,7 @@ async function renderServers() {
     ${renderInventoryControls("servers", records)}
     <div class="table-frame">
       <table>
-        <thead><tr>${inventorySortHeader("servers", "name_en", "服务器", "服务器英文名称")}${inventorySortHeader("servers", "status", "状态")}<th>首选连接</th><th>IP 地址</th>${inventorySortHeader("servers", "type", "用途 / 类型", "服务器类型")}${inventorySortHeader("servers", "operating_system", "系统")}<th><span class="sr-only">操作</span></th></tr></thead>
+        <thead><tr>${inventorySortHeader("servers", "name_en", "服务器", "服务器英文名称")}${inventorySortHeader("servers", "status", "状态")}<th>首选连接</th><th>IP 地址</th><th>用途</th>${inventorySortHeader("servers", "type", "类型")}${inventorySortHeader("servers", "operating_system", "系统")}<th><span class="sr-only">操作</span></th></tr></thead>
         <tbody id="server-rows" data-inventory-rows></tbody>
       </table>
       <div class="empty-state" data-inventory-empty hidden></div>
@@ -395,24 +438,31 @@ async function renderServers() {
       if (deleteButton) deleteServer(deleteButton.dataset.deleteServer);
       const copyButton = event.target.closest("[data-copy-text]");
       if (copyButton) copyText(copyButton.dataset.copyText);
+      const applicationsButton = event.target.closest("[data-server-applications]");
+      if (applicationsButton) {
+        const options = state.listOptions.applications ||= defaultInventoryOptions("applications");
+        options.server_id = applicationsButton.dataset.serverApplications;
+        setSection("applications");
+      }
     });
   }
 }
 
-function serverRow(server) {
+function serverRow(server, terms = []) {
   const address = primaryServerAddress(server) || "—";
   const methods = (server.access_methods || []).filter((method) => method.enabled !== false).map((method) => `${method.protocol}${method.port ? `:${method.port}` : ""}`).join(" · ");
   const primary = (server.access_methods || []).find((method) => method.enabled !== false && method.primary);
   const primaryCommand = primary ? connectionCommand(primary, server) : "";
   const primaryAuthMode = primary?.protocol === "SSH" ? sshAuthModeLabels[primary.auth_mode] || "认证方式未指定" : "";
   return `<tr>
-    <td><strong>${escapeHTML(server.name_en)}</strong>${server.name_zh ? `<small>${escapeHTML(server.name_zh)}</small>` : ""}<small class="mono">${escapeHTML(server.id)}</small></td>
-    <td>${statusChip(server.status)}</td>
-    <td class="connection-cell"><span class="mono connection-summary">${escapeHTML(primaryCommand || "未设置首选连接")}</span>${primary ? `<small>${escapeHTML(primary.protocol)}${primaryAuthMode ? ` · ${escapeHTML(primaryAuthMode)}` : ""}${methods ? ` · ${escapeHTML(methods)}` : ""}</small>` : ""}${primaryCommand && isSSHKeyOnly(primary) ? `<small>${escapeHTML(sshKeyPathHint)}</small>` : ""}</td>
-    <td class="mono">${escapeHTML(address)}</td>
-    <td>${escapeHTML(server.purpose || "—")}<small>${escapeHTML(server.type || "未标记类型")}</small></td>
-    <td>${escapeHTML(server.operating_system || "—")}<small>${escapeHTML(server.os_version || "")}</small></td>
-    <td class="table-actions">${primaryCommand ? `<button class="text-button" type="button" data-copy-text="${escapeHTML(primaryCommand)}" aria-label="复制首选连接信息">复制连接</button>` : ""}<button class="text-button" type="button" data-edit-server="${escapeHTML(server.id)}">详情 / 编辑</button><button class="text-button text-danger" type="button" data-delete-server="${escapeHTML(server.id)}">删除</button></td>
+    <td data-label="服务器"><strong>${inventoryHighlight(server.name_en, terms)}</strong>${server.name_zh ? `<small>${inventoryHighlight(server.name_zh, terms)}</small>` : ""}<small class="mono">${inventoryHighlight(server.id, terms)}</small>${inventoryMatchHint("servers", server, terms, [server.name_en, server.name_zh, server.id])}</td>
+    <td data-label="状态">${statusChip(server.status)}</td>
+    <td data-label="首选连接" class="connection-cell"><span class="mono connection-summary">${inventoryHighlight(primaryCommand || "未设置首选连接", terms)}</span>${primary ? `<small>${escapeHTML(primary.protocol)}${primaryAuthMode ? ` · ${escapeHTML(primaryAuthMode)}` : ""}${methods ? ` · ${escapeHTML(methods)}` : ""}</small>` : ""}${primaryCommand && isSSHKeyOnly(primary) ? `<small>${escapeHTML(sshKeyPathHint)}</small>` : ""}</td>
+    <td data-label="IP 地址" class="mono">${inventoryHighlight(address, terms)}</td>
+    <td data-label="用途">${inventoryHighlight(server.purpose || "—", terms)}</td>
+    <td data-label="类型">${inventoryHighlight(server.type || "未标记类型", terms)}</td>
+    <td data-label="系统">${inventoryHighlight(server.operating_system || "—", terms)}<small>${inventoryHighlight(server.os_version || "", terms)}</small></td>
+    <td data-label="操作" class="table-actions"><button class="text-button" type="button" data-server-applications="${escapeHTML(server.id)}">应用 (${server.application_count || 0})</button>${primaryCommand ? `<button class="text-button" type="button" data-copy-text="${escapeHTML(primaryCommand)}" aria-label="复制首选连接信息">复制连接</button>` : ""}<button class="text-button" type="button" data-edit-server="${escapeHTML(server.id)}">详情 / 编辑</button><button class="text-button text-danger" type="button" data-delete-server="${escapeHTML(server.id)}">删除</button></td>
   </tr>`;
 }
 
@@ -438,10 +488,9 @@ const serverFieldGroups = [
     ["name_en", "服务器名称（英文）", "required"], ["name_zh", "服务器名称（中文）", "required"],
     ["status", "状态", "select", ["在用", "维护中", "已停用", "已销毁", "未知"]],
     ["type", "类型", "select", ["云服务器", "物理服务器", "虚拟机", "网络设备", "个人电脑", "其他"]],
-    ["purpose", "用途", "wide"],
+    ["purpose", "用途", "wide"], ["primary_ip_type", "主要 IP 类型", "select", [["ipv4", "公网 IPv4"], ["ipv6", "公网 IPv6"], ["private", "内网 IP"]]],
   ] },
-  { title: "网络与位置", fields: [
-    ["primary_ip_type", "主要 IP 类型", "select", [["ipv4", "公网 IPv4"], ["ipv6", "公网 IPv6"], ["private", "内网 IP"]]],
+  { title: "地址与位置", fields: [
     ["public_ipv4", "公网 IPv4"], ["public_ipv6", "公网 IPv6"], ["private_ip", "内网 IP"],
     ["provider", "服务商"], ["region", "地区 / 机房"], ["rack_position", "机柜位置"],
     ["owner", "负责人"], ["host_server_id", "宿主服务器", "server-select"],
@@ -507,16 +556,24 @@ async function editServer(id = "") {
   const [basicFields, networkFields, assetFields, systemFields, operationsFields] = serverFieldGroups.map((group) =>
     renderFieldGroup(group.title, group.fields.map((field) => fieldControl(field, record, servers)).join("")));
   openModal(id ? "编辑服务器" : "新增服务器", "server-form", `
-    ${basicFields}${networkFields}${assetFields}${systemFields}
+    ${basicFields}${networkFields}<p class="form-note primary-address-preview" data-primary-address-preview></p>
     <section class="access-method-editor" aria-labelledby="access-method-heading">
       <div class="section-heading"><div><h3 id="access-method-heading">访问方式</h3><p>一台服务器可以保存多个 SSH、RDP、VNC、WinRM 或 Web Console 连接。凭据会保存到本机 SQLite。</p></div><button class="button button-secondary" id="add-access-method" type="button">新增访问方式</button></div>
       <div id="access-method-list">${(record.access_methods || []).map((method, index) => accessMethodCard(method, index)).join("")}</div>
     </section>
-    ${operationsFields}
+    ${systemFields}${assetFields}${operationsFields}
     <p class="form-note">服务器 ID 和关联记录 ID 由程序生成且不可修改。凭据保存在本机 SQLite 中，读取账号和密码需要桌面程序生成的临时授权码。</p>
     <p class="form-error" role="alert" hidden></p>
     <div class="modal-actions"><button class="button button-secondary" type="button" data-close>取消</button><button class="button button-primary" type="submit">保存服务器</button></div>`);
   const form = document.querySelector("#server-form");
+  const updatePrimaryAddressPreview = () => {
+    const address = primaryServerAddress(serverAddressFields(form));
+    form.querySelector("[data-primary-address-preview]").textContent = address
+      ? `主要连接地址：${address}` : "请填写与主要 IP 类型对应的有效地址，访问方式可自动使用此地址。";
+  };
+  form.addEventListener("input", updatePrimaryAddressPreview);
+  form.addEventListener("change", updatePrimaryAddressPreview);
+  updatePrimaryAddressPreview();
   bindAccessMethodEditor(form);
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -824,29 +881,29 @@ async function renderApplications() {
   bindInventoryControls("applications", applications, applicationRow);
 }
 
-function applicationRow(application) {
+function applicationRow(application, terms = []) {
   return `<tr>
-    <td><strong>${escapeHTML(application.name)}</strong><small class="mono">${escapeHTML(application.id)}</small></td>
-    <td>${statusChip(application.status)}</td>
-    <td class="mono">${escapeHTML(application.url || application.port || "—")}</td>
-    <td>${application.server_id ? `<strong>${escapeHTML(application.server_name_en)}</strong>${application.server_name_zh ? `<small>${escapeHTML(application.server_name_zh)}</small>` : ""}` : "未关联"}</td>
-    <td>${escapeHTML(application.purpose || "—")}</td>
-    <td>${escapeHTML(application.deployment_mode || "—")}</td>
-    <td class="table-actions"><button class="text-button" type="button" data-edit-application="${escapeHTML(application.id)}">详情 / 编辑</button><button class="text-button text-danger" type="button" data-delete-application="${escapeHTML(application.id)}">删除</button></td>
+    <td data-label="应用"><strong>${inventoryHighlight(application.name, terms)}</strong><small class="mono">${inventoryHighlight(application.id, terms)}</small>${inventoryMatchHint("applications", application, terms, [application.name, application.id])}</td>
+    <td data-label="状态">${statusChip(application.status)}</td>
+    <td data-label="访问地址" class="mono">${inventoryHighlight(application.url || application.port || "—", terms)}</td>
+    <td data-label="所属服务器">${application.server_id ? `<button class="text-button row-link" type="button" data-open-server="${escapeHTML(application.server_id)}"><strong>${inventoryHighlight(application.server_name_en, terms)}</strong>${application.server_name_zh ? `<small>${inventoryHighlight(application.server_name_zh, terms)}</small>` : ""}</button>` : "未关联"}</td>
+    <td data-label="用途">${inventoryHighlight(application.purpose || "—", terms)}</td>
+    <td data-label="部署方式">${inventoryHighlight(application.deployment_mode || "—", terms)}</td>
+    <td data-label="操作" class="table-actions"><button class="text-button" type="button" data-edit-application="${escapeHTML(application.id)}">详情 / 编辑</button><button class="text-button text-danger" type="button" data-delete-application="${escapeHTML(application.id)}">删除</button></td>
   </tr>`;
 }
 
 function bindApplicationActions() {
   view.querySelectorAll("[data-edit-application]").forEach((button) => button.addEventListener("click", () => editApplication(button.dataset.editApplication)));
   view.querySelectorAll("[data-delete-application]").forEach((button) => button.addEventListener("click", () => deleteApplication(button.dataset.deleteApplication)));
+  view.querySelectorAll("[data-open-server]").forEach((button) => button.addEventListener("click", () => editServer(button.dataset.openServer)));
 }
 
 const applicationFieldGroups = [
   { title: "基本信息", fields: [
-    ["name", "应用名称", "required"], ["status", "状态"], ["purpose", "用途", "wide"],
+    ["name", "应用名称", "required"], ["status", "状态"], ["server_id", "所属服务器", "server-select"], ["url", "域名 / 访问地址"], ["port", "对外端口"], ["purpose", "用途", "wide"],
   ] },
-  { title: "连接信息", fields: [
-    ["server_id", "所属服务器", "server-select"], ["url", "域名 / 访问地址"], ["port", "对外端口"],
+  { title: "管理员凭据", fields: [
     ["admin_username", "应用管理员账号"], ["admin_secret", "应用管理员密码", "password"],
   ] },
   { title: "部署信息", fields: [
@@ -865,7 +922,8 @@ async function applicationFieldControl(field, record, servers) {
   if (type === "server-select") {
     const options = [`<option value="">未关联</option>`, ...servers.map((server) => {
       const displayName = [server.name_en, server.name_zh].filter(Boolean).join(" · ");
-      return `<option value="${escapeHTML(server.id)}" ${server.id === record.server_id ? "selected" : ""}>${escapeHTML(displayName)} · ${escapeHTML(server.id)}</option>`;
+      const address = primaryServerAddress(server);
+      return `<option value="${escapeHTML(server.id)}" ${server.id === record.server_id ? "selected" : ""}>${escapeHTML(displayName)}${address ? ` · ${escapeHTML(address)}` : ""} · ${escapeHTML(server.id)}</option>`;
     })].join("");
     return `<label class="form-field"><span>${escapeHTML(label)}</span><select name="server_id">${options}</select></label>`;
   }
@@ -884,18 +942,34 @@ async function editApplication(id = "") {
   openModal(id ? "编辑应用" : "新增应用", "application-form", `
     ${controls.join("")}
     <p class="form-note">应用账号信息会保存在本机 SQLite 中。MCP 的普通搜索只返回应用元数据，读取账号和密码需要桌面程序生成的临时授权码。</p>
+    <p class="form-error" role="alert" tabindex="-1" hidden></p>
     <div class="modal-actions"><button class="button button-secondary" type="button" data-close>取消</button><button class="button button-primary" type="submit">保存应用</button></div>`);
   const form = document.querySelector("#application-form");
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const payload = Object.fromEntries(new FormData(form));
-    await request(id ? `/api/applications/${encodeURIComponent(id)}` : "/api/applications", {
-      method: id ? "PUT" : "POST", body: JSON.stringify(payload),
-    });
-    closeModal();
-    notify("应用已保存");
-    await refreshSummary();
-    await renderSection();
+    const saveButton = form.querySelector('[type="submit"]');
+    if (saveButton.disabled) return;
+    const errorMessage = form.querySelector('[role="alert"]');
+    errorMessage.hidden = true;
+    saveButton.disabled = true;
+    saveButton.textContent = "保存中…";
+    try {
+      const payload = Object.fromEntries(new FormData(form));
+      await request(id ? `/api/applications/${encodeURIComponent(id)}` : "/api/applications", {
+        method: id ? "PUT" : "POST", body: JSON.stringify(payload),
+      });
+      closeModal();
+      notify("应用已保存");
+      await refreshSummary();
+      await renderSection();
+    } catch (error) {
+      errorMessage.textContent = error.message;
+      errorMessage.hidden = false;
+      errorMessage.focus();
+    } finally {
+      saveButton.disabled = false;
+      saveButton.textContent = "保存应用";
+    }
   });
 }
 
