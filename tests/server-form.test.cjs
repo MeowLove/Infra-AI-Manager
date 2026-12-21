@@ -4,7 +4,7 @@ const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
 
-const source = fs.readFileSync(path.join(__dirname, "../web/app.js"), "utf8")
+const source = fs.readFileSync(path.join(__dirname, "../web/i18n.js"), "utf8") + "\n" + fs.readFileSync(path.join(__dirname, "../web/app.js"), "utf8")
   .replace('refreshSummary().then(() => setSection("servers"));', "")
   .replace("checkWebView2StorageReminder();", "");
 

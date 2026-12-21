@@ -10,7 +10,7 @@
     <script src="/assets/app.js" defer></script>
   </head>
   <body>
-    <a class="skip-link" href="#view">跳到主内容</a>
+    <a class="skip-link" href="#view"><span data-i18n="跳到主内容">跳到主内容</span></a>
     <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
       <symbol id="icon-server" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h.01M7 17.5h.01M11 6.5h6M11 17.5h6"/></symbol>
       <symbol id="icon-app" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
@@ -20,57 +20,57 @@
       <symbol id="icon-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></symbol>
     </svg>
     <div class="app-shell">
-      <aside class="sidebar" aria-label="主导航">
+      <aside class="sidebar" aria-label="主导航" data-i18n-aria-label="主导航">
         <a class="brand" href="/" aria-label="Infra AI Manager home">
           <img class="brand-mark" src="/assets/logo.png" width="42" height="42" alt="">
           <span>
             <strong>Infra AI <span>Manager</span></strong>
-            <small>本地基础设施台账</small>
+            <small><span data-i18n="本地基础设施台账">本地基础设施台账</span></small>
           </span>
         </a>
 
-        <p class="nav-label">工作空间</p>
-        <nav class="nav-list" aria-label="功能页面">
+        <p class="nav-label"><span data-i18n="工作空间">工作空间</span></p>
+        <nav class="nav-list" aria-label="功能页面" data-i18n-aria-label="功能页面">
           <button class="nav-item is-active" type="button" data-section="servers" aria-current="page">
-            <svg class="icon" aria-hidden="true"><use href="#icon-server"/></svg>服务器
+            <svg class="icon" aria-hidden="true"><use href="#icon-server"/></svg><span data-i18n="服务器">服务器</span>
           </button>
           <button class="nav-item" type="button" data-section="applications">
-            <svg class="icon" aria-hidden="true"><use href="#icon-app"/></svg>应用
+            <svg class="icon" aria-hidden="true"><use href="#icon-app"/></svg><span data-i18n="应用">应用</span>
           </button>
           <button class="nav-item" type="button" data-section="ai-authorization">
-            <svg class="icon" aria-hidden="true"><use href="#icon-shield"/></svg>AI 授权
+            <svg class="icon" aria-hidden="true"><use href="#icon-shield"/></svg><span data-i18n="AI 授权">AI 授权</span>
           </button>
           <button class="nav-item" type="button" data-section="backups">
-            <svg class="icon" aria-hidden="true"><use href="#icon-backup"/></svg>备份/恢复
+            <svg class="icon" aria-hidden="true"><use href="#icon-backup"/></svg><span data-i18n="备份/恢复">备份/恢复</span>
           </button>
         </nav>
 
         <div class="sidebar-footer">
-          <div class="local-workspace"><svg class="icon" aria-hidden="true"><use href="#icon-shield"/></svg><div><strong>本地工作空间</strong><small>数据保存在此设备</small></div></div>
-          <div class="connection-status"><span class="status-dot" id="connection-dot" aria-hidden="true"></span><span id="connection-state" role="status">正在连接</span><small id="app-version"></small></div>
+          <div class="local-workspace"><svg class="icon" aria-hidden="true"><use href="#icon-shield"/></svg><div><strong><span data-i18n="本地工作空间">本地工作空间</span></strong><small><span data-i18n="数据保存在此设备">数据保存在此设备</span></small></div></div>
+          <div class="connection-status"><span class="status-dot" id="connection-dot" aria-hidden="true"></span><span id="connection-state" role="status"><span data-i18n="正在连接">正在连接</span></span><small id="app-version"></small></div>
         </div>
       </aside>
 
       <main class="main-shell">
         <header class="topbar">
           <div>
-            <p class="eyebrow">基础设施工作台</p>
-            <h1 id="page-title">服务器</h1>
-            <p class="page-description" id="page-description">集中管理服务器、连接方式与部署信息。</p>
+            <p class="eyebrow"><span data-i18n="基础设施工作台">基础设施工作台</span></p>
+            <h1 id="page-title"><span data-i18n="服务器">服务器</span></h1>
+            <p class="page-description" id="page-description"><span data-i18n="集中管理服务器、连接方式与部署信息。">集中管理服务器、连接方式与部署信息。</span></p>
           </div>
           <div class="topbar-actions">
-            <label class="language-switcher"><span class="sr-only">界面语言</span><select id="language-selector" aria-label="界面语言"></select></label>
-            <button class="button button-primary" id="primary-action" type="button">新增服务器</button>
+            <label class="language-switcher"><span class="sr-only"><span data-i18n="界面语言">界面语言</span></span><select id="language-selector" aria-label="界面语言" data-i18n-aria-label="界面语言"></select></label>
+            <button class="button button-primary" id="primary-action" type="button"><span data-i18n="新增服务器">新增服务器</span></button>
           </div>
         </header>
 
-        <section class="summary-strip" id="summary-strip" aria-label="台账概况">
-          <div class="summary-card"><div><span>服务器总数</span><strong id="server-count">—</strong></div><svg class="icon summary-icon" aria-hidden="true"><use href="#icon-server"/></svg></div>
-          <div class="summary-card"><div><span>应用总数</span><strong id="application-count">—</strong></div><svg class="icon summary-icon" aria-hidden="true"><use href="#icon-app"/></svg></div>
-          <div class="summary-card summary-card-wide"><div><span>最近备份</span><strong id="backup-summary">—</strong></div><svg class="icon summary-icon" aria-hidden="true"><use href="#icon-backup"/></svg></div>
+        <section class="summary-strip" id="summary-strip" aria-label="台账概况" data-i18n-aria-label="台账概况">
+          <div class="summary-card"><div><span><span data-i18n="服务器总数">服务器总数</span></span><strong id="server-count">—</strong></div><svg class="icon summary-icon" aria-hidden="true"><use href="#icon-server"/></svg></div>
+          <div class="summary-card"><div><span><span data-i18n="应用总数">应用总数</span></span><strong id="application-count">—</strong></div><svg class="icon summary-icon" aria-hidden="true"><use href="#icon-app"/></svg></div>
+          <div class="summary-card summary-card-wide"><div><span><span data-i18n="最近备份">最近备份</span></span><strong id="backup-summary">—</strong></div><svg class="icon summary-icon" aria-hidden="true"><use href="#icon-backup"/></svg></div>
         </section>
 
-        <div class="privacy-note" role="note"><svg class="icon" aria-hidden="true"><use href="#icon-shield"/></svg><p>台账与备份以明文保存。MCP 默认可读取非敏感信息，读取账号和密码需要临时授权。</p></div>
+        <div class="privacy-note" role="note"><svg class="icon" aria-hidden="true"><use href="#icon-shield"/></svg><p><span data-i18n="台账与备份以明文保存。MCP 默认可读取非敏感信息，读取账号和密码需要临时授权。">台账与备份以明文保存。MCP 默认可读取非敏感信息，读取账号和密码需要临时授权。</span></p></div>
         <section id="storage-reminder" class="storage-reminder" role="status" hidden></section>
         <section class="view" id="view" aria-live="polite" tabindex="-1"></section>
       </main>
@@ -81,12 +81,12 @@
     </dialog>
     <dialog class="confirm-dialog" id="discard-dialog" aria-labelledby="discard-dialog-title" aria-describedby="discard-dialog-description">
       <div class="confirm-dialog-content">
-        <p class="eyebrow">未保存内容</p>
-        <h2 id="discard-dialog-title">放弃未保存的更改？</h2>
-        <p id="discard-dialog-description">已填写的内容将会丢失。你可以继续编辑，或确认放弃这些更改。</p>
+        <p class="eyebrow"><span data-i18n="未保存内容">未保存内容</span></p>
+        <h2 id="discard-dialog-title"><span data-i18n="放弃未保存的更改？">放弃未保存的更改？</span></h2>
+        <p id="discard-dialog-description"><span data-i18n="已填写的内容将会丢失。你可以继续编辑，或确认放弃这些更改。">已填写的内容将会丢失。你可以继续编辑，或确认放弃这些更改。</span></p>
         <div class="modal-actions">
-          <button class="button button-secondary" type="button" data-keep-editing>继续编辑</button>
-          <button class="button button-danger" type="button" data-discard-changes>放弃更改</button>
+          <button class="button button-secondary" type="button" data-keep-editing><span data-i18n="继续编辑">继续编辑</span></button>
+          <button class="button button-danger" type="button" data-discard-changes><span data-i18n="放弃更改">放弃更改</span></button>
         </div>
       </div>
     </dialog>
