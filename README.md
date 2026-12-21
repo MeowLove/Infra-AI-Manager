@@ -1,6 +1,6 @@
 # Infra AI Manager
 
-[简体中文](README_CN.md) · [Product blog](https://www.cxthhhhh.com/2026/12/21/infra-ai-manager-v2-1-0.html) · [Downloads](https://github.com/MeowLove/Infra-AI-Manager/releases) · [Release notes](CHANGELOG.md) · [MCP reference](MCP-REFERENCE.md)
+[简体中文](README_CN.md) · [Product blog](https://www.cxthhhhh.com/2026/12/21/infra-ai-manager-v2-0-0.html) · [Downloads](https://github.com/MeowLove/Infra-AI-Manager/releases) · [Release notes](CHANGELOG.md) · [MCP reference](MCP-REFERENCE.md)
 
 **Version documented here: v2.1.0**
 
@@ -8,7 +8,7 @@ Infra AI Manager is a local inventory for servers, applications, and connection 
 
 ## Product overview
 
-Read the [official Infra AI Manager v2.1.0 product introduction](https://www.cxthhhhh.com/2026/12/21/infra-ai-manager-v2-1-0.html) for a feature overview and usage scenarios.
+Read the official [Infra AI Manager v2 product introduction](https://www.cxthhhhh.com/2026/12/21/infra-ai-manager-v2-0-0.html) for an overview of the second-generation product and its usage scenarios.
 
 The screenshots below show the main desktop views.
 

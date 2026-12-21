@@ -1,6 +1,6 @@
 # Infra AI Manager
 
-[English](README.md) · [产品博客](https://www.cxthhhhh.com/2026/12/21/infra-ai-manager-v2-1-0.html) · [下载发布版](https://github.com/MeowLove/Infra-AI-Manager/releases) · [发布说明](CHANGELOG.md) · [MCP 参考](MCP-REFERENCE.md)
+[English](README.md) · [产品博客](https://www.cxthhhhh.com/2026/12/21/infra-ai-manager-v2-0-0.html) · [下载发布版](https://github.com/MeowLove/Infra-AI-Manager/releases) · [发布说明](CHANGELOG.md) · [MCP 参考](MCP-REFERENCE.md)
 
 **本文档对应程序版本：v2.1.0**
 
@@ -8,7 +8,7 @@ Infra AI Manager 是服务器、应用和连接方式的本地台账。使用 Wi
 
 ## 产品概览
 
-你可以阅读[官网产品介绍文章](https://www.cxthhhhh.com/2026/12/21/infra-ai-manager-v2-1-0.html)，了解 Infra AI Manager v2.1.0 的主要功能和使用场景。
+你可以阅读 [Infra AI Manager v2 官网产品介绍](https://www.cxthhhhh.com/2026/12/21/infra-ai-manager-v2-0-0.html)，了解第二代产品的主要功能和使用场景。
 
 下面的截图展示桌面程序的主要页面。
 
