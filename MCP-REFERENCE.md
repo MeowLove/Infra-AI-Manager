@@ -8,8 +8,8 @@ result.content[0].text.
 
 | Tier | Tool | Returned fields |
 | --- | --- | --- |
-| Server overview | list_servers / CLI list | All basic fields: id, name_en, name_zh, status, type, purpose. Network overview: primary_ip_type, public_ipv4, public_ipv6, private_ip, provider, region. Resources: operating_system, os_version, cpu, memory_mb, disk_gb. |
-| Server operational detail | search_servers / CLI search <query> | Basic fields plus all network/location fields except owner, including MAC address, all system/resource fields including cpu_model, last_verified, notes, and record timestamps. It excludes owner, serial_number, purchase_warranty_info, backup_location, private_notes, and every access-method field. |
+| Server overview | list_servers / CLI list | All basic fields: id, name_en, name_zh, status, type, purpose. Network overview: primary_ip_type, public_ipv4, public_ipv6, private_ip, provider, region. Resources: operating_system, os_version, cpu, memory_mb, disk_gb. Each server also includes linked application summaries with id, name, status, and purpose. |
+| Server operational detail | search_servers / CLI search <query> | Basic fields plus all network/location fields except owner, including MAC address, all system/resource fields including cpu_model, last_verified, notes, and record timestamps. Each matching server also includes linked application summaries with id, name, status, and purpose. It excludes owner, serial_number, purchase_warranty_info, backup_location, private_notes, and every access-method field. |
 | Application overview | list_applications / CLI apps | id, name, status, purpose, server_id, server_name_en, server_name_zh. |
 | Application operational detail | search_applications / CLI apps <query> | Application overview fields plus url, port, deployment_mode, platform, data_directory, config_directory, dependencies, backup_method, auto_update, runbook, last_verified, notes, created_at, and updated_at. Administrator credentials and private_notes are excluded. |
 | Server credentials | get_server_access / CLI passwd | Server identity and primary/public/private IP fields, followed by enabled non-private access methods. Each method returns id, protocol, auth_mode, address_mode, host, port, username, domain, primary, password, public_key, private_key, key_passphrase, last_verified, and notes. |
@@ -26,8 +26,8 @@ These exclusions remain in force after authorization.
 
 | Tool | Input | Behavior |
 | --- | --- | --- |
-| list_servers | None | Lists server overview fields. |
-| search_servers | Required query | Case-insensitive substring search over fields returned by server operational detail. Sensitive fields and access methods do not participate in matching. |
+| list_servers | None | Lists server overview fields and minimal summaries of applications linked to each server. |
+| search_servers | Required query | Case-insensitive substring search over fields returned by server operational detail. Sensitive fields and access methods do not participate in matching. Matching servers include minimal summaries of their linked applications. |
 | list_applications | Optional server_id | Lists application overview fields. |
 | search_applications | Optional query, optional server_id | Searches all returned application operational-detail fields. Private notes and administrator credentials do not participate in matching. The server filter uses the exact server ID. |
 | unlock_credentials | Required code | Verifies an active desktop code and authorizes this MCP process for its resource scope until the code's expiry time. Returns status, expires_in, expires_at (RFC 3339), and instructions. Reuse the same active user-provided code in each new or restarted MCP process. The user chooses 15 minutes (default), 1 hour, 6 hours, 12 hours, or a custom integer from 10 to 720 minutes at generation. |

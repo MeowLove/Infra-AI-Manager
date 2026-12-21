@@ -91,7 +91,7 @@ func TestMCPMetadataHidesCredentialsAndAccessRequiresTemporaryAuthorization(t *t
 		AccessMethods: []ServerAccessMethod{{ID: "access-test", Protocol: "SSH", AddressMode: "custom", Host: "server.example.test", Username: "admin", Password: "admin-only-secret", PublicKey: "ssh-ed25519 public-key", PrivateKey: "private-key-secret", KeyPassphrase: "key-passphrase-secret", Enabled: true, Primary: true}},
 	})
 	if _, err := store.SaveApplication(context.Background(), Application{
-		ID: "app-test", Name: "测试应用", AdminUsername: "app-admin", AdminSecret: "app-only-secret",
+		ID: "app-test", Name: "测试应用", Status: "运行中", Purpose: "测试用途", ServerID: "srv-test", AdminUsername: "app-admin", AdminSecret: "app-only-secret",
 	}); err != nil {
 		t.Fatalf("SaveApplication() error = %v", err)
 	}
@@ -115,6 +115,9 @@ func TestMCPMetadataHidesCredentialsAndAccessRequiresTemporaryAuthorization(t *t
 	if !strings.Contains(serverText, "测试服务器") {
 		t.Fatal("search_servers omitted server metadata")
 	}
+	if !strings.Contains(serverText, `"applications":[{"id":"app-test","name":"测试应用","status":"运行中","purpose":"测试用途"}]`) {
+		t.Fatal("search_servers omitted the linked application summary")
+	}
 	listParams, _ := json.Marshal(map[string]any{"name": "list_servers", "arguments": map[string]string{}})
 	listResult, err := mcp.callTool(context.Background(), listParams)
 	if err != nil {
@@ -123,6 +126,9 @@ func TestMCPMetadataHidesCredentialsAndAccessRequiresTemporaryAuthorization(t *t
 	listText := listResult.Content[0]["text"]
 	if !strings.Contains(listText, "测试服务器") || strings.Contains(listText, "private-key-secret") || strings.Contains(listText, "admin_username") {
 		t.Fatal("list_servers returned credentials or omitted the server name")
+	}
+	if !strings.Contains(listText, `"applications":[{"id":"app-test","name":"测试应用","status":"运行中","purpose":"测试用途"}]`) {
+		t.Fatal("list_servers omitted the linked application summary")
 	}
 
 	applicationParams, err := json.Marshal(map[string]any{"name": "search_applications", "arguments": map[string]string{}})

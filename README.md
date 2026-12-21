@@ -2,7 +2,7 @@
 
 [简体中文](README_CN.md) · [Product blog](https://www.cxthhhhh.com/2026/12/21/infra-ai-manager-v2-0-0.html) · [Downloads](https://github.com/MeowLove/Infra-AI-Manager/releases) · [Release notes](CHANGELOG.md) · [MCP reference](MCP-REFERENCE.md)
 
-**Version documented here: v2.1.0**
+**Version documented here: v2.3.0**
 
 Infra AI Manager is a local inventory for servers, applications, and connection methods. Use the Windows desktop app to manage records and backups. Use the separate MCP executable to query the inventory from Codex, Claude Desktop, or another MCP client.
 
@@ -37,7 +37,7 @@ The screenshots below show the main desktop views.
 
 **First install.** Extract the Windows package to a writable local folder. Keep both executables together and start the desktop app. It creates `data/servers.sqlite` beside the executable.
 
-**Upgrade from v1.1.0, v1.3.0, v1.5.0, v1.5.1, v2.0.0, or an earlier v2.1.0 build.** These releases use SQLite schema 18. Save a backup from **Backups/Restore**, close the desktop app, and stop the MCP process that uses this inventory. Replace both executables in place and retain the data directory. Reopen the GUI to confirm the inventory loads, then restart the MCP client. The app has no automatic migration for other database schemas.
+**Upgrade from v1.1.0, v1.3.0, v1.5.0, v1.5.1, v2.0.0, v2.1.0, or earlier builds.** These releases use SQLite schema 18. Save a backup from **Backups/Restore**, close the desktop app, and stop the MCP process that uses this inventory. Replace both executables in place and retain the data directory. Reopen the GUI to confirm the inventory loads, then restart the MCP client. The app has no automatic migration for other database schemas.
 
 **Custom data directory.** Pass the directory containing `servers.sqlite` to the desktop app. Configure MCP to use the same directory.
 
@@ -154,7 +154,7 @@ node --test tests/*.test.cjs
 .\package-release.ps1
 ```
 
-`build.ps1` runs Go tests for both build tags and writes both executables to `release/`. `package-release.ps1` rebuilds the programs, checks that the MCP version is `v2.1.0`, and creates the ZIP plus its SHA-256 output.
+`build.ps1` runs Go tests for both build tags and writes both executables to `release/`. `package-release.ps1` rebuilds the programs, checks that the MCP version is `v2.3.0`, and creates the ZIP plus its SHA-256 output.
 
 The script packages only the following files at the archive root:
 

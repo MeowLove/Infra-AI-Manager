@@ -1,5 +1,17 @@
 # Release notes · 发布说明
 
+## v2.3.0
+
+### English
+
+- **Linked applications in server queries.** `list_servers` and `search_servers` now include minimal summaries of applications linked to each server. Each summary contains the application ID, name, status, and purpose.
+- **Compatibility.** SQLite schema 18 is unchanged. Inventory data and existing MCP tools remain compatible. Replace both executables and restart the MCP client after upgrading.
+
+### 简体中文
+
+- **服务器查询显示关联应用。** `list_servers` 和 `search_servers` 现在会为每台服务器返回关联应用的最小摘要。每个摘要包含应用 ID、名称、状态和用途。
+- **兼容性。** SQLite 数据库结构仍为版本 18。现有台账数据和 MCP 工具保持兼容。升级时请替换两个 EXE 并重启 MCP 客户端。
+
 ## v2.1.0
 
 ### English

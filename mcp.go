@@ -38,51 +38,60 @@ type mcpToolResult struct {
 }
 
 type serverListResult struct {
-	ID              string `json:"id"`
-	NameEn          string `json:"name_en"`
-	NameZh          string `json:"name_zh"`
-	Status          string `json:"status"`
-	Type            string `json:"type"`
-	Purpose         string `json:"purpose"`
-	PrimaryIPType   string `json:"primary_ip_type"`
-	PublicIPv4      string `json:"public_ipv4"`
-	PublicIPv6      string `json:"public_ipv6"`
-	PrivateIP       string `json:"private_ip"`
-	Provider        string `json:"provider"`
-	Region          string `json:"region"`
-	OperatingSystem string `json:"operating_system"`
-	OSVersion       string `json:"os_version"`
-	CPU             string `json:"cpu"`
-	MemoryMB        string `json:"memory_mb"`
-	DiskGB          string `json:"disk_gb"`
+	ID              string                    `json:"id"`
+	NameEn          string                    `json:"name_en"`
+	NameZh          string                    `json:"name_zh"`
+	Status          string                    `json:"status"`
+	Type            string                    `json:"type"`
+	Purpose         string                    `json:"purpose"`
+	PrimaryIPType   string                    `json:"primary_ip_type"`
+	PublicIPv4      string                    `json:"public_ipv4"`
+	PublicIPv6      string                    `json:"public_ipv6"`
+	PrivateIP       string                    `json:"private_ip"`
+	Provider        string                    `json:"provider"`
+	Region          string                    `json:"region"`
+	OperatingSystem string                    `json:"operating_system"`
+	OSVersion       string                    `json:"os_version"`
+	CPU             string                    `json:"cpu"`
+	MemoryMB        string                    `json:"memory_mb"`
+	DiskGB          string                    `json:"disk_gb"`
+	Applications    []serverApplicationResult `json:"applications"`
+}
+
+type serverApplicationResult struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Status  string `json:"status"`
+	Purpose string `json:"purpose"`
 }
 
 type serverMetadataResult struct {
-	ID              string `json:"id"`
-	NameEn          string `json:"name_en"`
-	NameZh          string `json:"name_zh"`
-	Status          string `json:"status"`
-	Type            string `json:"type"`
-	Purpose         string `json:"purpose"`
-	PrimaryIPType   string `json:"primary_ip_type"`
-	PublicIPv4      string `json:"public_ipv4"`
-	PublicIPv6      string `json:"public_ipv6"`
-	PrivateIP       string `json:"private_ip"`
-	HostServerID    string `json:"host_server_id"`
-	Provider        string `json:"provider"`
-	Region          string `json:"region"`
-	RackPosition    string `json:"rack_position"`
-	MACAddress      string `json:"mac_address"`
-	OperatingSystem string `json:"operating_system"`
-	OSVersion       string `json:"os_version"`
-	CPU             string `json:"cpu"`
-	CPUModel        string `json:"cpu_model"`
-	MemoryMB        string `json:"memory_mb"`
-	DiskGB          string `json:"disk_gb"`
-	LastVerified    string `json:"last_verified"`
-	Notes           string `json:"notes"`
-	CreatedAt       string `json:"created_at"`
-	UpdatedAt       string `json:"updated_at"`
+	ID              string                    `json:"id"`
+	NameEn          string                    `json:"name_en"`
+	NameZh          string                    `json:"name_zh"`
+	Status          string                    `json:"status"`
+	Type            string                    `json:"type"`
+	Purpose         string                    `json:"purpose"`
+	PrimaryIPType   string                    `json:"primary_ip_type"`
+	PublicIPv4      string                    `json:"public_ipv4"`
+	PublicIPv6      string                    `json:"public_ipv6"`
+	PrivateIP       string                    `json:"private_ip"`
+	HostServerID    string                    `json:"host_server_id"`
+	Provider        string                    `json:"provider"`
+	Region          string                    `json:"region"`
+	RackPosition    string                    `json:"rack_position"`
+	MACAddress      string                    `json:"mac_address"`
+	OperatingSystem string                    `json:"operating_system"`
+	OSVersion       string                    `json:"os_version"`
+	CPU             string                    `json:"cpu"`
+	CPUModel        string                    `json:"cpu_model"`
+	MemoryMB        string                    `json:"memory_mb"`
+	DiskGB          string                    `json:"disk_gb"`
+	LastVerified    string                    `json:"last_verified"`
+	Notes           string                    `json:"notes"`
+	CreatedAt       string                    `json:"created_at"`
+	UpdatedAt       string                    `json:"updated_at"`
+	Applications    []serverApplicationResult `json:"applications"`
 }
 
 type serverAccessResult struct {
@@ -281,12 +290,12 @@ func mcpToolDefinitions() []map[string]any {
 	return []map[string]any{
 		{
 			"name":        "list_servers",
-			"description": "List server identity, status, type, purpose, IP settings, provider, region, OS/version, CPU core count, memory and disk. Use search_servers for operational details. Private fields and access methods are excluded.",
+			"description": "List server identity, status, type, purpose, IP settings, provider, region, OS/version, CPU core count, memory and disk. Each server includes minimal summaries of its linked applications with ID, name, status and purpose. Use search_servers for operational details. Private fields and access methods are excluded.",
 			"inputSchema": objectSchema(map[string]any{}, nil),
 		},
 		{
 			"name":        "search_servers",
-			"description": "Search operational server details by visible inventory fields. Owner, serial number, purchase/warranty information, backup location, private notes and access methods are excluded from both matching and results.",
+			"description": "Search operational server details by visible inventory fields. Each matching server includes minimal summaries of its linked applications with ID, name, status and purpose. Owner, serial number, purchase/warranty information, backup location, private notes and access methods are excluded from both matching and results.",
 			"inputSchema": objectSchema(map[string]any{"query": stringSchema("Server name, ID, IP, purpose, provider, region, rack position, MAC address, OS, resources, notes or verification date")}, []string{"query"}),
 		},
 		{
@@ -353,6 +362,19 @@ func (s *mcpServer) callTool(ctx context.Context, raw json.RawMessage) (mcpToolR
 		if err != nil {
 			return mcpToolResult{}, err
 		}
+		applications, err := s.store.ListApplications(ctx, "", "")
+		if err != nil {
+			return mcpToolResult{}, err
+		}
+		applicationsByServer := make(map[string][]serverApplicationResult)
+		for _, application := range applications {
+			if application.ServerID == "" {
+				continue
+			}
+			applicationsByServer[application.ServerID] = append(applicationsByServer[application.ServerID], serverApplicationResult{
+				ID: application.ID, Name: application.Name, Status: application.Status, Purpose: application.Purpose,
+			})
+		}
 		items := make([]serverListResult, 0, len(servers))
 		for _, server := range servers {
 			items = append(items, serverListResult{
@@ -360,6 +382,7 @@ func (s *mcpServer) callTool(ctx context.Context, raw json.RawMessage) (mcpToolR
 				PublicIPv4: server.PublicIPv4, PublicIPv6: server.PublicIPv6, PrivateIP: server.PrivateIP,
 				Provider: server.Provider, Region: server.Region, OperatingSystem: server.OperatingSystem, OSVersion: server.OSVersion,
 				CPU: server.CPU, MemoryMB: server.MemoryMB, DiskGB: server.DiskGB,
+				Applications: applicationsByServer[server.ID],
 			})
 		}
 		value = items
@@ -372,9 +395,23 @@ func (s *mcpServer) callTool(ctx context.Context, raw json.RawMessage) (mcpToolR
 		if err != nil {
 			return mcpToolResult{}, err
 		}
+		applications, err := s.store.ListApplications(ctx, "", "")
+		if err != nil {
+			return mcpToolResult{}, err
+		}
+		applicationsByServer := make(map[string][]serverApplicationResult)
+		for _, application := range applications {
+			if application.ServerID == "" {
+				continue
+			}
+			applicationsByServer[application.ServerID] = append(applicationsByServer[application.ServerID], serverApplicationResult{
+				ID: application.ID, Name: application.Name, Status: application.Status, Purpose: application.Purpose,
+			})
+		}
 		items := make([]serverMetadataResult, 0, len(servers))
 		for _, server := range servers {
 			detail := serverMetadata(server)
+			detail.Applications = applicationsByServer[server.ID]
 			if matchesServerMetadata(detail, query) {
 				items = append(items, detail)
 			}
