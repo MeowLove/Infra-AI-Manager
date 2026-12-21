@@ -1,5 +1,21 @@
 # Release notes · 发布说明
 
+## v2.0.0
+
+### English
+
+- **Inventory navigation.** Server rows show linked application counts and open the matching application list. Application rows open their linked server.
+- **Search and sorting.** Visible matches are highlighted. Results matched through fields hidden from the list identify those fields. Recent-update sorting defaults to newest first.
+- **Forms and narrow layouts.** Server address and connection fields appear earlier in the form. Application saving reports progress and retains form values after errors. Narrow inventory lists use labeled cards, and form actions stay available while scrolling.
+- **Upgrade.** SQLite schema 18 is unchanged. Follow the [upgrade instructions](README.md#install-or-upgrade). Back up the inventory, close the GUI and MCP processes, replace both executables, and retain the data directory.
+
+### 简体中文
+
+- **台账导航。** 服务器行显示关联应用数量，并可打开对应的应用筛选结果。应用行可打开所属服务器。
+- **搜索与排序。** 可见命中内容会高亮显示。若命中列表未显示的字段，结果会标出字段名称。「最近更新」默认按最新记录优先排序。
+- **表单与窄屏布局。** 服务器地址和访问方式字段前置。应用保存时显示进度，出错后保留已填内容。窄窗口清单使用带字段名的卡片，滚动表单时保存操作保持可用。
+- **升级。** SQLite 数据库结构仍为版本 18。请按[升级说明](README_CN.md#安装与升级)操作。先备份台账，关闭 GUI 和 MCP 程序，再替换两个 EXE 并保留现有数据目录。
+
 ## v1.5.1
 
 ### English

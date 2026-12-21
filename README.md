@@ -2,7 +2,7 @@
 
 [简体中文](README_CN.md) · [Downloads](https://github.com/MeowLove/Infra-AI-Manager/releases) · [Release notes](CHANGELOG.md) · [MCP reference](MCP-REFERENCE.md)
 
-**Version documented here: v1.5.1**
+**Version documented here: v2.0.0**
 
 Infra AI Manager is a local inventory for servers, applications, and connection methods. Use the Windows desktop app to manage records and backups. Use the separate MCP executable to query the inventory from Codex, Claude Desktop, or another MCP client.
 
@@ -15,7 +15,7 @@ Infra AI Manager is a local inventory for servers, applications, and connection 
 
 **First install.** Extract the Windows package to a writable local folder. Keep both executables together and start the desktop app. It creates `data/servers.sqlite` beside the executable.
 
-**Upgrade from v1.1.0, v1.3.0, or v1.5.0.** These releases and v1.5.1 use SQLite schema 18. Save a backup from **Backups/Restore**, close the desktop app, and stop the MCP process that uses this inventory. Replace both executables in place and retain the data directory. Reopen the GUI to confirm the inventory loads, then restart the MCP client. The app has no automatic migration for other database schemas.
+**Upgrade from v1.1.0, v1.3.0, v1.5.0, or v1.5.1.** These releases and v2.0.0 use SQLite schema 18. Save a backup from **Backups/Restore**, close the desktop app, and stop the MCP process that uses this inventory. Replace both executables in place and retain the data directory. Reopen the GUI to confirm the inventory loads, then restart the MCP client. The app has no automatic migration for other database schemas.
 
 **Custom data directory.** Pass the directory containing `servers.sqlite` to the desktop app. Configure MCP to use the same directory.
 
@@ -30,7 +30,9 @@ Infra AI Manager is a local inventory for servers, applications, and connection 
 - **Servers** tracks hardware, network and asset details, and connection methods. New servers require English and Chinese names.
 - **Applications** tracks deployment and maintenance details and can link each application to a server.
 - Search updates as you type. All space-separated terms must match searchable fields. Server filters cover status, type, provider, region, and rack position. Application filters cover status, linked server, and deployment mode. Available values come from the current inventory, including missing values when present.
-- Search, filters, and sort order are retained independently for each list during the session. Name sorting uses natural order with Chinese collation. Missing sort values appear last. **Reset** clears search and filters and restores name-ascending order.
+- Matching text is highlighted in visible fields. Results matched through details hidden from the list show the matching field name.
+- Search, filters, and sort order are retained independently for each list during the session. Name sorting uses natural order with Chinese collation. **Recently updated** sorts newest first. Missing sort values appear last. **Reset** clears search and filters and restores name-ascending order.
+- Server rows show the linked application count and open the filtered application list. Application rows open the linked server. The lists switch to labeled cards on narrow windows.
 
 The app generates stable record IDs. Inventory imports use source IDs to reconnect imported records and assign new IDs to those records.
 
@@ -126,7 +128,7 @@ node --test tests/*.test.cjs
 .\package-release.ps1
 ```
 
-`build.ps1` runs Go tests for both build tags and writes both executables to `release/`. `package-release.ps1` rebuilds the programs, checks that the MCP version is `v1.5.1`, and creates the ZIP plus its SHA-256 output.
+`build.ps1` runs Go tests for both build tags and writes both executables to `release/`. `package-release.ps1` rebuilds the programs, checks that the MCP version is `v2.0.0`, and creates the ZIP plus its SHA-256 output.
 
 The script packages only the following files at the archive root:
 
