@@ -1,14 +1,14 @@
 # Infra AI Manager
 
-[简体中文](README_CN.md) · [Product blog](https://www.cxthhhhh.com/2026/12/21/infra-ai-manager-v2-0-0.html) · [Downloads](https://github.com/MeowLove/Infra-AI-Manager/releases) · [Release notes](CHANGELOG.md) · [MCP reference](MCP-REFERENCE.md)
+[简体中文](README_CN.md) · [Product blog](https://www.cxthhhhh.com/2026/12/21/infra-ai-manager-v2-1-0.html) · [Downloads](https://github.com/MeowLove/Infra-AI-Manager/releases) · [Release notes](CHANGELOG.md) · [MCP reference](MCP-REFERENCE.md)
 
-**Version documented here: v2.0.0**
+**Version documented here: v2.1.0**
 
 Infra AI Manager is a local inventory for servers, applications, and connection methods. Use the Windows desktop app to manage records and backups. Use the separate MCP executable to query the inventory from Codex, Claude Desktop, or another MCP client.
 
 ## Product overview
 
-Read the [official Infra AI Manager v2.0.0 product introduction](https://www.cxthhhhh.com/2026/12/21/infra-ai-manager-v2-0-0.html) for a feature overview and usage scenarios.
+Read the [official Infra AI Manager v2.1.0 product introduction](https://www.cxthhhhh.com/2026/12/21/infra-ai-manager-v2-1-0.html) for a feature overview and usage scenarios.
 
 The screenshots below show the main desktop views.
 
@@ -37,7 +37,7 @@ The screenshots below show the main desktop views.
 
 **First install.** Extract the Windows package to a writable local folder. Keep both executables together and start the desktop app. It creates `data/servers.sqlite` beside the executable.
 
-**Upgrade from v1.1.0, v1.3.0, v1.5.0, or v1.5.1.** These releases and v2.0.0 use SQLite schema 18. Save a backup from **Backups/Restore**, close the desktop app, and stop the MCP process that uses this inventory. Replace both executables in place and retain the data directory. Reopen the GUI to confirm the inventory loads, then restart the MCP client. The app has no automatic migration for other database schemas.
+**Upgrade from v1.1.0, v1.3.0, v1.5.0, v1.5.1, v2.0.0, or an earlier v2.1.0 build.** These releases use SQLite schema 18. Save a backup from **Backups/Restore**, close the desktop app, and stop the MCP process that uses this inventory. Replace both executables in place and retain the data directory. Reopen the GUI to confirm the inventory loads, then restart the MCP client. The app has no automatic migration for other database schemas.
 
 **Custom data directory.** Pass the directory containing `servers.sqlite` to the desktop app. Configure MCP to use the same directory.
 
@@ -49,7 +49,7 @@ The screenshots below show the main desktop views.
 
 ### Interface language
 
-The GUI supports Simplified Chinese, English, and Russian. Use the language selector in the top bar to switch immediately. The selected language is stored in the WebView2 profile as the `infra-ai-manager-locale` cookie. It is a display preference only and does not change the SQLite schema or inventory data. Add a locale entry to the frontend catalog when extending the GUI with another language.
+The GUI supports Simplified Chinese, English, and Russian across the main pages, dialogs, forms, authorization views, import previews, confirmations, validation messages, and error messages. Use the language selector in the top bar to switch immediately. The selected language is stored in the WebView2 profile as the `infra-ai-manager-locale` cookie. It is a display preference only and does not change the SQLite schema or inventory data. Add a locale entry to the frontend catalog when extending the GUI with another language.
 
 ### Inventory
 
@@ -154,7 +154,7 @@ node --test tests/*.test.cjs
 .\package-release.ps1
 ```
 
-`build.ps1` runs Go tests for both build tags and writes both executables to `release/`. `package-release.ps1` rebuilds the programs, checks that the MCP version is `v2.0.0`, and creates the ZIP plus its SHA-256 output.
+`build.ps1` runs Go tests for both build tags and writes both executables to `release/`. `package-release.ps1` rebuilds the programs, checks that the MCP version is `v2.1.0`, and creates the ZIP plus its SHA-256 output.
 
 The script packages only the following files at the archive root:
 

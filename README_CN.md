@@ -1,14 +1,14 @@
 # Infra AI Manager
 
-[English](README.md) · [产品博客](https://www.cxthhhhh.com/2026/12/21/infra-ai-manager-v2-0-0.html) · [下载发布版](https://github.com/MeowLove/Infra-AI-Manager/releases) · [发布说明](CHANGELOG.md) · [MCP 参考](MCP-REFERENCE.md)
+[English](README.md) · [产品博客](https://www.cxthhhhh.com/2026/12/21/infra-ai-manager-v2-1-0.html) · [下载发布版](https://github.com/MeowLove/Infra-AI-Manager/releases) · [发布说明](CHANGELOG.md) · [MCP 参考](MCP-REFERENCE.md)
 
-**本文档对应程序版本：v2.0.0**
+**本文档对应程序版本：v2.1.0**
 
 Infra AI Manager 是服务器、应用和连接方式的本地台账。使用 Windows 桌面程序管理记录与备份。可通过独立的 MCP 程序，从 Codex、Claude Desktop 或其他 MCP 客户端查询台账。
 
 ## 产品概览
 
-你可以阅读[官网产品介绍文章](https://www.cxthhhhh.com/2026/12/21/infra-ai-manager-v2-0-0.html)，了解 Infra AI Manager v2.0.0 的主要功能和使用场景。
+你可以阅读[官网产品介绍文章](https://www.cxthhhhh.com/2026/12/21/infra-ai-manager-v2-1-0.html)，了解 Infra AI Manager v2.1.0 的主要功能和使用场景。
 
 下面的截图展示桌面程序的主要页面。
 
@@ -37,7 +37,7 @@ Infra AI Manager 是服务器、应用和连接方式的本地台账。使用 Wi
 
 **首次安装。** 将 Windows 发布包解压到有写入权限的本地目录。两个程序放在同一目录，然后启动桌面程序。程序会在旁边创建 `data/servers.sqlite`。
 
-**从 v1.1.0、v1.3.0、v1.5.0 或 v1.5.1 升级。** 这些版本与 v2.0.0 使用相同的 SQLite 结构（版本 18）。在「备份/恢复」中创建备份，关闭桌面程序，并停止使用此台账的 MCP 进程。原位替换两个 EXE，保留现有 `data` 目录。重新打开 GUI，确认台账成功加载，然后重启 MCP 客户端。对于其他数据库结构版本，程序不执行自动迁移。
+**从 v1.1.0、v1.3.0、v1.5.0、v1.5.1、v2.0.0 或更早的 v2.1.0 构建升级。** 这些版本使用 SQLite 结构版本 18。在「备份/恢复」中创建备份，关闭桌面程序，并停止使用此台账的 MCP 进程。原位替换两个 EXE，保留现有 `data` 目录。重新打开 GUI，确认台账成功加载，然后重启 MCP 客户端。对于其他数据库结构版本，程序不执行自动迁移。
 
 **使用自定义数据目录。** 启动桌面程序时，将包含 `servers.sqlite` 的目录传给 `-data-dir`。MCP 必须使用同一个目录。
 
@@ -49,7 +49,7 @@ Infra AI Manager 是服务器、应用和连接方式的本地台账。使用 Wi
 
 ### 界面语言
 
-GUI 支持简体中文、英文和俄文。使用顶部的语言选择器即可立即切换。所选语言会以 `infra-ai-manager-locale` Cookie 保存在 WebView2 profile 中。Cookie 只保存显示偏好，不会修改 SQLite 结构或台账数据。后续增加语言时，在前端语言资源中添加对应条目即可。
+GUI 的主页面、弹窗、表单、AI 授权、导入预览、确认框、校验提示和错误提示均支持简体中文、英文和俄文。使用顶部的语言选择器即可立即切换。所选语言会以 `infra-ai-manager-locale` Cookie 保存在 WebView2 profile 中。Cookie 只保存显示偏好，不会修改 SQLite 结构或台账数据。后续增加语言时，在前端语言资源中添加对应条目即可。
 
 ### 台账
 
@@ -154,7 +154,7 @@ node --test tests/*.test.cjs
 .\package-release.ps1
 ```
 
-`build.ps1` 会运行 GUI 和 MCP 构建标签的 Go 测试，并将两个程序生成到 `release/`。`package-release.ps1` 会重新编译程序，检查 MCP 版本是否为 `v2.0.0`，然后生成 ZIP 并输出 SHA-256 校验值。
+`build.ps1` 会运行 GUI 和 MCP 构建标签的 Go 测试，并将两个程序生成到 `release/`。`package-release.ps1` 会重新编译程序，检查 MCP 版本是否为 `v2.1.0`，然后生成 ZIP 并输出 SHA-256 校验值。
 
 脚本会将以下文件放在 Windows amd64 发布 ZIP 根目录：
 

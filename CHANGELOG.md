@@ -1,5 +1,19 @@
 # Release notes · 发布说明
 
+## v2.1.0
+
+### English
+
+- **Complete GUI localization.** The GUI now supports Simplified Chinese, English, and Russian across main pages, dialogs, forms, authorization, backup and recovery, import previews, confirmations, validation messages, and error messages.
+- **Persistent language preference.** The language selector stores the selected locale in the WebView2 profile with the `infra-ai-manager-locale` cookie and restores it on the next launch.
+- **Database compatibility.** SQLite schema 18 is unchanged. Existing inventory data, backups, and MCP contracts remain compatible. Follow the [upgrade instructions](README.md#install-or-upgrade) when replacing both executables.
+
+### 简体中文
+
+- **GUI 全面国际化。** 主页面、弹窗、表单、AI 授权、备份与恢复、导入预览、确认框、校验提示和错误提示均支持简体中文、英文和俄文。
+- **语言偏好持久化。** 语言选择器使用 WebView2 profile 中的 `infra-ai-manager-locale` Cookie 保存选择，程序下次启动时自动恢复。
+- **数据库兼容性。** SQLite 结构仍为版本 18。现有台账数据、备份和 MCP 契约保持兼容。替换两个 EXE 时请按[升级说明](README_CN.md#安装与升级)操作。
+
 ## v2.0.0
 
 ### English
