@@ -7,6 +7,7 @@ const state = {
   pendingImportToken: "",
   authorizationPending: false,
   authorizationTimer: null,
+  authorizationCountdownTimer: null,
   listOptions: {},
   inventoryRequest: 0,
 };
@@ -89,6 +90,10 @@ function setSection(section) {
   if (state.authorizationTimer) {
     window.clearTimeout(state.authorizationTimer);
     state.authorizationTimer = null;
+  }
+  if (state.authorizationCountdownTimer) {
+    window.clearInterval(state.authorizationCountdownTimer);
+    state.authorizationCountdownTimer = null;
   }
   state.section = section;
   view.innerHTML = "";
@@ -1151,7 +1156,7 @@ async function createMCPAuthorization() {
     const resultPanel = document.querySelector("#mcp-authorization-result");
     resultPanel.dataset.authorizationId = result.id;
     resultPanel.dataset.expiresAt = result.expires_at;
-    resultPanel.innerHTML = `<h3>${htmlMessage("授权码已生成")}</h3><p>${htmlMessage("本次授权包含 {0} 台服务器、{1} 个应用。", serverIDs.length, applicationIDs.length)}</p><code class="mono authorization-code">${escapeHTML(result.code)}</code><p>${htmlMessage("到期时间 {0}。请将此码提供给当前 Agent。", formatDate(result.expires_at))}</p><button type="button" class="button button-secondary" id="copy-authorization"><svg class="icon" aria-hidden="true"><use href="#icon-copy"/></svg>${htmlMessage("复制授权码")}</button>`;
+    resultPanel.innerHTML = `<h3>${htmlMessage("授权码已生成")}</h3><p>${htmlMessage("本次授权包含 {0} 台服务器、{1} 个应用。", serverIDs.length, applicationIDs.length)}</p><code class="mono authorization-code">${escapeHTML(result.code)}</code><p>${htmlMessage("到期时间 {0}。请将此码提供给当前 Agent。", formatDate(result.expires_at))}</p><p class="authorization-countdown" data-authorization-countdown="${escapeHTML(result.expires_at)}">${authorizationCountdownText(result.expires_at)}</p><button type="button" class="button button-secondary" id="copy-authorization"><svg class="icon" aria-hidden="true"><use href="#icon-copy"/></svg>${htmlMessage("复制授权码")}</button>`;
     resultPanel.querySelector("#copy-authorization").addEventListener("click", () => copyText(result.code));
     scheduleAuthorizationExpiry([{ expires_at: result.expires_at }]);
     await refreshAuthorizationList(form);
@@ -1186,6 +1191,8 @@ async function refreshAuthorizationList(form) {
 
 function scheduleAuthorizationExpiry(authorizations) {
   if (state.authorizationTimer) window.clearTimeout(state.authorizationTimer);
+  state.authorizationTimer = null;
+  scheduleAuthorizationCountdown();
   if (!authorizations.length) return;
   const expires = Math.min(...authorizations.map((authorization) => new Date(authorization.expires_at).valueOf()));
   state.authorizationTimer = window.setTimeout(() => {
@@ -1199,10 +1206,39 @@ function scheduleAuthorizationExpiry(authorizations) {
   }, Math.max(0, expires - Date.now()) + 100);
 }
 
+function formatAuthorizationCountdown(expiresAt, now = Date.now()) {
+  const remainingSeconds = Math.max(0, Math.ceil((new Date(expiresAt).valueOf() - now) / 1000));
+  const hours = Math.floor(remainingSeconds / 3600);
+  const minutes = Math.floor((remainingSeconds % 3600) / 60);
+  const seconds = remainingSeconds % 60;
+  return [hours, minutes, seconds].map((value) => String(value).padStart(2, "0")).join(":");
+}
+
+function authorizationCountdownText(expiresAt, now = Date.now()) {
+  const expiry = new Date(expiresAt).valueOf();
+  return !Number.isFinite(expiry) || expiry <= now
+    ? translateMessage("已到期")
+    : translateMessage("剩余 {0}", formatAuthorizationCountdown(expiresAt, now));
+}
+
+function updateAuthorizationCountdowns() {
+  document.querySelectorAll("[data-authorization-countdown]").forEach((element) => {
+    element.textContent = authorizationCountdownText(element.dataset.authorizationCountdown);
+  });
+}
+
+function scheduleAuthorizationCountdown() {
+  if (state.authorizationCountdownTimer) window.clearInterval(state.authorizationCountdownTimer);
+  state.authorizationCountdownTimer = null;
+  if (!document.querySelectorAll("[data-authorization-countdown]").length) return;
+  updateAuthorizationCountdowns();
+  state.authorizationCountdownTimer = window.setInterval(updateAuthorizationCountdowns, 1000);
+}
+
 function authorizationRow(authorization) {
   const scopes = (authorization.scopes || []).map((scope) => `${scope.kind === "server" ? translateMessage("服务器") : translateMessage("应用")}：${scope.name}`).join("、");
   return `<div class="authorization-row">
-    <div><strong>${escapeHTML(authorization.label || translateMessage("未命名授权"))}</strong><p>${htmlMessage("{0} · 到期 {1}", scopes || translateMessage("范围已删除"), formatDate(authorization.expires_at))}</p>${authorization.code ? `<code class="mono authorization-code">${escapeHTML(authorization.code)}</code><button class="text-button" type="button" data-copy-authorization="${escapeHTML(authorization.code)}">${htmlMessage("复制授权码")}</button>` : ""}</div>
+    <div><strong>${escapeHTML(authorization.label || translateMessage("未命名授权"))}</strong><p>${htmlMessage("{0} · 到期 {1}", scopes || translateMessage("范围已删除"), formatDate(authorization.expires_at))}</p><span class="authorization-countdown" data-authorization-countdown="${escapeHTML(authorization.expires_at)}">${authorizationCountdownText(authorization.expires_at)}</span>${authorization.code ? `<code class="mono authorization-code">${escapeHTML(authorization.code)}</code><button class="text-button" type="button" data-copy-authorization="${escapeHTML(authorization.code)}">${htmlMessage("复制授权码")}</button>` : ""}</div>
     <button class="text-button text-danger" type="button" data-revoke-authorization>${htmlMessage("撤销")}</button>
     <div class="authorization-revoke-actions" hidden>
       <button class="text-button" type="button" data-cancel-revoke>${htmlMessage("取消")}</button>

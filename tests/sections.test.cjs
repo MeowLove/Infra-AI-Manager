@@ -76,6 +76,8 @@ test("AI authorization and backups use separate navigation pages", async () => {
   assert.match(view.innerHTML, /value="custom">自定义分钟/);
   assert.match(view.innerHTML, /name="duration_minutes" min="10" max="720" step="1" value="15" disabled/);
   assert.match(context.authorizationRow({ label: "test", expires_at: "2026-12-18T00:00:00Z", code: "abc123" }), /abc123.*复制授权码/s);
+  assert.match(context.authorizationRow({ label: "test", expires_at: "2026-12-18T00:00:00Z" }), /data-authorization-countdown="2026-12-18T00:00:00Z"/);
+  assert.equal(context.formatAuthorizationCountdown("2026-12-18T01:02:03Z", Date.parse("2026-12-18T00:00:00Z")), "01:02:03");
   assert.doesNotMatch(view.innerHTML, /SQLite 备份|WebView2 存储/);
 
   context.setSection("backups");
