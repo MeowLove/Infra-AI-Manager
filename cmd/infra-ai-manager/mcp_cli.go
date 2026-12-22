@@ -25,12 +25,16 @@ USAGE
 
 ONE-SHOT QUERIES
   list
-    Show server identity, IP settings, provider, region, OS/version, CPU cores,
-    memory and disk.
+    Show server identity, environment, tags, IP settings, provider, region,
+    OS/version, CPU cores, memory and disk.
 
   search <query>
     Search visible operational metadata by server name, ID, IP, MAC, rack,
     purpose, provider, region, OS, resources, notes or verification date.
+    Search ignores case and accepts substrings. Every space-separated term
+    must match. Word terms of 4-128 letters or digits tolerate one insertion,
+    deletion, replacement or adjacent transposition within a word of up to
+    256 characters. Short terms and punctuation use literal matching.
     Owner, serial number, purchase/warranty information, backup location,
     private notes and access methods are excluded from matching and results.
     Use passwd to read server credentials.
@@ -46,16 +50,18 @@ ONE-SHOT QUERIES
   apps [query]
     Without a query, show identity, status, purpose and associated server.
     With a query, show operational details matched by name, ID, purpose, URL,
-    or server name. Credentials and private notes are excluded.
+    environment, tags, or server name. It uses the same search rules as search.
+    Credentials and private notes are excluded.
 
   app-passwd <application-id|name> --code <code>
     Read login details for one application included in the code's scope.
     Prefer the exact application ID shown by apps.
 
   Inventory commands list, search and apps accept --environment <value> and
-  --tag <value> for exact case-insensitive filters. Search also matches tags,
-  environments and explicitly shared reference paths. References contain path
-  metadata only. Backup locations and unshared references remain GUI-only.
+  --tag <value> for exact case-insensitive filters. Filters combine with search
+  terms. Search also matches
+  environment, tags and explicitly shared reference paths. References contain
+  path metadata only. Backup locations and unshared references remain GUI-only.
 
 MCP TOOLS
   get_workspace           Read this process's workspace ID and description
@@ -68,15 +74,26 @@ MCP TOOLS
   get_application_access  Read login details for one application
 
 RECOMMENDED AGENT WORKFLOW
-  1. Call list_servers for a server overview.
-  2. Call search_servers with a name, ID, IP or other visible operational field.
-  3. Call list_applications for an overview and search_applications for details.
-  4. Reuse the active desktop code already provided by the user for this task.
+  1. Call get_workspace and confirm the fixed workspace matches the task or
+     project rules. Ask the user if ownership is unclear.
+  2. Call list_servers or list_applications for an overview. Use search_servers
+     or search_applications to find records and read operational details.
+  3. Use remembered fragments as query terms. Search ignores case, accepts
+     substrings and tolerates one typo in word terms of 4-128 characters.
+     Every space-separated term must match a searchable field. Use exact
+     environment and tag filters to narrow results.
+     With no matches, shorten the query or relax filters. With multiple matches,
+     inspect IDs, names and resource relationships to identify the target.
+     MCP application tools also accept an exact server_id to limit results.
+  4. Treat search results as metadata. Use an exact resource ID for credential
+     lookups after confirming the resource and authorization scope.
+  5. Reuse the active desktop code already provided by the user for this task.
      Ask for a code if none is available for the requested resource.
-  5. Call unlock_credentials with that code in each new or restarted MCP process.
-  6. Call get_server_access or get_application_access. For servers, use a full
+  6. Call unlock_credentials with that code in each new or restarted MCP process.
+  7. Call get_server_access or get_application_access. For servers, use a full
      hostname, server ID, or complete IP address. Add protocol when needed.
-  7. Use the returned details with your own SSH, RDP, VNC, WinRM, or web tools.
+  8. Use separately authorized SSH, RDP, VNC, WinRM, or web tools for remote
+     actions. This MCP does not open remote sessions.
 
 On AUTHORIZATION_REQUIRED, call unlock_credentials with the same active user-provided code
 and retry the credential request once. Follow the specific error guidance if

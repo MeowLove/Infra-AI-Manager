@@ -1,5 +1,19 @@
 # Release notes · 发布说明
 
+## Unreleased
+
+### English
+
+- Aligned GUI list, AI authorization, local API and MCP/CLI text queries with case-insensitive substring matching and all-term matching across fields. Word terms support bounded single-character typo tolerance. Environment and tag filters use case-insensitive complete values.
+- Expanded MCP initialization instructions, tool descriptions and CLI help to cover workspace selection, discovery, result identification, scoped credential access and recovery. Application credential discovery uses permitted metadata.
+- Documented optional environments and tags, matching rules, information tiers and Agent workflows in both READMEs and the MCP reference. Added shared Go/JavaScript matching fixtures and privacy regression coverage.
+
+### 简体中文
+
+- GUI 列表、AI 授权、本地 API 和 MCP/CLI 文本查询统一支持忽略大小写的子串匹配，以及跨字段匹配全部关键词。单词支持有限的一处字符拼写容错。环境和标签筛选按完整值匹配，并忽略大小写。
+- 完善 MCP 初始化指令、工具描述和 CLI 帮助，涵盖工作区选择、资源检索、结果识别、限定范围的凭据访问及恢复流程。应用凭据定位使用允许共享的元数据。
+- 在中英文 README 和 MCP 参考中说明可选环境与标签、匹配规则、信息层级及 Agent 工作流。增加 Go/JavaScript 共用匹配用例和隐私回归覆盖。
+
 ## v3.3.0
 
 ### English

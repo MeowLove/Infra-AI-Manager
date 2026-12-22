@@ -15,7 +15,10 @@ func TestMCPAuthorizationProcessRecovery(t *testing.T) {
 	ctx := context.Background()
 	server := saveTestServer(t, store, Server{ID: "srv-process", NameEn: "process.example.test", NameZh: "进程授权测试", PrimaryIPType: "ipv4"})
 	denied := saveTestServer(t, store, Server{ID: "srv-denied-process", NameEn: "denied.example.test", NameZh: "范围外测试", PrimaryIPType: "ipv4"})
-	application, err := store.SaveApplication(ctx, Application{ID: "app-process", Name: "process-test"})
+	application, err := store.SaveApplication(ctx, Application{
+		ID: "app-process", Name: "process-test",
+		References: []ResourceReference{{Kind: "file", Path: "./restricted-reference.txt"}},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,6 +69,9 @@ func TestMCPAuthorizationProcessRecovery(t *testing.T) {
 			if result := call(mcp, read.tool, map[string]string{"query": read.query}); result.IsError {
 				t.Fatalf("%s failed after reusing the active code", read.tool)
 			}
+		}
+		if result := call(mcp, "get_application_access", map[string]string{"query": "restricted-reference"}); !result.IsError {
+			t.Fatal("application credential discovery matched an unshared reference")
 		}
 		if result := call(mcp, "get_server_access", map[string]string{"query": denied.ID}); !result.IsError || !strings.HasPrefix(result.Content[0]["text"], "AUTHORIZATION_SCOPE_MISMATCH:") {
 			t.Fatal("scope mismatch was not identified")
@@ -119,6 +125,11 @@ func TestMCPAuthorizationGuidance(t *testing.T) {
 		t.Fatal("initialize failed")
 	}
 	instructions := value.(map[string]any)["instructions"].(string)
+	for _, text := range []string{"get_workspace", "list_applications", "Every space-separated", "environment", "tag", "exact", "Metadata", "separately authorized"} {
+		if !strings.Contains(strings.ToLower(instructions), strings.ToLower(text)) || !strings.Contains(strings.ToLower(mcpCommandHelp), strings.ToLower(text)) {
+			t.Errorf("initialize or CLI workflow omitted %q", text)
+		}
+	}
 	for _, text := range []string{"same active user-provided code", "AUTHORIZATION_REQUIRED", "retry the credential request once"} {
 		if !strings.Contains(instructions, text) || !strings.Contains(mcpCommandHelp, text) {
 			t.Errorf("initialize or CLI guidance omitted %q", text)

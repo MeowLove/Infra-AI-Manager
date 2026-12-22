@@ -339,13 +339,8 @@ func utcNow() string {
 func (s *Store) ListServers(ctx context.Context, search, status string) ([]Server, error) {
 	const query = `SELECT ` + serverColumns + ` FROM servers
 		WHERE (? = '' OR status = ?)
-		AND (? = '' OR lower(name_en || ' ' || name_zh || ' ' || id || ' ' || purpose || ' ' || provider || ' ' || region || ' ' || rack_position || ' ' || serial_number || ' ' || mac_address || ' ' || purchase_warranty_info || ' ' || public_ipv4 || ' ' || public_ipv6 || ' ' || private_ip || ' ' || cpu_model) LIKE '%' || lower(?) || '%'
-			OR lower(environment) LIKE '%' || lower(?) || '%'
-			OR id IN (SELECT server_id FROM resource_tags WHERE lower(tag) LIKE '%' || lower(?) || '%')
-			OR id IN (SELECT server_id FROM resource_references WHERE lower(label || ' ' || path) LIKE '%' || lower(?) || '%')
-			OR id IN (SELECT server_id FROM server_access_methods WHERE lower(protocol || ' ' || auth_mode || ' ' || host || ' ' || port) LIKE '%' || lower(?) || '%'))
 		ORDER BY name_en COLLATE NOCASE, id`
-	rows, err := s.DB.QueryContext(ctx, query, status, status, search, search, search, search, search, search)
+	rows, err := s.DB.QueryContext(ctx, query, status, status)
 	if err != nil {
 		return nil, fmt.Errorf("List servers: %w", err)
 	}
@@ -363,6 +358,9 @@ func (s *Store) ListServers(ctx context.Context, search, status string) ([]Serve
 		server.Tags, server.References, server.WriterActive, err = s.resourceDetails(ctx, "servers", server.ID)
 		if err != nil {
 			return nil, err
+		}
+		if strings.TrimSpace(search) != "" && !searchValuesMatch(search, serverSearchValues(server)...) {
+			continue
 		}
 		servers = append(servers, server)
 	}
@@ -775,11 +773,8 @@ func (s *Store) ListApplications(ctx context.Context, search, serverID string) (
 	const query = `SELECT ` + applicationColumns + `, COALESCE(servers.name_en, ''), COALESCE(servers.name_zh, '')
 		FROM applications LEFT JOIN servers ON servers.id = applications.server_id
 		WHERE (? = '' OR applications.server_id = ?)
-		AND (? = '' OR lower(applications.name || ' ' || applications.id || ' ' || applications.purpose || ' ' || applications.url || ' ' || applications.environment || ' ' || COALESCE(servers.name_en, '') || ' ' || COALESCE(servers.name_zh, '')) LIKE '%' || lower(?) || '%'
-			OR applications.id IN (SELECT application_id FROM resource_tags WHERE lower(tag) LIKE '%' || lower(?) || '%')
-			OR applications.id IN (SELECT application_id FROM resource_references WHERE lower(label || ' ' || path) LIKE '%' || lower(?) || '%'))
 		ORDER BY applications.name COLLATE NOCASE, applications.id`
-	rows, err := s.DB.QueryContext(ctx, query, serverID, serverID, search, search, search, search)
+	rows, err := s.DB.QueryContext(ctx, query, serverID, serverID)
 	if err != nil {
 		return nil, fmt.Errorf("List applications: %w", err)
 	}
@@ -793,6 +788,9 @@ func (s *Store) ListApplications(ctx context.Context, search, serverID string) (
 		application.Tags, application.References, application.WriterActive, err = s.resourceDetails(ctx, "applications", application.ID)
 		if err != nil {
 			return nil, err
+		}
+		if strings.TrimSpace(search) != "" && !searchValuesMatch(search, applicationSearchValues(application)...) {
+			continue
 		}
 		applications = append(applications, application)
 	}

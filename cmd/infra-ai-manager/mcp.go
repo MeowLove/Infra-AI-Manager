@@ -188,6 +188,8 @@ type credentialUnlockResult struct {
 
 const mcpAuthorizationWorkflow = "Authorization applies to this MCP process. For each new Agent session or restarted MCP process, call unlock_credentials with the same active user-provided code. On AUTHORIZATION_REQUIRED, reuse that code and retry the credential request once. Ask the user for a code only if none is available, or the available code cannot authorize the requested resource. The expiry time is fixed at generation. Follow the specific error guidance if a retry fails."
 
+const mcpSearchGuidance = "Search ignores case and accepts substrings. Every space-separated term must match a searchable field. Word terms of 4-128 letters or digits tolerate one insertion, deletion, replacement or adjacent transposition within a word of up to 256 characters. Punctuation uses literal matching. Environment and tag filters match complete values and ignore case. "
+
 type mcpServer struct {
 	store           *Store
 	workspace       workspaceIdentity
@@ -280,7 +282,10 @@ func (s *mcpServer) handle(ctx context.Context, request mcpRequest) (any, *mcpRP
 			"protocolVersion": version,
 			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
 			"serverInfo":      map[string]string{"name": "infra-ai-manager", "version": appVersion},
-			"instructions":    fmt.Sprintf("Workspace %q. Codex binding %q. All tools query this fixed workspace. Use get_workspace to confirm identity. Choose the workspace specified by the task or project rules. Ask the user when workspace ownership is ambiguous. Description %q. ", s.workspace.Name, s.workspace.MCPName, s.workspace.Description) + "Use list_servers, search_servers, or search_applications for inventory metadata. To read credentials, call unlock_credentials with a user-provided desktop code whose scope includes the resource, then call get_server_access or get_application_access. " + mcpAuthorizationWorkflow,
+			"instructions": fmt.Sprintf("Workspace %q. Codex binding %q. All tools query this fixed workspace. Confirm the workspace with get_workspace and use the binding specified by the task or project rules. Ask the user when workspace ownership is ambiguous. Description %q. ", s.workspace.Name, s.workspace.MCPName, s.workspace.Description) +
+				"Use list_servers or list_applications for summaries. Use search_servers or search_applications for matching records and operational details. Results include environment and tags. " + mcpSearchGuidance +
+				"On an empty result, shorten the query or remove filters. For multiple matches, inspect IDs, names and resource relationships to identify the intended resource. Use server_id to limit application results to a server. " +
+				"Metadata queries need no credential code. When credentials are required, identify the resource first and use its exact ID when available. Call unlock_credentials with an active user-provided desktop code covering that resource, then call get_server_access or get_application_access. This MCP reads inventory and credentials only. Use separately authorized tools for remote actions. " + mcpAuthorizationWorkflow,
 		}, nil, false
 	case "ping":
 		return map[string]any{}, nil, false
@@ -306,24 +311,24 @@ func mcpToolDefinitions() []map[string]any {
 		},
 		{
 			"name":        "list_servers",
-			"description": "List server identity, status, type, purpose, IP settings, provider, region, OS/version, CPU core count, memory and disk. Each server includes minimal summaries of its linked applications with ID, name, status and purpose. Use search_servers for operational details. Private fields and access methods are excluded.",
+			"description": "List server identity, status, type, purpose, environment, tags, IP settings, provider, region, OS/version, CPU core count, memory and disk. Each server includes minimal summaries of its linked applications with ID, name, status and purpose. Use search_servers for matching and operational details. Private fields and access methods are excluded.",
 			"inputSchema": objectSchema(map[string]any{"environment": stringSchema("Optional exact environment filter, case-insensitive"), "tag": stringSchema("Optional exact tag filter, case-insensitive")}, nil),
 		},
 		{
 			"name":        "search_servers",
-			"description": "Search operational server details by visible inventory fields. Each matching server includes minimal summaries of its linked applications with ID, name, status and purpose. Owner, serial number, purchase/warranty information, backup location, private notes and access methods are excluded from both matching and results.",
-			"inputSchema": objectSchema(map[string]any{"query": stringSchema("Server name, ID, IP, purpose, environment, tag, shared reference path or visible operational details"), "environment": stringSchema("Optional exact environment filter, case-insensitive"), "tag": stringSchema("Optional exact tag filter, case-insensitive")}, []string{"query"}),
+			"description": "Search server operational details. " + mcpSearchGuidance + "Each match includes environment, tags and minimal summaries of linked applications. Matching uses the server fields, including shared reference labels and paths. Owner, serial number, purchase/warranty information, backup location, private notes and access methods are excluded from matching and results.",
+			"inputSchema": objectSchema(map[string]any{"query": stringSchema("Case-insensitive search terms from server name, ID, IP, purpose, environment, tag, shared reference path or operational details. Every space-separated term must match. Use list_servers when no query is known."), "environment": stringSchema("Optional exact environment filter, case-insensitive"), "tag": stringSchema("Optional exact tag filter, case-insensitive")}, []string{"query"}),
 		},
 		{
 			"name":        "list_applications",
-			"description": "List application identity, status, purpose and associated server identity. Use search_applications for operational details.",
+			"description": "List application identity, status, purpose, environment, tags and associated server identity. Use search_applications for matching and operational details.",
 			"inputSchema": objectSchema(map[string]any{"server_id": stringSchema("Optional server ID to limit results"), "environment": stringSchema("Optional exact environment filter, case-insensitive"), "tag": stringSchema("Optional exact tag filter, case-insensitive")}, nil),
 		},
 		{
 			"name":        "search_applications",
-			"description": "Search application operational details including URLs, deployment, directories, dependencies, backup method and runbook. Administrator credentials and private notes are excluded from matching and results.",
+			"description": "Search application operational details including URLs, deployment, directories, dependencies, backup method, runbook, environment and tags. " + mcpSearchGuidance + "Omit query to list all operational details that match the filters. Administrator credentials and private notes are excluded from matching and results.",
 			"inputSchema": objectSchema(map[string]any{
-				"query":       stringSchema("Optional substring from visible application operational details"),
+				"query":       stringSchema("Optional case-insensitive, typo-tolerant search terms from visible application operational details. Every space-separated term must match. Omit to list details."),
 				"server_id":   stringSchema("Optional server ID to limit results"),
 				"environment": stringSchema("Optional exact environment filter, case-insensitive"),
 				"tag":         stringSchema("Optional exact tag filter, case-insensitive"),
@@ -342,7 +347,7 @@ func mcpToolDefinitions() []map[string]any {
 		{
 			"name":        "get_application_access",
 			"description": "Return login details for one uniquely matched application whose ID is included in the authorization scope. Prefer the application ID returned by search_applications. " + mcpAuthorizationWorkflow,
-			"inputSchema": objectSchema(map[string]any{"query": stringSchema("Search by application name, application ID, purpose, URL, or server name. Prefer the application ID from search_applications to identify one result.")}, []string{"query"}),
+			"inputSchema": objectSchema(map[string]any{"query": stringSchema("Use the exact application ID returned by search_applications. Otherwise, searches permitted application operational metadata and requires exactly one match.")}, []string{"query"}),
 		},
 	}
 }
@@ -521,10 +526,14 @@ func (s *mcpServer) callTool(ctx context.Context, raw json.RawMessage) (mcpToolR
 		} else if !errors.Is(err, ErrNotFound) {
 			return mcpToolResult{}, err
 		} else {
-			var listErr error
-			applications, listErr = s.store.ListApplications(ctx, query, "")
+			candidates, listErr := s.store.ListApplications(ctx, "", "")
 			if listErr != nil {
 				return mcpToolResult{}, listErr
+			}
+			for _, candidate := range candidates {
+				if matchesApplicationMetadata(applicationMetadata(candidate), query) {
+					applications = append(applications, candidate)
+				}
 			}
 		}
 		if len(applications) != 1 {
@@ -587,19 +596,18 @@ func serverMetadata(server Server) serverMetadataResult {
 
 // Match only fields from the operational response whitelist. GUI search remains independent.
 func matchesServerMetadata(server serverMetadataResult, query string) bool {
-	fields := []string{
+	return searchValuesMatch(query,
 		server.Environment, strings.Join(server.Tags, " "), referenceSearchText(server.References),
 		server.ID, server.NameEn, server.NameZh, server.Status, server.Type, server.Purpose,
 		server.PrimaryIPType, server.PublicIPv4, server.PublicIPv6, server.PrivateIP,
 		server.HostServerID, server.Provider, server.Region, server.RackPosition, server.MACAddress,
 		server.OperatingSystem, server.OSVersion, server.CPU, server.CPUModel, server.MemoryMB, server.DiskGB,
 		server.LastVerified, server.Notes, server.CreatedAt, server.UpdatedAt,
-	}
-	return strings.Contains(strings.ToLower(strings.Join(fields, " ")), strings.ToLower(query))
+	)
 }
 
 func matchesApplicationMetadata(application applicationMetadataResult, query string) bool {
-	fields := []string{
+	return searchValuesMatch(query,
 		application.Environment, strings.Join(application.Tags, " "), referenceSearchText(application.References),
 		application.ID, application.Name, application.Status, application.Purpose,
 		application.ServerID, application.ServerNameEn, application.ServerNameZh,
@@ -607,8 +615,7 @@ func matchesApplicationMetadata(application applicationMetadataResult, query str
 		application.DataDirectory, application.ConfigDirectory, application.Dependencies,
 		application.BackupMethod, application.AutoUpdate, application.Runbook,
 		application.LastVerified, application.Notes, application.CreatedAt, application.UpdatedAt,
-	}
-	return strings.Contains(strings.ToLower(strings.Join(fields, " ")), strings.ToLower(query))
+	)
 }
 
 func effectiveAccessHost(server Server, method ServerAccessMethod) string {

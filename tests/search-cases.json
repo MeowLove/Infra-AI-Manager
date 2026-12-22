@@ -1,0 +1,23 @@
+[
+  { "name": "case insensitive substring", "query": "PROD", "values": ["Production"], "match": true },
+  { "name": "terms across fields", "query": " FIN  prod ", "values": ["Production", "Finance"], "match": true },
+  { "name": "all terms required", "query": "prod missing", "values": ["Production", "Finance"], "match": false },
+  { "name": "reordered terms", "query": "finance production", "values": ["Production", "Finance"], "match": true },
+  { "name": "unicode case", "query": "СЕРВ", "values": ["Сервер"], "match": true },
+  { "name": "unicode whitespace", "query": "prod\u0085finance", "values": ["Production", "Finance"], "match": true },
+  { "name": "Chinese fragment", "query": "生产 财务", "values": ["生产环境", "财务系统"], "match": true },
+  { "name": "one missing letter", "query": "prodution", "values": ["production"], "match": true },
+  { "name": "one extra letter", "query": "producction", "values": ["production"], "match": true },
+  { "name": "one replaced letter", "query": "productxon", "values": ["production"], "match": true },
+  { "name": "adjacent transposition", "query": "produtcion", "values": ["production"], "match": true },
+  { "name": "typo within fragment", "query": "finam", "values": ["finance"], "match": true },
+  { "name": "two typos rejected", "query": "prxdutxion", "values": ["production"], "match": false },
+  { "name": "short typo rejected", "query": "prx", "values": ["production"], "match": false },
+  { "name": "wildcards are literal", "query": "%", "values": ["Production"], "match": false },
+  { "name": "underscore is literal", "query": "_", "values": ["Production"], "match": false },
+  { "name": "IP fragment", "query": "192.0.2", "values": ["192.0.2.10"], "match": true },
+  { "name": "IP typo rejected", "query": "192.0.2.11", "values": ["192.0.2.10"], "match": false },
+  { "name": "punctuated typo rejected", "query": "prod-web", "values": ["prod-wab"], "match": false },
+  { "name": "literal punctuation", "query": "[prod]", "values": ["[PROD] server"], "match": true },
+  { "name": "blank matches all", "query": " \t ", "values": [], "match": true }
+]

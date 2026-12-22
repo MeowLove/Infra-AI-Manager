@@ -25,9 +25,9 @@ Each MCP process opens one fixed data directory and reads `config.json` beside i
 
 | Tier | Tool | Returned fields |
 | --- | --- | --- |
-| Server overview | list_servers / CLI list | All basic fields: id, name_en, name_zh, status, type, purpose. Network overview: primary_ip_type, public_ipv4, public_ipv6, private_ip, provider, region. Resources: operating_system, os_version, cpu, memory_mb, disk_gb. Each server also includes linked application summaries with id, name, status, and purpose. |
+| Server overview | list_servers / CLI list | All basic fields including id, name_en, name_zh, status, type, purpose, environment and tags. Network overview includes primary_ip_type, public_ipv4, public_ipv6, private_ip, provider and region. Resources include operating_system, os_version, cpu, memory_mb and disk_gb. Each server also includes linked application summaries with id, name, status and purpose. |
 | Server operational detail | search_servers / CLI search <query> | Basic fields plus all network/location fields except owner, including MAC address, all system/resource fields including cpu_model, last_verified, notes, and record timestamps. Each matching server also includes linked application summaries with id, name, status, and purpose. It excludes owner, serial_number, purchase_warranty_info, backup_location, private_notes, and every access-method field. |
-| Application overview | list_applications / CLI apps | id, name, status, purpose, server_id, server_name_en, server_name_zh. |
+| Application overview | list_applications / CLI apps | id, name, status, purpose, environment, tags, server_id, server_name_en and server_name_zh. |
 | Application operational detail | search_applications / CLI apps <query> | Application overview fields plus url, port, deployment_mode, platform, data_directory, config_directory, dependencies, backup_method, auto_update, runbook, last_verified, notes, created_at, and updated_at. Administrator credentials and private_notes are excluded. |
 | Server credentials | get_server_access / CLI passwd | Server identity and primary/public/private IP fields, followed by enabled non-private access methods. Each method returns id, protocol, auth_mode, address_mode, host, port, username, domain, primary, password, public_key, private_key, key_passphrase, last_verified, and notes. |
 | Application credentials | get_application_access / CLI app-passwd | id, name, server_id, server_name_en, server_name_zh, url, port, admin_username, and admin_secret. |
@@ -41,7 +41,9 @@ These exclusions remain in force after authorization.
 
 ## MCP tools
 
-All four inventory list/search tools accept optional `environment` and `tag` strings. Each filter is an exact, case-insensitive match. Both filters apply together with the query and associated-server filter. Overview responses include `environment` and `tags`. Operational detail responses also include explicitly shared `references` with `label`, `kind`, `path` and `share_with_mcp`. Search matches shared reference labels and paths. Relative paths use the MCP executable directory. The returned paths are metadata, and file access requires separately authorized tools. Unshared references and application backup locations remain GUI-only.
+All four inventory list/search tools accept optional `environment` and `tag` strings. Each filter is an exact, case-insensitive match. Both filters apply together with the query and associated-server filter. Each resource stores its own optional environment and tags. Overview and operational responses include `environment` and `tags`. Operational detail responses also include explicitly shared `references` with `label`, `kind`, `path` and `share_with_mcp`. Search matches shared reference labels and paths. Relative paths use the MCP executable directory. File access requires separately authorized tools. Unshared references and application backup locations remain GUI-only.
+
+Search ignores case and matches substrings. Whitespace separates terms. Every term must match a searchable field, and terms may match different fields in any order. Word terms containing only letters or digits, with 4–128 characters, tolerate one insertion, deletion, replacement or adjacent transposition within a word of up to 256 characters. Short terms and terms containing punctuation use literal substring matching. Wildcard characters are literal. For example, `FIN prodution` can match the tag `Finance` and environment `Production`. The exact filters `environment: "production"` and `tag: "finance"` can narrow the same result. Results retain their JSON array format, including an empty array when nothing matches.
 
 CLI `list`, `search` and `apps` accept the same filters through `--environment <value>` and `--tag <value>`.
 
@@ -55,12 +57,24 @@ infra-ai-manager-mcp.exe apps --environment staging
 | --- | --- | --- |
 | get_workspace | None | Returns the fixed workspace identity. It reads local workspace metadata without modifying SQLite. |
 | list_servers | Optional environment, tag | Lists server overview fields and minimal summaries of applications linked to each server. |
-| search_servers | Required query, optional environment, tag | Case-insensitive substring search over fields returned by server operational detail. Matching servers include minimal summaries of their linked applications. |
+| search_servers | Required query, optional environment, tag | Case-insensitive multi-term substring and bounded typo-tolerant search over the server operational fields. Linked application summaries are included in results. Matching uses the server's fields. |
 | list_applications | Optional server_id, environment, tag | Lists application overview fields. |
-| search_applications | Optional query, server_id, environment, tag | Searches returned application operational-detail fields. The server filter uses the exact server ID. |
+| search_applications | Optional query, server_id, environment, tag | Uses the same text-matching rules over application operational fields. Omit query for all details matching the filters. The server filter uses the exact server ID. |
 | unlock_credentials | Required code | Verifies an active desktop code and authorizes this MCP process for its resource scope until the code's expiry time. Returns status, expires_in, expires_at (RFC 3339), and instructions. Reuse the same active user-provided code in each new or restarted MCP process. The user chooses 15 minutes (default), 1 hour, 6 hours, 12 hours, or a custom integer from 10 to 720 minutes at generation. |
 | get_server_access | Required query, optional protocol | Requires a uniquely matched server and a code whose server scope includes it. The query must be an exact server name or ID, or a complete IP address. Private access methods are never returned. |
 | get_application_access | Required query | Requires a uniquely matched application and a code whose application scope includes it. An exact application ID is recommended. |
+
+### Agent workflow
+
+1. Call `get_workspace` to confirm the task's workspace and binding. When ownership is ambiguous, ask the user which connected inventory applies.
+2. Read an overview with `list_servers` or `list_applications`. Search directly when the task supplies useful fragments. Metadata queries can run before credential authorization.
+3. Use `search_servers` or `search_applications` for operational details. Combine remembered terms with exact environment/tag filters. For applications, use a returned server ID as `server_id` when appropriate.
+4. On an empty result, shorten the query or relax filters. For multiple results, inspect IDs, names, environment, tags and resource relationships before selecting the intended resource. Use the returned ID for credential retrieval. Server credential lookup accepts an exact name, ID or complete IP. Application credential lookup prefers an exact ID and otherwise searches permitted application metadata, requiring one match.
+5. When the task needs credentials, reuse an active code already supplied by the user for that task. The desktop authorization must cover the selected server or application. Server and application scopes are separate.
+6. Call `unlock_credentials` for this MCP process, then retrieve only the needed credentials with `get_server_access` or `get_application_access`. Follow the recovery table below if authorization fails.
+7. Use separately authorized tools for remote operations or referenced-file access. MCP returns inventory data and shared path metadata. It reads SQLite read-only.
+
+GUI server lists search server fields. GUI application lists search application fields and the associated server identity. The AI authorization page also searches linked application metadata when selecting servers. Each surface uses its permitted fields, with shared matching rules for text queries.
 
 ### Authorization recovery
 

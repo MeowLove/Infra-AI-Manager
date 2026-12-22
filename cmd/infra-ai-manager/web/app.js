@@ -295,12 +295,16 @@ function selectInventoryRecords(section, records, options) {
   const config = inventoryListConfig[section];
   const terms = searchTerms(options.q);
   const selected = records.filter((record) => {
-    if (!config.filters.every(([field]) => options[field] === null || (field === "tags"
-      ? (record.tags?.length ? record.tags : [""]).includes(options[field])
-      : String(record[field] ?? "") === options[field]))) return false;
+    if (!config.filters.every(([field]) => {
+      if (options[field] === null) return true;
+      if (field === "tags") return (record.tags?.length ? record.tags : [""])
+        .some(tag => tag.toLowerCase() === options[field].toLowerCase());
+      if (field === "environment") return String(record[field] ?? "").toLowerCase() === options[field].toLowerCase();
+      return String(record[field] ?? "") === options[field];
+    })) return false;
     if (!terms.length) return true;
     const values = inventorySearchValues(section, record);
-    return terms.every((term) => values.some(([, value]) => value.toLowerCase().includes(term)));
+    return terms.every((term) => values.some(([, value]) => searchTermMatches(value, term)));
   });
   const direction = options.direction === "desc" ? -1 : 1;
   return selected.sort((left, right) => {
@@ -316,7 +320,41 @@ function selectInventoryRecords(section, records, options) {
 }
 
 function searchTerms(query) {
-  return [...new Set(query.trim().toLowerCase().split(/\s+/).filter(Boolean))];
+  return [...new Set(query.trim().toLowerCase().split(/\p{White_Space}+/u).filter(Boolean))];
+}
+
+function searchTermMatches(value, term) {
+  const normalized = String(value ?? "").toLowerCase();
+  if (normalized.includes(term)) return true;
+  const query = Array.from(term);
+  if (query.length < 4 || query.length > 128 || !/^[\p{L}\p{Nd}]+$/u.test(term)) return false;
+  const words = normalized.match(/[\p{L}\p{Nd}]+/gu) || [];
+  return words.some((word) => {
+    const characters = Array.from(word);
+    if (characters.length > 256 || query.length > characters.length + 1) return false;
+    let previousPrevious = Array(query.length + 1).fill(0);
+    let previous = Array.from({ length: query.length + 1 }, (_, index) => index);
+    let current = Array(query.length + 1).fill(0);
+    for (let valueIndex = 0; valueIndex < characters.length; valueIndex++) {
+      current[0] = 0;
+      for (let queryIndex = 1; queryIndex <= query.length; queryIndex++) {
+        const cost = query[queryIndex - 1] === characters[valueIndex] ? 0 : 1;
+        current[queryIndex] = Math.min(
+          previous[queryIndex] + 1,
+          current[queryIndex - 1] + 1,
+          previous[queryIndex - 1] + cost,
+        );
+        if (valueIndex > 0 && queryIndex > 1
+          && characters[valueIndex] === query[queryIndex - 2]
+          && characters[valueIndex - 1] === query[queryIndex - 1]) {
+          current[queryIndex] = Math.min(current[queryIndex], previousPrevious[queryIndex - 2] + 1);
+        }
+      }
+      if (current[query.length] <= 1) return true;
+      [previousPrevious, previous, current] = [previous, current, previousPrevious];
+    }
+    return false;
+  });
 }
 
 function inventorySearchValues(section, record) {
@@ -350,7 +388,7 @@ function inventoryMatchHint(section, record, terms, displayed) {
   const hiddenTerms = terms.filter((term) => !displayed.some((value) => String(value ?? "").toLowerCase().includes(term)));
   if (!hiddenTerms.length) return "";
   const labels = new Set(inventorySearchValues(section, record)
-    .filter(([, value]) => hiddenTerms.some((term) => value.toLowerCase().includes(term))).map(([label]) => label));
+    .filter(([, value]) => hiddenTerms.some((term) => searchTermMatches(value, term))).map(([label]) => label));
   return labels.size ? `<small class="inventory-match">${htmlMessage("Matching fields: {0}", [...labels].map(label => translateMessage(label)).join(", "))}</small>` : "";
 }
 
@@ -1483,7 +1521,7 @@ function authorizationSearchValues(resource, name, applications) {
 }
 
 function authorizationMatches(values, terms) {
-  return terms.every(term => values.some(([, value]) => value.toLowerCase().includes(term)));
+  return terms.every(term => values.some(([, value]) => searchTermMatches(value, term)));
 }
 
 function updateAuthorizationSelection() {
@@ -1507,7 +1545,7 @@ function filterAuthorizationOptions(event) {
     const entry = state.authorizationResources.find(entry => entry.name === checkbox.name && entry.resource.id === checkbox.value);
     option.hidden = !entry || !authorizationMatches(entry.values, terms);
     const hint = option.querySelector("[data-authorization-match]");
-    const labels = entry ? [...new Set(entry.values.filter(([, value]) => terms.some(term => value.toLowerCase().includes(term))).map(([label]) => translateMessage(label)))] : [];
+    const labels = entry ? [...new Set(entry.values.filter(([, value]) => terms.some(term => searchTermMatches(value, term))).map(([label]) => translateMessage(label)))] : [];
     hint.textContent = translateMessage("Matching fields: {0}", labels.join(", "));
     hint.hidden = !terms.length || !labels.length;
     if (!option.hidden) counts[checkbox.name] += 1;

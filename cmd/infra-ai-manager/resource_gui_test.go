@@ -130,6 +130,12 @@ func TestMCPToolMetadataFiltersAndReferenceSharing(t *testing.T) {
 		NameEn: "mcp-filter.example.test", NameZh: "工具筛选测试", PrimaryIPType: "ipv4", Environment: "production", Tags: []string{"finance"},
 		References: []ResourceReference{{Kind: "file", Label: "Shared", Path: "./public-fixture.txt", ShareWithMCP: true}, {Kind: "file", Label: "Local", Path: "./local-fixture.txt"}},
 	})
+	if _, err := store.SaveApplication(context.Background(), Application{
+		Name: "MCP filter fixture", Environment: "production", Tags: []string{"finance"},
+		References: []ResourceReference{{Kind: "file", Label: "Shared", Path: "./public-fixture.txt", ShareWithMCP: true}, {Kind: "file", Label: "Local", Path: "./local-fixture.txt"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
 	server := &mcpServer{store: store}
 	for _, check := range []struct {
 		tool, query, environment, tag string
@@ -140,6 +146,13 @@ func TestMCPToolMetadataFiltersAndReferenceSharing(t *testing.T) {
 		{"search_servers", "public-fixture", "production", "finance", 1},
 		{"search_servers", "local-fixture", "production", "finance", 0},
 		{"search_servers", "mcp-filter", "production", "fin", 0},
+		{"search_servers", "FIN prodution", "production", "finance", 1},
+		{"search_servers", "FIN missing", "production", "finance", 0},
+		{"list_applications", "", "PRODUCTION", "FINANCE", 1},
+		{"list_applications", "", "staging", "finance", 0},
+		{"search_applications", "FIN prodution", "production", "finance", 1},
+		{"search_applications", "local-fixture", "production", "finance", 0},
+		{"search_applications", "public-fixture", "production", "fin", 0},
 	} {
 		raw, _ := json.Marshal(map[string]any{"name": check.tool, "arguments": map[string]string{"query": check.query, "environment": check.environment, "tag": check.tag}})
 		result, err := server.callTool(context.Background(), raw)

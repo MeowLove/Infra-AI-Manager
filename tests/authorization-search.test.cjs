@@ -43,6 +43,24 @@ test("authorization search covers inventory fields and linked application metada
   assert.equal(context.authorizationMatches(values, context.searchTerms("unsearchable-password")), false);
 });
 
+test("GUI and authorization search share the Go matching contract", () => {
+  const { context } = runtime();
+  const cases = JSON.parse(fs.readFileSync(path.join(__dirname, "search-cases.json"), "utf8"));
+  for (const check of cases) {
+    const values = check.values.map(value => ["Test field", value]);
+    assert.equal(context.authorizationMatches(values, context.searchTerms(check.query)), check.match, check.name);
+  }
+  const application = { id: "fuzzy-app", name: "Finance service", environment: "Production", tags: ["Finance"] };
+  const options = context.defaultInventoryOptions("applications");
+  options.q = "FIN prodution";
+  options.environment = "PRODUCTION";
+  options.tags = "finance";
+  assert.equal(context.selectInventoryRecords("applications", [application], options).length, 1);
+  assert.match(context.inventoryMatchHint("applications", application, context.searchTerms(options.q), [application.name]), /环境/);
+  const linkedValues = context.authorizationSearchValues({ id: "linked-server" }, "server_ids", [{ ...application, server_id: "linked-server" }]);
+  assert.equal(context.authorizationMatches(linkedValues, context.searchTerms("FIN prodution")), true);
+});
+
 test("authorization filtering preserves checked hidden items and reports counts and reasons", () => {
   const { context, elements, options, server, application } = runtime();
   const entries = [{ resource: server, name: "server_ids", values: context.authorizationSearchValues(server, "server_ids", [application]) }];

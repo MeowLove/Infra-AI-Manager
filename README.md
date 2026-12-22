@@ -159,10 +159,12 @@ When several inventories are connected and ownership is unclear, the Agent shoul
 ### Query metadata and authorize credentials
 
 1. Confirm the workspace with `get_workspace`.
-2. Use `list_servers` or `list_applications` for an overview, and `search_servers` or `search_applications` for operational details. These tools accept `environment` and `tag` filters. Metadata queries are available immediately to connected clients.
+2. Use `list_servers` or `list_applications` for an overview, and `search_servers` or `search_applications` for operational details. Search ignores case and accepts remembered fragments. Every space-separated term must match a searchable field, in any order. These tools accept exact, case-insensitive `environment` and `tag` filters. Metadata queries are available immediately to connected clients.
 3. When credentials are needed, open **AI Authorization** in that workspace. Search by name, ID, purpose, IP or other inventory fields. Server matching also includes linked application metadata. All space-separated terms must match. Switch between list and card views as needed.
 4. Select the servers and applications whose credentials are required. Selection persists across searches. Review the complete selection, choose a validity period and generate a code. Server and application credential scopes are selected separately.
 5. Give the code to the Agent. It calls `unlock_credentials`, then `get_server_access` or `get_application_access` using an exact resource identifier. Prefer IDs returned by inventory queries.
+
+Start with a few remembered terms, such as `prod finance`, which can match `Production` and `Finance` in separate fields. Search also tolerates one inserted, deleted, replaced or adjacent-transposed character in word terms of 4–128 characters. For example, `prodution` matches `production`. Punctuation and short terms use literal substring matching. If no records match, shorten the query or remove a filter. If several records match, inspect their IDs, names, environment and tags to identify the intended resource. Application queries can use `server_id` to narrow results. Search results preserve their existing JSON array format.
 
 The default validity is 15 minutes. Presets include 1, 6 and 12 hours, and custom validity accepts 10–720 minutes. Expiry starts when the code is generated. Active authorizations show resource scopes and expiry, and support revocation.
 
@@ -186,7 +188,7 @@ MCP opens SQLite read-only. Remote sessions and referenced-file access use separ
 
 ### Search, filter and navigate
 
-Server and application lists support text search, environment/tag filters, sorting and list/card views. Search matches all space-separated terms across searchable fields. Matching text and field labels help explain results. Each list retains its search, filters and sort order during the session. **Reset** clears them and restores name-ascending order.
+Server and application lists support text search, environment/tag filters, sorting and list/card views. Lists, AI authorization and MCP searches ignore case, accept substrings and match all space-separated terms across searchable fields. Word terms of 4–128 characters tolerate one typo. Literal matches are highlighted, and matching field labels explain additional matches. Environment and tag filters match complete values and ignore case. Each list retains its search, filters and sort order during the session. **Reset** clears them and restores name-ascending order.
 
 Server rows show linked application counts and open the filtered application list. Application rows navigate to their linked server. List views support horizontal scrolling in narrow windows. AI authorization has its own display preference and preserves resource selection when changing views. Server names in active authorization scopes use the English inventory field across interface languages.
 
@@ -194,7 +196,7 @@ Server rows show linked application counts and open the filtered application lis
 
 - Multiline fields include purpose, notes, purchase/warranty information, dependencies, backup method and runbook. Enter inserts a line break in these fields. Save with the button or Ctrl / Cmd + Enter.
 - Opening a server or application editor acquires a database-backed record lock. Closing the editor, normal exit and workspace switching release the session's locks. After an unexpected exit, **Unlock and edit** offers a confirmed takeover. The previous editor must reopen the record before saving.
-- Each record accepts an environment and comma-separated tags. It can also hold file/folder references with labels and an individual **Share this path with MCP** setting, initially off.
+- Each record accepts an optional environment and optional comma-separated tags. Use one environment, such as `production` or `staging`, and multiple tags for categories such as `finance`, `database` or `monitoring`. Servers and applications each store their own values. Each value supports up to 48 characters, and each record accepts up to 32 tags. Each record can also hold file/folder references with labels and an individual **Share this path with MCP** setting, initially off.
 - **Choose folder** records a backup location. **Choose path** selects a reference. Local paths use the executable directory as their relative base where the filesystem permits it. Cross-drive paths stay absolute. Preserve referenced files separately when moving or backing up the inventory.
 - Excel import provides a preview, generates IDs for new records and reconnects imported relationships. Optional metadata includes environments, tags, backup locations and local references.
 
