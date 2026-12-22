@@ -140,11 +140,13 @@ test("workspace headers retain authored descriptions and clear them when switchi
   assert.equal(element("#workspace-context-name").textContent, "company");
   assert.equal(element("#workspace-context-description").textContent, workspace.description);
   assert.equal(element("#workspace-context-description").hidden, false);
+  assert.equal(element("#workspace-context").title, "company\n服务器 <company>\nC:\\demo");
   assert.equal(context.document.title, "Infra AI Manager · company · 服务器 <company>");
   workspace.description = "";
   await context.refreshSummary();
   assert.equal(element("#workspace-context-description").textContent, "");
   assert.equal(element("#workspace-context-description").hidden, true);
+  assert.equal(element("#workspace-context").title, "company\nC:\\demo");
   assert.equal(context.document.title, "Infra AI Manager · company");
 });
 

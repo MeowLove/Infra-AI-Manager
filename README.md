@@ -51,7 +51,7 @@ The current release initializes and opens SQLite schema 20 inventories. Existing
 
 ### Create, register and switch
 
-The top workspace control shows the current workspace name and description on every page. It also opens workspace management. The native window title includes the same context.
+The compact workspace control stays in the page header and shows the current name and a single-line description. Hover to read the full text or click to open workspace management. Narrow windows place the control below the page heading. Switching workspaces shows a confirmation for about four seconds. The native window title also includes the workspace name and description.
 
 - **Default workspace** always points to `data/` beside the executable. You can edit its ID and database description. Its directory is fixed.
 - **Create new workspace** initializes an empty or new directory and registers it under a unique ID. Select **Switch workspace** to enter it.

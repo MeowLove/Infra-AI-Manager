@@ -62,6 +62,48 @@ function appPage() {
   return { context, view, title, primaryAction, duration, customField, customInput };
 }
 
+test("workspace switch confirmation appears once after the matching workspace loads", async () => {
+  const { context } = appPage();
+  const notifications = [];
+  context.URLSearchParams = URLSearchParams;
+  context.window = {
+    location: { hash: "#workspace-switched=extra%3Acompany", pathname: "/", search: "" },
+    history: { replaceState(_state, _unused, url) { assert.equal(url, "/"); context.window.location.hash = ""; } },
+  };
+  context.notify = (...args) => notifications.push(args);
+  vm.runInContext('refreshSummary = async () => { state.summary = { workspace: { key: "extra:company", id: "company" } }; };', context);
+  await context.startApplication();
+  assert.deepEqual(notifications, [["已切换到工作区 company", false, 4000]]);
+  await context.startApplication();
+  assert.equal(notifications.length, 1);
+
+  context.window.location.hash = "#workspace-switched=extra%3Apersonal";
+  await context.startApplication();
+  assert.equal(notifications.length, 1);
+  assert.equal(context.window.location.hash, "");
+});
+
+test("workspace confirmation timer hides the notification after four seconds", () => {
+  const { context } = appPage();
+  const classes = new Set();
+  const toast = context.document.querySelector("#toast");
+  toast.classList = {
+    add(name) { classes.add(name); },
+    remove(name) { classes.delete(name); },
+    toggle(name, active) { if (active) classes.add(name); else classes.delete(name); },
+  };
+  let expire;
+  context.window = {
+    clearTimeout() {},
+    setTimeout(callback, duration) { assert.equal(duration, 4000); expire = callback; },
+  };
+  context.notify("company <test>", false, 4000);
+  assert.equal(toast.textContent, "company <test>");
+  assert.ok(classes.has("is-visible"));
+  expire();
+  assert.equal(classes.has("is-visible"), false);
+});
+
 test("AI authorization and backups use separate navigation pages", async () => {
   const { context, view, title, primaryAction } = appPage();
 

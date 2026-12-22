@@ -72,12 +72,12 @@ async function request(path, options = {}) {
   return payload;
 }
 
-function notify(message, isError = false) {
+function notify(message, isError = false, duration = 3600) {
   toast.textContent = isError ? translateError(message) : translateMessage(message);
   toast.classList.toggle("is-error", isError);
   toast.classList.add("is-visible");
   window.clearTimeout(notify.timer);
-  notify.timer = window.setTimeout(() => toast.classList.remove("is-visible"), 3600);
+  notify.timer = window.setTimeout(() => toast.classList.remove("is-visible"), duration);
 }
 
 async function refreshSummary() {
@@ -100,7 +100,7 @@ async function refreshSummary() {
       description.textContent = workspace.description || "";
       description.hidden = !workspace.description;
       document.querySelector("#workspace-switcher").title = [workspace.description, workspace.data_dir].filter(Boolean).join("\n");
-      document.querySelector("#workspace-context").title = workspace.data_dir;
+      document.querySelector("#workspace-context").title = [name, workspace.description, workspace.data_dir].filter(Boolean).join("\n");
       document.title = ["Infra AI Manager", name, workspace.description].filter(Boolean).join(" · ");
     }
     document.querySelector("#app-version").textContent = summary.version || "";
@@ -1343,7 +1343,7 @@ async function renderWorkspaces() {
     button.disabled = true;
     try {
       await request("/api/workspaces/switch", { method: "POST", body: JSON.stringify({ key: button.dataset.switchWorkspace }) });
-      window.location.hash = "";
+      window.location.hash = `workspace-switched=${encodeURIComponent(button.dataset.switchWorkspace)}`;
       window.location.reload();
     } catch (error) {
       notify(error.message, true);
@@ -1883,6 +1883,13 @@ document.addEventListener?.("keydown", handleFormKeydown);
 async function startApplication() {
   await refreshSummary();
   setSection(window.location.hash === "#workspaces" ? "workspaces" : "servers");
+  const switchedWorkspace = new URLSearchParams(window.location.hash.slice(1)).get("workspace-switched");
+  if (switchedWorkspace) {
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    if (switchedWorkspace === state.summary?.workspace?.key) {
+      notify(translateMessage("Switched to workspace {0}", workspaceDisplayName(state.summary.workspace)), false, 4000);
+    }
+  }
   checkWebView2StorageReminder();
 }
 startApplication();
