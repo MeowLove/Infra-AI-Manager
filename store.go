@@ -19,7 +19,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 19
+const schemaVersion = 20
 
 type Store struct {
 	DB        *sql.DB
@@ -92,7 +92,7 @@ func OpenReadOnlyStore(dataDir string) (*Store, error) {
 	return openReadOnlyStore(dataDir, false)
 }
 
-func openReadOnlyStore(dataDir string, allowSchema18 bool) (*Store, error) {
+func openReadOnlyStore(dataDir string, allowLegacySchema bool) (*Store, error) {
 	if strings.TrimSpace(dataDir) == "" {
 		dataDir = DefaultDataDir()
 	}
@@ -130,10 +130,10 @@ func openReadOnlyStore(dataDir string, allowSchema18 bool) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("read SQLite schema version: %w", err)
 	}
-	if version != schemaVersion && !(allowSchema18 && version == 18) {
+	if version != schemaVersion && !(allowLegacySchema && (version == 18 || version == 19)) {
 		db.Close()
-		if version == 18 {
-			return nil, errors.New("Open this workspace in the v3.1.0 GUI to upgrade schema 18 to 19 before starting MCP")
+		if version == 18 || version == 19 {
+			return nil, errors.New("Open this workspace in the v3.3.0 GUI to upgrade schema 18 or 19 to 20 before starting MCP")
 		}
 		return nil, fmt.Errorf("database schema version %d is unsupported; initialize a new database with the GUI", version)
 	}
@@ -207,8 +207,8 @@ func (s *Store) ensureSchema(ctx context.Context) error {
 	if version == schemaVersion {
 		return nil
 	}
-	if version == 18 {
-		return s.migrateWorkspaceDescription(ctx)
+	if version == 18 || version == 19 {
+		return s.migrateInventorySchema(ctx)
 	}
 	if version != 0 {
 		return fmt.Errorf("database schema version %d is unsupported; use an empty data directory", version)
@@ -252,7 +252,8 @@ func (s *Store) ensureSchema(ctx context.Context) error {
 			private_notes TEXT NOT NULL DEFAULT '',
 			created_at TEXT NOT NULL,
 			updated_at TEXT NOT NULL,
-			primary_ip_type TEXT NOT NULL
+			primary_ip_type TEXT NOT NULL,
+			environment TEXT NOT NULL DEFAULT ''
 		)`,
 		`CREATE TABLE IF NOT EXISTS applications (
 			id TEXT PRIMARY KEY,
@@ -276,7 +277,9 @@ func (s *Store) ensureSchema(ctx context.Context) error {
 			notes TEXT NOT NULL DEFAULT '',
 			private_notes TEXT NOT NULL DEFAULT '',
 			created_at TEXT NOT NULL,
-			updated_at TEXT NOT NULL
+			updated_at TEXT NOT NULL,
+			environment TEXT NOT NULL DEFAULT '',
+			backup_location TEXT NOT NULL DEFAULT ''
 		)`,
 		`CREATE INDEX IF NOT EXISTS applications_server_id_idx ON applications(server_id)`,
 		mcpAuthorizationSchema,
@@ -309,6 +312,8 @@ func (s *Store) ensureSchema(ctx context.Context) error {
 		strings.Replace(workspaceMetadataSchema, "CREATE TABLE", "CREATE TABLE IF NOT EXISTS", 1),
 		`INSERT OR IGNORE INTO workspace_metadata (singleton, description) VALUES (1, '')`,
 	}
+
+	statements = append(statements, resourceSchema...)
 
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -345,9 +350,12 @@ func (s *Store) ListServers(ctx context.Context, search, status string) ([]Serve
 	const query = `SELECT ` + serverColumns + ` FROM servers
 		WHERE (? = '' OR status = ?)
 		AND (? = '' OR lower(name_en || ' ' || name_zh || ' ' || id || ' ' || purpose || ' ' || provider || ' ' || region || ' ' || rack_position || ' ' || serial_number || ' ' || mac_address || ' ' || purchase_warranty_info || ' ' || public_ipv4 || ' ' || public_ipv6 || ' ' || private_ip || ' ' || cpu_model) LIKE '%' || lower(?) || '%'
+			OR lower(environment) LIKE '%' || lower(?) || '%'
+			OR id IN (SELECT server_id FROM resource_tags WHERE lower(tag) LIKE '%' || lower(?) || '%')
+			OR id IN (SELECT server_id FROM resource_references WHERE lower(label || ' ' || path) LIKE '%' || lower(?) || '%')
 			OR id IN (SELECT server_id FROM server_access_methods WHERE lower(protocol || ' ' || auth_mode || ' ' || host || ' ' || port) LIKE '%' || lower(?) || '%'))
 		ORDER BY name_en COLLATE NOCASE, id`
-	rows, err := s.DB.QueryContext(ctx, query, status, status, search, search, search)
+	rows, err := s.DB.QueryContext(ctx, query, status, status, search, search, search, search, search, search)
 	if err != nil {
 		return nil, fmt.Errorf("list servers: %w", err)
 	}
@@ -359,6 +367,10 @@ func (s *Store) ListServers(ctx context.Context, search, status string) ([]Serve
 			return nil, fmt.Errorf("read server: %w", err)
 		}
 		server.AccessMethods, err = s.listServerAccessMethods(ctx, server.ID)
+		if err != nil {
+			return nil, err
+		}
+		server.Tags, server.References, server.WriterActive, err = s.resourceDetails(ctx, "servers", server.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -422,7 +434,8 @@ func (s *Store) GetServer(ctx context.Context, id string) (Server, error) {
 	if err != nil {
 		return Server{}, err
 	}
-	return server, nil
+	server.Tags, server.References, server.WriterActive, err = s.resourceDetails(ctx, "servers", server.ID)
+	return server, err
 }
 
 func (s *Store) listServerAccessMethods(ctx context.Context, serverID string) ([]ServerAccessMethod, error) {
@@ -462,12 +475,16 @@ func (s *Store) SaveServerAccessMethod(ctx context.Context, method ServerAccessM
 	if _, err := s.GetServer(ctx, method.ServerID); err != nil {
 		return ServerAccessMethod{}, err
 	}
+	tx, err := beginRecordWrite(ctx, s.DB, "servers", method.ServerID)
+	if err != nil {
+		return ServerAccessMethod{}, err
+	}
+	defer tx.Rollback()
 	method.Protocol = strings.TrimSpace(method.Protocol)
 	if method.Protocol == "" {
 		return ServerAccessMethod{}, errors.New("访问方式协议不能为空")
 	}
 	method.AuthMode = strings.TrimSpace(method.AuthMode)
-	var err error
 	method.AddressMode, err = normalizeAddressMode(method.AddressMode, method.Host)
 	if err != nil {
 		return ServerAccessMethod{}, err
@@ -490,7 +507,7 @@ func (s *Store) SaveServerAccessMethod(ctx context.Context, method ServerAccessM
 		method.ID = id
 	} else {
 		var exists int
-		err := s.DB.QueryRowContext(ctx, `SELECT 1 FROM server_access_methods WHERE id = ? AND server_id = ?`, method.ID, method.ServerID).Scan(&exists)
+		err := tx.QueryRowContext(ctx, `SELECT 1 FROM server_access_methods WHERE id = ? AND server_id = ?`, method.ID, method.ServerID).Scan(&exists)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ServerAccessMethod{}, ErrNotFound
 		}
@@ -499,13 +516,13 @@ func (s *Store) SaveServerAccessMethod(ctx context.Context, method ServerAccessM
 		}
 	}
 	var createdAt string
-	_ = s.DB.QueryRowContext(ctx, `SELECT created_at FROM server_access_methods WHERE id = ?`, method.ID).Scan(&createdAt)
+	_ = tx.QueryRowContext(ctx, `SELECT created_at FROM server_access_methods WHERE id = ?`, method.ID).Scan(&createdAt)
 	if createdAt == "" {
 		createdAt = utcNow()
 	}
 	method.CreatedAt = createdAt
 	method.UpdatedAt = utcNow()
-	_, err = s.DB.ExecContext(ctx, `INSERT INTO server_access_methods
+	_, err = tx.ExecContext(ctx, `INSERT INTO server_access_methods
 		(id, server_id, protocol, auth_mode, address_mode, host, port, username, domain, enabled, is_primary, is_private,
 		password, public_key, private_key, key_passphrase, last_verified, notes, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -521,6 +538,9 @@ func (s *Store) SaveServerAccessMethod(ctx context.Context, method ServerAccessM
 	if err != nil {
 		return ServerAccessMethod{}, fmt.Errorf("save server access method: %w", err)
 	}
+	if err := tx.Commit(); err != nil {
+		return ServerAccessMethod{}, err
+	}
 	methods, err := s.listServerAccessMethods(ctx, method.ServerID)
 	if err != nil {
 		return ServerAccessMethod{}, err
@@ -534,7 +554,12 @@ func (s *Store) SaveServerAccessMethod(ctx context.Context, method ServerAccessM
 }
 
 func (s *Store) DeleteServerAccessMethod(ctx context.Context, serverID, methodID string) error {
-	result, err := s.DB.ExecContext(ctx, `DELETE FROM server_access_methods WHERE id = ? AND server_id = ?`, methodID, serverID)
+	tx, err := beginRecordWrite(ctx, s.DB, "servers", serverID)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	result, err := tx.ExecContext(ctx, `DELETE FROM server_access_methods WHERE id = ? AND server_id = ?`, methodID, serverID)
 	if err != nil {
 		return fmt.Errorf("delete server access method: %w", err)
 	}
@@ -545,7 +570,7 @@ func (s *Store) DeleteServerAccessMethod(ctx context.Context, serverID, methodID
 	if count == 0 {
 		return ErrNotFound
 	}
-	return nil
+	return tx.Commit()
 }
 
 func boolInt(value bool) int {
@@ -558,7 +583,7 @@ func boolInt(value bool) int {
 const serverColumns = `id, name_en, name_zh, status, type, purpose, primary_ip_type, public_ipv4, public_ipv6, private_ip, COALESCE(host_server_id, ''),
 	provider, region, rack_position, owner, serial_number, mac_address, purchase_warranty_info, operating_system, os_version, cpu, cpu_model, memory_mb, disk_gb,
 	backup_location, last_verified, notes, private_notes,
-	created_at, updated_at`
+	created_at, updated_at, environment`
 
 type rowScanner interface {
 	Scan(dest ...any) error
@@ -572,7 +597,7 @@ func scanServer(row rowScanner) (Server, error) {
 		&server.Provider, &server.Region, &server.RackPosition, &server.Owner,
 		&server.SerialNumber, &server.MACAddress, &server.PurchaseWarrantyInfo, &server.OperatingSystem, &server.OSVersion,
 		&server.CPU, &server.CPUModel, &server.MemoryMB, &server.DiskGB, &server.BackupLocation, &server.LastVerified,
-		&server.Notes, &server.PrivateNotes, &server.CreatedAt, &server.UpdatedAt,
+		&server.Notes, &server.PrivateNotes, &server.CreatedAt, &server.UpdatedAt, &server.Environment,
 	)
 	return server, err
 }
@@ -605,7 +630,7 @@ func (s *Store) SaveServer(ctx context.Context, server Server) (Server, error) {
 	}
 	server.CreatedAt = createdAt
 	server.UpdatedAt = utcNow()
-	tx, err := s.DB.BeginTx(ctx, nil)
+	tx, err := beginRecordWrite(ctx, s.DB, "servers", server.ID)
 	if err != nil {
 		return Server{}, fmt.Errorf("begin save server: %w", err)
 	}
@@ -643,6 +668,10 @@ func (s *Store) SaveServer(ctx context.Context, server Server) (Server, error) {
 			_ = tx.Rollback()
 			return Server{}, err
 		}
+	}
+	if err := saveResourceDetails(ctx, tx, "servers", server.ID, server.Environment, server.Tags, server.References); err != nil {
+		tx.Rollback()
+		return Server{}, err
 	}
 	if err := tx.Commit(); err != nil {
 		return Server{}, fmt.Errorf("commit server: %w", err)
@@ -733,7 +762,12 @@ func replaceServerAccessMethodsTx(ctx context.Context, tx *sql.Tx, serverID stri
 }
 
 func (s *Store) DeleteServer(ctx context.Context, id string) error {
-	result, err := s.DB.ExecContext(ctx, `DELETE FROM servers WHERE id = ?`, id)
+	tx, err := beginRecordWrite(ctx, s.DB, "servers", id)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	result, err := tx.ExecContext(ctx, `DELETE FROM servers WHERE id = ?`, id)
 	if err != nil {
 		return fmt.Errorf("delete server: %w", err)
 	}
@@ -744,16 +778,18 @@ func (s *Store) DeleteServer(ctx context.Context, id string) error {
 	if count == 0 {
 		return ErrNotFound
 	}
-	return nil
+	return tx.Commit()
 }
 
 func (s *Store) ListApplications(ctx context.Context, search, serverID string) ([]Application, error) {
 	const query = `SELECT ` + applicationColumns + `, COALESCE(servers.name_en, ''), COALESCE(servers.name_zh, '')
 		FROM applications LEFT JOIN servers ON servers.id = applications.server_id
 		WHERE (? = '' OR applications.server_id = ?)
-		AND (? = '' OR lower(applications.name || ' ' || applications.id || ' ' || applications.purpose || ' ' || applications.url || ' ' || COALESCE(servers.name_en, '') || ' ' || COALESCE(servers.name_zh, '')) LIKE '%' || lower(?) || '%')
+		AND (? = '' OR lower(applications.name || ' ' || applications.id || ' ' || applications.purpose || ' ' || applications.url || ' ' || applications.environment || ' ' || COALESCE(servers.name_en, '') || ' ' || COALESCE(servers.name_zh, '')) LIKE '%' || lower(?) || '%'
+			OR applications.id IN (SELECT application_id FROM resource_tags WHERE lower(tag) LIKE '%' || lower(?) || '%')
+			OR applications.id IN (SELECT application_id FROM resource_references WHERE lower(label || ' ' || path) LIKE '%' || lower(?) || '%'))
 		ORDER BY applications.name COLLATE NOCASE, applications.id`
-	rows, err := s.DB.QueryContext(ctx, query, serverID, serverID, search, search)
+	rows, err := s.DB.QueryContext(ctx, query, serverID, serverID, search, search, search, search)
 	if err != nil {
 		return nil, fmt.Errorf("list applications: %w", err)
 	}
@@ -763,6 +799,10 @@ func (s *Store) ListApplications(ctx context.Context, search, serverID string) (
 		application, err := scanApplication(rows)
 		if err != nil {
 			return nil, fmt.Errorf("read application: %w", err)
+		}
+		application.Tags, application.References, application.WriterActive, err = s.resourceDetails(ctx, "applications", application.ID)
+		if err != nil {
+			return nil, err
 		}
 		applications = append(applications, application)
 	}
@@ -778,14 +818,15 @@ func (s *Store) GetApplication(ctx context.Context, id string) (Application, err
 	if err != nil {
 		return Application{}, fmt.Errorf("get application: %w", err)
 	}
-	return application, nil
+	application.Tags, application.References, application.WriterActive, err = s.resourceDetails(ctx, "applications", application.ID)
+	return application, err
 }
 
 const applicationColumns = `applications.id, applications.name, applications.status, applications.purpose,
 	COALESCE(applications.server_id, ''), applications.url, applications.port, applications.admin_username,
 	applications.admin_secret, applications.deployment_mode, applications.platform, applications.data_directory,
 	applications.config_directory, applications.dependencies, applications.backup_method, applications.auto_update,
-	applications.runbook, applications.last_verified, applications.notes, applications.private_notes, applications.created_at, applications.updated_at`
+	applications.runbook, applications.last_verified, applications.notes, applications.private_notes, applications.created_at, applications.updated_at, applications.environment, applications.backup_location`
 
 func scanApplication(row rowScanner) (Application, error) {
 	var application Application
@@ -795,7 +836,7 @@ func scanApplication(row rowScanner) (Application, error) {
 		&application.DeploymentMode, &application.Platform, &application.DataDirectory,
 		&application.ConfigDirectory, &application.Dependencies, &application.BackupMethod,
 		&application.AutoUpdate, &application.Runbook, &application.LastVerified, &application.Notes, &application.PrivateNotes,
-		&application.CreatedAt, &application.UpdatedAt, &application.ServerNameEn, &application.ServerNameZh,
+		&application.CreatedAt, &application.UpdatedAt, &application.Environment, &application.BackupLocation, &application.ServerNameEn, &application.ServerNameZh,
 	)
 	return application, err
 }
@@ -819,7 +860,12 @@ func (s *Store) SaveApplication(ctx context.Context, application Application) (A
 	}
 	application.CreatedAt = createdAt
 	application.UpdatedAt = utcNow()
-	_, err := s.DB.ExecContext(ctx, `INSERT INTO applications (
+	tx, err := beginRecordWrite(ctx, s.DB, "applications", application.ID)
+	if err != nil {
+		return Application{}, err
+	}
+	defer tx.Rollback()
+	_, err = tx.ExecContext(ctx, `INSERT INTO applications (
 		id, name, status, purpose, server_id, url, port, admin_username, admin_secret,
 		deployment_mode, platform, data_directory, config_directory, dependencies, backup_method,
 		auto_update, runbook, last_verified, notes, private_notes, created_at, updated_at
@@ -842,11 +888,25 @@ func (s *Store) SaveApplication(ctx context.Context, application Application) (A
 	if err != nil {
 		return Application{}, fmt.Errorf("save application: %w", err)
 	}
+	if _, err := tx.ExecContext(ctx, "UPDATE applications SET backup_location = ? WHERE id = ?", application.BackupLocation, application.ID); err != nil {
+		return Application{}, err
+	}
+	if err := saveResourceDetails(ctx, tx, "applications", application.ID, application.Environment, application.Tags, application.References); err != nil {
+		return Application{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Application{}, err
+	}
 	return s.GetApplication(ctx, application.ID)
 }
 
 func (s *Store) DeleteApplication(ctx context.Context, id string) error {
-	result, err := s.DB.ExecContext(ctx, `DELETE FROM applications WHERE id = ?`, id)
+	tx, err := beginRecordWrite(ctx, s.DB, "applications", id)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	result, err := tx.ExecContext(ctx, `DELETE FROM applications WHERE id = ?`, id)
 	if err != nil {
 		return fmt.Errorf("delete application: %w", err)
 	}
@@ -857,7 +917,7 @@ func (s *Store) DeleteApplication(ctx context.Context, id string) error {
 	if count == 0 {
 		return ErrNotFound
 	}
-	return nil
+	return tx.Commit()
 }
 
 func (s *Store) CreateBackup(ctx context.Context, kind string) (Backup, error) {

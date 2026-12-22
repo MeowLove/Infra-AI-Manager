@@ -13,6 +13,8 @@ type Server struct {
 	Status               string               `json:"status"`
 	Type                 string               `json:"type"`
 	Purpose              string               `json:"purpose"`
+	Environment          string               `json:"environment"`
+	Tags                 []string             `json:"tags"`
 	PrimaryIPType        string               `json:"primary_ip_type"`
 	PublicIPv4           string               `json:"public_ipv4"`
 	PublicIPv6           string               `json:"public_ipv6"`
@@ -38,6 +40,8 @@ type Server struct {
 	PrivateNotes         string               `json:"private_notes"`
 	CreatedAt            string               `json:"created_at"`
 	UpdatedAt            string               `json:"updated_at"`
+	References           []ResourceReference  `json:"references"`
+	WriterActive         bool                 `json:"writer_active"`
 }
 
 func (s Server) PrimaryIP() string {
@@ -114,30 +118,35 @@ func (a ServerAccessMethod) withoutSecrets() ServerAccessMethod {
 }
 
 type Application struct {
-	ID              string `json:"id"`
-	Name            string `json:"name"`
-	Status          string `json:"status"`
-	Purpose         string `json:"purpose"`
-	ServerID        string `json:"server_id"`
-	ServerNameEn    string `json:"server_name_en"`
-	ServerNameZh    string `json:"server_name_zh"`
-	URL             string `json:"url"`
-	Port            string `json:"port"`
-	AdminUsername   string `json:"admin_username"`
-	AdminSecret     string `json:"admin_secret"`
-	DeploymentMode  string `json:"deployment_mode"`
-	Platform        string `json:"platform"`
-	DataDirectory   string `json:"data_directory"`
-	ConfigDirectory string `json:"config_directory"`
-	Dependencies    string `json:"dependencies"`
-	BackupMethod    string `json:"backup_method"`
-	AutoUpdate      string `json:"auto_update"`
-	Runbook         string `json:"runbook"`
-	LastVerified    string `json:"last_verified"`
-	Notes           string `json:"notes"`
-	PrivateNotes    string `json:"private_notes"`
-	CreatedAt       string `json:"created_at"`
-	UpdatedAt       string `json:"updated_at"`
+	ID              string              `json:"id"`
+	Name            string              `json:"name"`
+	Status          string              `json:"status"`
+	Purpose         string              `json:"purpose"`
+	Environment     string              `json:"environment"`
+	Tags            []string            `json:"tags"`
+	ServerID        string              `json:"server_id"`
+	ServerNameEn    string              `json:"server_name_en"`
+	ServerNameZh    string              `json:"server_name_zh"`
+	URL             string              `json:"url"`
+	Port            string              `json:"port"`
+	AdminUsername   string              `json:"admin_username"`
+	AdminSecret     string              `json:"admin_secret"`
+	DeploymentMode  string              `json:"deployment_mode"`
+	Platform        string              `json:"platform"`
+	DataDirectory   string              `json:"data_directory"`
+	ConfigDirectory string              `json:"config_directory"`
+	Dependencies    string              `json:"dependencies"`
+	BackupMethod    string              `json:"backup_method"`
+	BackupLocation  string              `json:"backup_location"`
+	AutoUpdate      string              `json:"auto_update"`
+	Runbook         string              `json:"runbook"`
+	LastVerified    string              `json:"last_verified"`
+	Notes           string              `json:"notes"`
+	PrivateNotes    string              `json:"private_notes"`
+	CreatedAt       string              `json:"created_at"`
+	UpdatedAt       string              `json:"updated_at"`
+	References      []ResourceReference `json:"references"`
+	WriterActive    bool                `json:"writer_active"`
 }
 
 func (a Application) withoutSecrets() Application {

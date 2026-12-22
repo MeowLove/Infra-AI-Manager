@@ -27,7 +27,8 @@ function serverForm(methods = []) {
     querySelector(selector) {
       return selector === '[type="submit"]' ? saveButton : errorMessage;
     },
-    querySelectorAll() {
+    querySelectorAll(selector) {
+      if (selector === "[data-reference]") return [];
       return methods.map((method) => ({
         dataset: { id: method.id || "" },
         querySelector(selector) {
@@ -44,6 +45,7 @@ function serverForm(methods = []) {
     URL,
     FormData: class extends Map { constructor(form) { super(form.values); } },
     fetch: async (url, options = {}) => {
+      if (url.startsWith("/api/writers/")) return { ok: true, json: async () => ({ token: "test-writer" }) };
       if (!options.method) {
         const value = url === "/api/servers"
           ? [{ id: "srv-host", name_en: "host-server", name_zh: "宿主服务器" }]
@@ -61,6 +63,7 @@ function serverForm(methods = []) {
   vm.runInContext(`
     openModal = () => {};
     bindAccessMethodEditor = () => {};
+    bindResourceEditor = () => {};
     closeModal = () => { closed = true; };
     notify = () => {};
     refreshSummary = async () => {};
@@ -130,6 +133,7 @@ test("application form reports failed saves and keeps the record available for r
   const form = {
     addEventListener(name, handler) { this[name] = handler; },
     querySelector(selector) { return selector === '[type="submit"]' ? saveButton : errorMessage; },
+    querySelectorAll() { return []; },
   };
   const context = vm.createContext({
     document: { querySelector(selector) { return selector === "#application-form" ? form : { addEventListener() {}, querySelectorAll() { return []; } }; }, querySelectorAll() { return []; } },
@@ -143,7 +147,7 @@ test("application form reports failed saves and keeps the record available for r
     response: { ok: false, status: 400, json: async () => ({ error: "应用名称不能为空" }) },
   });
   vm.runInContext(source, context);
-  vm.runInContext("openModal = () => {}; closeModal = () => { closed = true; }; notify = () => {}; refreshSummary = async () => {}; renderSection = async () => {};", context);
+  vm.runInContext("openModal = () => {}; bindResourceEditor = () => {}; closeModal = () => { closed = true; }; notify = () => {}; refreshSummary = async () => {}; renderSection = async () => {};", context);
   await context.editApplication();
   await form.submit({ preventDefault() {} });
   assert.equal(context.closed, undefined);

@@ -21,6 +21,8 @@ import (
 )
 
 type appServer struct {
+	writerSession       string
+	selectLocalPath     func(string) (string, error)
 	runtimeMu           sync.RWMutex
 	routes              http.Handler
 	configPath          string
@@ -59,6 +61,10 @@ func newAppHandler(store *Store) http.Handler {
 		pendingImports: make(map[string]pendingImport), authorizationCodes: make(map[string]temporaryAuthorizationCode),
 	}
 	application.configPath, _ = applicationConfigPath()
+	application.writerSession, err = newID("session")
+	if err != nil {
+		panic(err)
+	}
 	application.defaultDataDir, _ = canonicalWorkspaceDir(store.DataDir)
 	application.profileDataDir = store.DataDir
 	application.workspaceGeneration = 1
@@ -67,6 +73,9 @@ func newAppHandler(store *Store) http.Handler {
 	mux.HandleFunc("GET /assets/{name}", application.handleAsset)
 	mux.HandleFunc("GET /api/health", application.handleHealth)
 	mux.HandleFunc("GET /api/summary", application.handleSummary)
+	mux.HandleFunc("POST /api/writers/{kind}/{id}", application.handleRecordWriter)
+	mux.HandleFunc("DELETE /api/writers/{kind}/{id}", application.handleRecordWriter)
+	mux.HandleFunc("POST /api/local-paths/select", application.handleSelectLocalPath)
 	mux.HandleFunc("GET /api/workspaces", application.handleWorkspaces)
 	mux.HandleFunc("POST /api/workspaces", application.handleSaveWorkspace)
 	mux.HandleFunc("POST /api/workspaces/create", application.handleSaveWorkspace)
@@ -105,6 +114,7 @@ func newAppHandler(store *Store) http.Handler {
 }
 
 func (a *appServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	r = r.WithContext(withWriterToken(r.Context(), r.Header.Get("X-Writer-Token")))
 	if r.Method != http.MethodGet && (strings.HasPrefix(r.URL.Path, "/api/workspace") || r.URL.Path == "/api/settings") {
 		a.runtimeMu.Lock()
 		defer a.runtimeMu.Unlock()
@@ -675,6 +685,10 @@ func writeStoreError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, ErrNotFound):
 		writeError(w, http.StatusNotFound, "找不到对应记录")
+	case errors.Is(err, errRecordLocked), errors.Is(err, errWriterLost):
+		writeError(w, http.StatusConflict, err.Error())
+	case errors.Is(err, errInvalidEnvironment), errors.Is(err, errResourceLimit), errors.Is(err, errInvalidTag), errors.Is(err, errInvalidReference):
+		writeError(w, http.StatusBadRequest, err.Error())
 	case strings.Contains(err.Error(), "FOREIGN KEY constraint failed"):
 		writeError(w, http.StatusConflict, "该记录仍被其他资产引用，请先调整关联")
 	case strings.Contains(err.Error(), "服务器名称不能为空"), strings.Contains(err.Error(), "至少填写一个服务器名称"), strings.Contains(err.Error(), "应用名称不能为空"), strings.Contains(err.Error(), "访问方式协议不能为空"), strings.Contains(err.Error(), "访问方式认证方式无效"):

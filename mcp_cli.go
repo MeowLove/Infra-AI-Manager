@@ -52,6 +52,11 @@ ONE-SHOT QUERIES
     Read login details for one application included in the code's scope.
     Prefer the exact application ID shown by apps.
 
+  Inventory commands list, search and apps accept --environment <value> and
+  --tag <value> for exact case-insensitive filters. Search also matches tags,
+  environments and explicitly shared reference paths. References contain path
+  metadata only. Backup locations and unshared references remain GUI-only.
+
 MCP TOOLS
   get_workspace           Read this process's workspace ID and description
   list_servers            List server summaries
@@ -109,6 +114,23 @@ func runMCPCommand(dataDir string, arguments []string) error {
 
 	var toolName string
 	toolArgs := map[string]string{}
+	if command == "list" || command == "search" || command == "apps" {
+		filtered := []string{arguments[0]}
+		for index := 1; index < len(arguments); index++ {
+			argument := arguments[index]
+			if argument != "--environment" && argument != "--tag" {
+				filtered = append(filtered, argument)
+				continue
+			}
+			key := strings.TrimPrefix(argument, "--")
+			if index+1 >= len(arguments) || toolArgs[key] != "" || strings.TrimSpace(arguments[index+1]) == "" || strings.HasPrefix(arguments[index+1], "--") {
+				return fmt.Errorf("%s requires one nonempty value", argument)
+			}
+			index++
+			toolArgs[key] = arguments[index]
+		}
+		arguments = filtered
+	}
 	switch command {
 	case "list":
 		if len(arguments) != 1 {

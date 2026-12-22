@@ -13,6 +13,8 @@ const state = {
   inventoryRequest: 0,
   authorizationResources: [],
   workspaceRevision: "",
+  editorPending: false,
+  releasingWriter: Promise.resolve(),
 };
 
 const modalState = {
@@ -20,6 +22,7 @@ const modalState = {
   initialSnapshot: "",
   isDirty: false,
   opener: null,
+  writer: null,
 };
 
 const view = document.querySelector("#view");
@@ -61,7 +64,11 @@ async function request(path, options = {}) {
   if (revision && !state.workspaceRevision) state.workspaceRevision = revision;
   if (response.status === 204) return null;
   const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(translateError(payload.error || `请求失败（${response.status}）`));
+  if (!response.ok) {
+    const error = new Error(translateError(payload.error || `请求失败（${response.status}）`));
+    error.status = response.status;
+    throw error;
+  }
   return payload;
 }
 
@@ -174,7 +181,7 @@ async function renderSection() {
 
 const inventoryListConfig = {
   servers: {
-    filters: [["status", "状态"], ["type", "类型"], ["provider", "服务商"], ["region", "地区 / 机房"], ["rack_position", "机柜位置"]],
+    filters: [["status", "状态"], ["environment", "环境"], ["tags", "标签"], ["type", "类型"], ["provider", "服务商"], ["region", "地区 / 机房"], ["rack_position", "机柜位置"]],
     sorts: [["name_en", "英文名称"], ["name_zh", "中文名称"], ["status", "状态"], ["type", "类型"], ["provider", "服务商"], ["region", "地区 / 机房"], ["rack_position", "机柜位置"], ["operating_system", "操作系统"], ["updated_at", "最近更新"]],
     searchFields: { name_en: "英文名称", name_zh: "中文名称", id: "ID", purpose: "用途", provider: "服务商", region: "地区 / 机房", rack_position: "机柜位置", serial_number: "序列号", mac_address: "MAC 地址", purchase_warranty_info: "采购与保修", public_ipv4: "公网 IPv4", public_ipv6: "公网 IPv6", private_ip: "内网 IP", status: "状态", type: "类型", operating_system: "系统", os_version: "系统版本", owner: "负责人" },
     placeholder: "名称、IP、序列号、MAC、位置或用途",
@@ -182,7 +189,7 @@ const inventoryListConfig = {
     emptyHint: "导入现有 Excel 台账，或新增第一台服务器。",
   },
   applications: {
-    filters: [["status", "状态"], ["server_id", "所属服务器"], ["deployment_mode", "部署方式"]],
+    filters: [["status", "状态"], ["environment", "环境"], ["tags", "标签"], ["server_id", "所属服务器"], ["deployment_mode", "部署方式"]],
     sorts: [["name", "应用名称"], ["status", "状态"], ["server_name_en", "服务器英文名"], ["server_name_zh", "服务器中文名"], ["deployment_mode", "部署方式"], ["updated_at", "最近更新"]],
     searchFields: { name: "应用名称", id: "ID", purpose: "用途", url: "访问地址", port: "端口", server_id: "所属服务器 ID", server_name_en: "服务器英文名", server_name_zh: "服务器中文名", status: "状态", deployment_mode: "部署方式", platform: "平台 / 镜像版本" },
     placeholder: "名称、用途、地址、端口或服务器",
@@ -203,6 +210,10 @@ function defaultInventoryOptions(section) {
 }
 
 function inventoryFilterChoices(records, field) {
+  if (field === "tags") {
+    return [...new Set(records.flatMap(record => record.tags?.length ? record.tags : [""]))]
+      .sort(inventoryCollator.compare).map(tag => [tag, tag || translateMessage("未填写")]);
+  }
   const choices = new Map();
   for (const record of records) {
     const value = String(record[field] ?? "");
@@ -277,7 +288,9 @@ function selectInventoryRecords(section, records, options) {
   const config = inventoryListConfig[section];
   const terms = searchTerms(options.q);
   const selected = records.filter((record) => {
-    if (!config.filters.every(([field]) => options[field] === null || String(record[field] ?? "") === options[field])) return false;
+    if (!config.filters.every(([field]) => options[field] === null || (field === "tags"
+      ? (record.tags?.length ? record.tags : [""]).includes(options[field])
+      : String(record[field] ?? "") === options[field]))) return false;
     if (!terms.length) return true;
     const values = inventorySearchValues(section, record);
     return terms.every((term) => values.some(([, value]) => value.toLowerCase().includes(term)));
@@ -301,6 +314,8 @@ function searchTerms(query) {
 
 function inventorySearchValues(section, record) {
   const values = Object.entries(inventoryListConfig[section].searchFields).map(([field, label]) => [label, String(record[field] ?? "")]);
+  values.push([translateMessage("环境"), record.environment || ""], [translateMessage("标签"), (record.tags || []).join(" ")]);
+  values.push([translateMessage("本地资料引用"), (record.references || []).map(reference => `${reference.label} ${reference.path}`).join(" ")]);
   if (section === "servers") {
     for (const method of record.access_methods || []) {
       values.push([translateMessage("访问方式"), [method.protocol, method.auth_mode, method.host, method.port].join(" ")]);
@@ -509,7 +524,7 @@ function serverRow(server, terms = []) {
   const primaryAuthMode = primary?.protocol === "SSH" ? translateMessage(sshAuthModeLabels[primary.auth_mode] || "认证方式未指定") : "";
   return `<tr>
     <td data-label="${htmlMessage("服务器")}"><strong>${inventoryHighlight(server.name_en, terms)}</strong>${server.name_zh ? `<small>${inventoryHighlight(server.name_zh, terms)}</small>` : ""}<small class="mono">${inventoryHighlight(server.id, terms)}</small>${inventoryMatchHint("servers", server, terms, [server.name_en, server.name_zh, server.id])}</td>
-    <td data-label="${htmlMessage("状态")}">${statusChip(server.status)}</td>
+    <td data-label="${htmlMessage("状态")}">${statusChip(server.status)}${resourceBadges(server, terms)}</td>
     <td data-label="${htmlMessage("首选连接")}" class="connection-cell"><span class="mono connection-summary">${inventoryHighlight(primaryCommand || translateMessage("未设置首选连接"), terms)}</span>${primary ? `<small>${escapeHTML(primary.protocol)}${primaryAuthMode ? ` · ${escapeHTML(primaryAuthMode)}` : ""}${methods ? ` · ${escapeHTML(methods)}` : ""}</small>` : ""}${primaryCommand && isSSHKeyOnly(primary) ? `<small>${htmlMessage(sshKeyPathHint)}</small>` : ""}</td>
     <td data-label="${htmlMessage("IP 地址")}" class="mono">${inventoryHighlight(address, terms)}</td>
     <td data-label="${htmlMessage("用途")}">${inventoryHighlight(server.purpose || "—", terms)}</td>
@@ -517,6 +532,11 @@ function serverRow(server, terms = []) {
     <td data-label="${htmlMessage("系统")}">${inventoryHighlight(server.operating_system || "—", terms)}<small>${inventoryHighlight(server.os_version || "", terms)}</small></td>
     <td data-label="${htmlMessage("操作")}" class="table-actions"><button class="text-button" type="button" data-server-applications="${escapeHTML(server.id)}">${htmlMessage("应用 ({0})", server.application_count || 0)}</button>${primaryCommand ? `<button class="text-button" type="button" data-copy-text="${escapeHTML(primaryCommand)}" aria-label="${htmlMessage("复制首选连接信息")}">${htmlMessage("复制连接")}</button>` : ""}<button class="text-button" type="button" data-edit-server="${escapeHTML(server.id)}">${htmlMessage("详情 / 编辑")}</button><button class="text-button text-danger" type="button" data-delete-server="${escapeHTML(server.id)}">${htmlMessage("删除")}</button></td>
   </tr>`;
+}
+
+function resourceBadges(record, terms) {
+  const labels = [record.environment, ...(record.tags || [])].filter(Boolean);
+  return `<div class="resource-badges">${labels.map(label => `<span class="resource-badge">${inventoryHighlight(label, terms)}</span>`).join("")}${record.writer_active ? `<span class="resource-badge">${htmlMessage("编辑中")}</span>` : ""}</div>`;
 }
 
 const sshAuthModeLabels = {
@@ -547,7 +567,7 @@ const serverFieldGroups = [
     ["name_en", "服务器名称（英文）", "required"], ["name_zh", "服务器名称（中文）", "required"],
     ["status", "状态", "select", ["在用", "维护中", "已停用", "已销毁", "未知"]],
     ["type", "类型", "select", ["云服务器", "物理服务器", "虚拟机", "网络设备", "个人电脑", "其他"]],
-    ["purpose", "用途", "wide"], ["primary_ip_type", "主要 IP 类型", "select", [["ipv4", "公网 IPv4"], ["ipv6", "公网 IPv6"], ["private", "内网 IP"]]],
+    ["purpose", "用途", "textarea"], ["environment", "环境"], ["tags", "标签", "tags"], ["primary_ip_type", "主要 IP 类型", "select", [["ipv4", "公网 IPv4"], ["ipv6", "公网 IPv6"], ["private", "内网 IP"]]],
   ] },
   { title: "地址与位置", fields: [
     ["public_ipv4", "公网 IPv4"], ["public_ipv6", "公网 IPv6"], ["private_ip", "内网 IP"],
@@ -564,7 +584,7 @@ const serverFieldGroups = [
     ["memory_mb", "内存（MB）"], ["disk_gb", "磁盘（GB）"],
   ] },
   { title: "运维补充", fields: [
-    ["backup_location", "备份位置", "wide"], ["last_verified", "最后核验日期", "date"],
+    ["backup_location", "备份位置", "local-path"], ["last_verified", "最后核验日期", "date"],
     ["notes", "备注", "textarea"],
     ["private_notes", "私密备注", "textarea"],
   ] },
@@ -576,7 +596,7 @@ function renderFieldGroup(title, fields) {
 
 function fieldControl(field, record = {}, servers = []) {
   const [name, label, type = "text", choices = [], visibility = ""] = field;
-  const value = normalizeFieldValue(name, record[name] || "");
+  const value = type === "tags" ? (record.tags || []).join(", ") : normalizeFieldValue(name, record[name] || "");
   const required = type === "required" || name === "primary_ip_type" ? "required" : "";
   if (type === "server-select") {
     const options = [`<option value="">${htmlMessage("无")}</option>`, ...servers.filter((server) => server.id !== record.id).map((server) => {
@@ -588,7 +608,9 @@ function fieldControl(field, record = {}, servers = []) {
   const inputType = type === "password" || type === "date" ? type : "text";
   const options = new Map(choices.map((option) => Array.isArray(option) ? [option[0], translateMessage(option[1])] : [option, translateMessage(option)]));
   if (value && !options.has(value)) options.set(value, value);
-  const control = type === "select"
+  const control = type === "local-path"
+    ? `<div class="local-path-control"><input name="${name}" type="text" value="${escapeHTML(value)}" autocomplete="off"><button class="button button-secondary" type="button" data-pick-path="folder" data-path-target="${name}">${htmlMessage("选择文件夹")}</button></div><small class="form-note">${htmlMessage("相对路径以程序所在目录为基准。跨盘路径保留绝对路径。")}</small>`
+    : type === "select"
       ? `<select name="${name}" ${required}>${options.has("") ? "" : `<option value="" hidden ${value ? "" : "selected"}>${htmlMessage("请选择")}</option>`}${[...options].map(([option, label]) => `<option value="${escapeHTML(option)}" ${value === option ? "selected" : ""}>${escapeHTML(label)}</option>`).join("")}</select>`
     : type === "textarea"
     ? `<textarea name="${name}" rows="3">${escapeHTML(value)}</textarea>`
@@ -597,7 +619,129 @@ function fieldControl(field, record = {}, servers = []) {
     : `<input name="${name}" type="${inputType}" value="${escapeHTML(type === "date" ? value.slice(0, 10) : value)}" ${required} autocomplete="off">`;
   const visibilityAttribute = visibility ? ` data-field-visibility="${visibility}"` : "";
   const privacyHint = name === "private_notes" ? `<small class="form-note">${htmlMessage("仅在本地 GUI 保存和查看，永不通过 MCP 或 CLI 提供给 Agent。")}</small>` : "";
-  return `<label class="form-field ${type === "wide" || type === "textarea" ? "field-wide" : ""}"${visibilityAttribute}><span>${escapeHTML(translateMessage(label))}</span>${control}${privacyHint}</label>`;
+  return `<label class="form-field ${["wide", "textarea", "local-path"].includes(type) ? "field-wide" : ""}"${visibilityAttribute}><span>${escapeHTML(translateMessage(label))}</span>${control}${privacyHint}</label>`;
+}
+
+function writerHeaders(writer) {
+  return writer ? { "X-Writer-Token": writer.token } : {};
+}
+
+function releaseWriter(writer) {
+  return request(`/api/writers/${writer.kind}/${encodeURIComponent(writer.id)}`, {
+    method: "DELETE", body: JSON.stringify({ token: writer.token }),
+  });
+}
+
+async function loadResourceEditor(kind, id, force) {
+  if (state.editorPending) return null;
+  if (modal.open) {
+    requestModalClose();
+    return null;
+  }
+  state.editorPending = true;
+  let writer = null;
+  try {
+    await state.releasingWriter;
+    if (id) {
+      const lock = await request(`/api/writers/${kind}/${encodeURIComponent(id)}`, { method: "POST", body: JSON.stringify({ force }) });
+      writer = { kind, id, token: lock.token };
+    }
+    const [record, servers] = await Promise.all([
+      id ? request(`/api/${kind}/${encodeURIComponent(id)}`) : Promise.resolve({}),
+      request("/api/servers"),
+    ]);
+    return { record, servers, writer };
+  } catch (error) {
+    if (writer) await releaseWriter(writer).catch(releaseError => notify(releaseError.message, true));
+    if (error.status === 409 && !writer) {
+      openModal(translateMessage("条目已锁定"), "locked-record-form", `
+        <p>${htmlMessage("该条目已在其他编辑窗口中打开。程序异常退出后，锁定会保留。")}</p>
+        <div class="modal-actions"><button class="button button-secondary" type="button" data-close>${htmlMessage("取消")}</button><button class="button button-primary" type="button" data-takeover>${htmlMessage("解除锁定并编辑")}</button></div>`);
+      modalContent.querySelector("[data-takeover]").addEventListener("click", () => {
+        if (!window.confirm(translateMessage("解除锁定后，原编辑窗口将无法保存，未保存内容可能丢失。确认解除锁定并编辑吗？"))) return;
+        closeModal();
+        const edit = kind === "servers" ? editServer : editApplication;
+        edit(id, true);
+      });
+    } else notify(error.message, true);
+    return null;
+  } finally {
+    state.editorPending = false;
+  }
+}
+
+let referenceIndex = 0;
+
+function referenceRow(reference = {}) {
+  const index = referenceIndex++;
+  return `<div class="reference-row" data-reference>
+    <label class="form-field"><span>${htmlMessage("资料名称")}</span><input name="reference-label-${index}" data-reference-label value="${escapeHTML(reference.label || "")}" maxlength="240"></label>
+    <label class="form-field"><span>${htmlMessage("类型")}</span><select name="reference-kind-${index}" data-reference-kind><option value="file"${reference.kind !== "folder" ? " selected" : ""}>${htmlMessage("文件")}</option><option value="folder"${reference.kind === "folder" ? " selected" : ""}>${htmlMessage("文件夹")}</option></select></label>
+    <label class="form-field field-wide"><span>${htmlMessage("路径")}</span><div class="local-path-control"><input name="reference-path-${index}" data-reference-path value="${escapeHTML(reference.path || "")}" required><button type="button" class="button button-secondary" data-pick-reference>${htmlMessage("选择路径")}</button></div></label>
+    <label class="reference-sharing"><input type="checkbox" name="reference-shared-${index}" data-reference-shared${reference.share_with_mcp ? " checked" : ""}>${htmlMessage("向 MCP 公开此路径")}</label>
+    <button class="text-button text-danger" type="button" data-remove-reference>${htmlMessage("移除")}</button>
+  </div>`;
+}
+
+function referenceEditor(references = []) {
+  return `<section class="form-section reference-editor"><div class="section-heading"><h3>${htmlMessage("本地资料引用")}</h3><button class="button button-secondary" type="button" data-add-reference>${htmlMessage("新增引用")}</button></div>
+    <p class="form-note">${htmlMessage("仅保存文件或文件夹路径。默认仅 GUI 可见。公开给 MCP 后，Agent 可读取路径，文件内容需通过另行授权的工具访问。")}</p>
+    <div data-reference-list>${(references || []).map(referenceRow).join("")}</div></section>`;
+}
+
+function bindResourceEditor(form) {
+  form.querySelector("[data-add-reference]").addEventListener("click", () => {
+    form.querySelector("[data-reference-list]").insertAdjacentHTML("beforeend", referenceRow());
+    updateModalDirtyState();
+  });
+  form.addEventListener("click", async event => {
+    const remove = event.target.closest("[data-remove-reference]");
+    if (remove) {
+      remove.closest("[data-reference]").remove();
+      updateModalDirtyState();
+      return;
+    }
+    const button = event.target.closest("[data-pick-path], [data-pick-reference]");
+    if (!button || button.disabled) return;
+    const row = button.closest("[data-reference]");
+    const input = row ? row.querySelector("[data-reference-path]") : form.elements.namedItem(button.dataset.pathTarget);
+    const kind = row ? row.querySelector("[data-reference-kind]").value : button.dataset.pickPath;
+    button.disabled = true;
+    try {
+      const selected = await request("/api/local-paths/select", { method: "POST", body: JSON.stringify({ kind }) });
+      if (selected) {
+        input.value = selected.path;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    } catch (error) {
+      notify(error.message, true);
+    } finally {
+      button.disabled = false;
+    }
+  });
+}
+
+function collectResourceDetails(form, payload) {
+  payload.tags = String(payload.tags || "").split(/[,，\r\n]/).map(tag => tag.trim()).filter(Boolean);
+  payload.references = Array.from(form.querySelectorAll("[data-reference]")).map(row => ({
+    label: row.querySelector("[data-reference-label]").value,
+    kind: row.querySelector("[data-reference-kind]").value,
+    path: row.querySelector("[data-reference-path]").value,
+    share_with_mcp: row.querySelector("[data-reference-shared]").checked,
+  }));
+}
+
+function handleFormKeydown(event) {
+  if (event.key !== "Enter" || event.isComposing || event.keyCode === 229) return;
+  const form = event.target.closest?.("form");
+  if (!form) return;
+  if (event.ctrlKey || event.metaKey) {
+    event.preventDefault();
+    const submit = form.querySelector('[type="submit"]');
+    if (submit && !submit.disabled) form.requestSubmit();
+  } else if (event.target.tagName === "INPUT") {
+    event.preventDefault();
+  }
 }
 
 function normalizeFieldValue(name, value) {
@@ -605,13 +749,10 @@ function normalizeFieldValue(name, value) {
   return value;
 }
 
-async function editServer(id = "") {
-  let record = {};
-  const [savedRecord, servers] = await Promise.all([
-    id ? request(`/api/servers/${encodeURIComponent(id)}`) : Promise.resolve(null),
-    request("/api/servers"),
-  ]);
-  if (savedRecord) record = savedRecord;
+async function editServer(id = "", force = false) {
+  const editing = await loadResourceEditor("servers", id, force);
+  if (!editing) return;
+  const { record, servers, writer } = editing;
   const [basicFields, networkFields, assetFields, systemFields, operationsFields] = serverFieldGroups.map((group) =>
     renderFieldGroup(group.title, group.fields.map((field) => fieldControl(field, record, servers)).join("")));
   openModal(id ? translateMessage("编辑服务器") : translateMessage("新增服务器"), "server-form", `
@@ -620,11 +761,14 @@ async function editServer(id = "") {
       <div class="section-heading"><div><h3 id="access-method-heading">${htmlMessage("访问方式")}</h3><p>${htmlMessage("一台服务器可以保存多个 SSH、RDP、VNC、WinRM 或 Web Console 连接。凭据会保存到本机 SQLite。")}</p></div><button class="button button-secondary" id="add-access-method" type="button">${htmlMessage("新增访问方式")}</button></div>
       <div id="access-method-list">${(record.access_methods || []).map((method, index) => accessMethodCard(method, index)).join("")}</div>
     </section>
-    ${systemFields}${assetFields}${operationsFields}
+    ${systemFields}${assetFields}${operationsFields}${referenceEditor(record.references)}
+    <p class="form-note">${htmlMessage("多行文本支持 Enter 换行。点击保存或按 Ctrl / Cmd + Enter 保存。")}</p>
     <p class="form-note">${htmlMessage("服务器 ID 和关联记录 ID 由程序生成且不可修改。凭据保存在本机 SQLite 中，读取账号和密码需要桌面程序生成的临时授权码。")}</p>
     <p class="form-error" role="alert" hidden></p>
     <div class="modal-actions"><button class="button button-secondary" type="button" data-close>${htmlMessage("取消")}</button><button class="button button-primary" type="submit">${htmlMessage("保存服务器")}</button></div>`);
   const form = document.querySelector("#server-form");
+  modalState.writer = writer;
+  bindResourceEditor(form);
   const updatePrimaryAddressPreview = () => {
     const address = primaryServerAddress(serverAddressFields(form));
     form.querySelector("[data-primary-address-preview]").textContent = address
@@ -647,10 +791,12 @@ async function editServer(id = "") {
       const payload = Object.fromEntries(serverFieldGroups.flatMap((group) =>
         group.fields.map(([name]) => [name, values.get(name)])));
       payload.access_methods = collectAccessMethods(form);
+      collectResourceDetails(form, payload);
       await request(id ? `/api/servers/${encodeURIComponent(id)}` : "/api/servers", {
-        method: id ? "PUT" : "POST", body: JSON.stringify(payload),
+        method: id ? "PUT" : "POST", headers: writerHeaders(writer), body: JSON.stringify(payload),
       });
       closeModal();
+      await state.releasingWriter;
       notify(translateMessage("服务器已保存"));
       await refreshSummary();
       await renderSection();
@@ -944,7 +1090,7 @@ async function renderApplications() {
 function applicationRow(application, terms = []) {
   return `<tr>
     <td data-label="${htmlMessage("应用")}"><strong>${inventoryHighlight(application.name, terms)}</strong><small class="mono">${inventoryHighlight(application.id, terms)}</small>${inventoryMatchHint("applications", application, terms, [application.name, application.id])}</td>
-    <td data-label="${htmlMessage("状态")}">${statusChip(application.status)}</td>
+    <td data-label="${htmlMessage("状态")}">${statusChip(application.status)}${resourceBadges(application, terms)}</td>
     <td data-label="${htmlMessage("访问地址")}" class="mono">${inventoryHighlight(application.url || application.port || "—", terms)}</td>
     <td data-label="${htmlMessage("所属服务器")}">${application.server_id ? `<button class="text-button row-link" type="button" data-open-server="${escapeHTML(application.server_id)}"><strong>${inventoryHighlight(application.server_name_en, terms)}</strong>${application.server_name_zh ? `<small>${inventoryHighlight(application.server_name_zh, terms)}</small>` : ""}</button>` : translateMessage("未关联")}</td>
     <td data-label="${htmlMessage("用途")}">${inventoryHighlight(application.purpose || "—", terms)}</td>
@@ -961,17 +1107,17 @@ function bindApplicationActions() {
 
 const applicationFieldGroups = [
   { title: "基本信息", fields: [
-    ["name", "应用名称", "required"], ["status", "状态"], ["server_id", "所属服务器", "server-select"], ["url", "域名 / 访问地址"], ["port", "对外端口"], ["purpose", "用途", "wide"],
+    ["name", "应用名称", "required"], ["status", "状态"], ["environment", "环境"], ["tags", "标签", "tags"], ["server_id", "所属服务器", "server-select"], ["url", "域名 / 访问地址"], ["port", "对外端口"], ["purpose", "用途", "textarea"],
   ] },
   { title: "管理员凭据", fields: [
     ["admin_username", "应用管理员账号"], ["admin_secret", "应用管理员密码", "password"],
   ] },
   { title: "部署信息", fields: [
     ["deployment_mode", "部署方式"], ["platform", "平台 / 镜像版本"], ["data_directory", "数据目录"],
-    ["config_directory", "配置目录"], ["dependencies", "数据库 / 关键依赖", "wide"],
+    ["config_directory", "配置目录"], ["dependencies", "数据库 / 关键依赖", "textarea"],
   ] },
   { title: "运维补充", fields: [
-    ["backup_method", "备份方式"], ["auto_update", "自动更新"], ["runbook", "部署脚本 / 运行手册", "wide"],
+    ["backup_method", "备份方式", "textarea"], ["backup_location", "备份位置", "local-path"], ["auto_update", "自动更新"], ["runbook", "部署脚本 / 运行手册", "textarea"],
     ["last_verified", "最后核验日期", "date"], ["notes", "备注", "textarea"],
     ["private_notes", "私密备注", "textarea"],
   ] },
@@ -990,21 +1136,23 @@ async function applicationFieldControl(field, record, servers) {
   return fieldControl(field, record);
 }
 
-async function editApplication(id = "") {
-  const [record, servers] = await Promise.all([
-    id ? request(`/api/applications/${encodeURIComponent(id)}`) : Promise.resolve({}),
-    request("/api/servers"),
-  ]);
+async function editApplication(id = "", force = false) {
+  const editing = await loadResourceEditor("applications", id, force);
+  if (!editing) return;
+  const { record, servers, writer } = editing;
   const controls = await Promise.all(applicationFieldGroups.map(async (group) => {
     const fields = await Promise.all(group.fields.map((field) => applicationFieldControl(field, record, servers)));
     return renderFieldGroup(group.title, fields.join(""));
   }));
   openModal(id ? translateMessage("编辑应用") : translateMessage("新增应用"), "application-form", `
-    ${controls.join("")}
+    ${controls.join("")}${referenceEditor(record.references)}
+    <p class="form-note">${htmlMessage("多行文本支持 Enter 换行。点击保存或按 Ctrl / Cmd + Enter 保存。")}</p>
     <p class="form-note">${htmlMessage("应用账号信息会保存在本机 SQLite 中。MCP 的普通搜索只返回应用元数据，读取账号和密码需要桌面程序生成的临时授权码。")}</p>
     <p class="form-error" role="alert" tabindex="-1" hidden></p>
     <div class="modal-actions"><button class="button button-secondary" type="button" data-close>${htmlMessage("取消")}</button><button class="button button-primary" type="submit">${htmlMessage("保存应用")}</button></div>`);
   const form = document.querySelector("#application-form");
+  modalState.writer = writer;
+  bindResourceEditor(form);
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const saveButton = form.querySelector('[type="submit"]');
@@ -1014,11 +1162,14 @@ async function editApplication(id = "") {
     saveButton.disabled = true;
     saveButton.textContent = translateMessage("保存中…");
     try {
-      const payload = Object.fromEntries(new FormData(form));
+      const values = new FormData(form);
+      const payload = Object.fromEntries(applicationFieldGroups.flatMap(group => group.fields.map(([name]) => [name, values.get(name)])));
+      collectResourceDetails(form, payload);
       await request(id ? `/api/applications/${encodeURIComponent(id)}` : "/api/applications", {
-        method: id ? "PUT" : "POST", body: JSON.stringify(payload),
+        method: id ? "PUT" : "POST", headers: writerHeaders(writer), body: JSON.stringify(payload),
       });
       closeModal();
+      await state.releasingWriter;
       notify(translateMessage("应用已保存"));
       await refreshSummary();
       await renderSection();
@@ -1614,6 +1765,7 @@ function discardChanges() {
 
 function requestModalClose() {
   if (!modal.open) return;
+  if (modalState.form?.querySelector('[type="submit"]')?.disabled) return;
   if (!modalState.isDirty) {
     closeModal();
     return;
@@ -1665,7 +1817,14 @@ function bindSecretControls(container) {
 }
 
 function closeModal() {
+  releaseModalWriter();
   if (modal.open) modal.close();
+}
+
+function releaseModalWriter() {
+  const writer = modalState.writer;
+  modalState.writer = null;
+  if (writer) state.releasingWriter = releaseWriter(writer).catch(error => notify(error.message, true));
 }
 
 document.querySelectorAll(".nav-item").forEach((button) => button.addEventListener("click", () => setSection(button.dataset.section)));
@@ -1683,6 +1842,7 @@ modal.addEventListener("cancel", (event) => {
   requestModalClose();
 });
 modal.addEventListener("close", () => {
+  releaseModalWriter();
   closeDiscardDialog();
   modal.classList.remove("is-expanded");
   modalContent.replaceChildren();
@@ -1708,6 +1868,7 @@ setupLocaleSelector();
 localizeStaticUI();
 document.addEventListener?.("invalid", event => localizeValidation(event.target), true);
 document.addEventListener?.("input", event => event.target.setCustomValidity?.(""));
+document.addEventListener?.("keydown", handleFormKeydown);
 async function startApplication() {
   await refreshSummary();
   setSection(window.location.hash === "#workspaces" ? "workspaces" : "servers");

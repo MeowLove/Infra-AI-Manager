@@ -189,6 +189,24 @@ func runDesktopApp(dataDir, listenAddress string) error {
 	view.Navigate(url)
 	view.SetTitle("Infra AI Manager · " + workspaceWindowName(workspace.workspaceIdentity))
 	application.runtimeMu.Lock()
+	windowClosed := make(chan struct{})
+	application.selectLocalPath = func(kind string) (string, error) {
+		type selection struct {
+			path string
+			err  error
+		}
+		result := make(chan selection, 1)
+		view.Dispatch(func() {
+			path, err := chooseLocalPath(view.Window(), kind)
+			result <- selection{path: path, err: err}
+		})
+		select {
+		case selected := <-result:
+			return selected.path, selected.err
+		case <-windowClosed:
+			return "", nil
+		}
+	}
 	application.workspaceChanged = func(name string) {
 		view.Dispatch(func() { view.SetTitle("Infra AI Manager · " + name) })
 	}
@@ -202,9 +220,11 @@ func runDesktopApp(dataDir, listenAddress string) error {
 		}
 	}()
 	view.Run()
+	close(windowClosed)
 	view.Destroy()
 	shutdownContext, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	defer func() { _ = application.store.releaseSessionWriters(context.Background(), application.writerSession) }()
 	if err := server.Shutdown(shutdownContext); err != nil {
 		return fmt.Errorf("关闭本地服务: %w", err)
 	}

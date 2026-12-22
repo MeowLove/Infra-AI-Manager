@@ -64,7 +64,7 @@ func (a *appServer) workspaceRecords(config applicationConfig) ([]workspaceRecor
 		}
 		var version int
 		err = store.DB.QueryRow("PRAGMA user_version").Scan(&version)
-		if err == nil && version == schemaVersion {
+		if err == nil && version >= 19 {
 			workspace.Description, err = store.WorkspaceDescription(context.Background())
 		}
 		store.DB.Close()
@@ -216,6 +216,7 @@ func (a *appServer) prepareRegisteredWorkspace(directory string) (*Store, error)
 // The caller holds runtimeMu exclusively, so in-flight inventory requests finish first.
 func (a *appServer) activateWorkspace(store *Store) {
 	previous := a.store
+	_ = previous.releaseSessionWriters(context.Background(), a.writerSession)
 	a.store = store
 	a.workspaceGeneration++
 	a.pendingImports = make(map[string]pendingImport)

@@ -1,5 +1,25 @@
 # Release notes · 发布说明
 
+## v3.3.0
+
+### English
+
+- Added database-backed server/application editing locks, `writer_active` status, explicit unlock confirmation and owner tokens that invalidate stale editors after takeover. Editor close, normal exit and workspace switching release session locks.
+- Added environments, tags and combined GUI/MCP/CLI filters, plus local file/folder references with per-reference MCP sharing disabled by default.
+- Added application backup locations and native folder selection for server/application backup paths. Selected local paths use the executable directory as their relative base where supported.
+- Added multiline purpose, dependencies, backup method and runbook fields. Enter inserts new lines in multiline controls. Saving uses a button or Ctrl / Cmd + Enter. Input-method composition is preserved.
+- SQLite schema 20 adds inventory metadata tables and application backup locations. GUI upgrades schema 18/19 after a verified backup, within a transaction. MCP opens schema 20 read-only.
+- Updated Excel metadata import, English/Chinese/Russian translations, architecture, upgrade guidance and regression checks.
+
+### 简体中文
+
+- 增加服务器及应用数据库编辑锁、`writer_active` 状态、解除锁定确认，以及接管后使旧窗口失效的归属令牌。关闭编辑窗口、正常退出和切换工作区时释放当前会话的锁。
+- 增加环境、标签及 GUI/MCP/CLI 组合筛选，以及本地文件或文件夹引用。每项引用默认关闭 MCP 共享。
+- 增加应用备份位置，为服务器和应用备份路径提供原生文件夹选择。文件系统支持时，选择的本地路径以程序所在目录为相对基准。
+- 用途、依赖、备份方式和运行手册支持多行文本。多行控件中按 Enter 换行，通过按钮或 Ctrl / Cmd + Enter 保存，并保留输入法组词行为。
+- SQLite schema 20 增加台账元数据表及应用备份位置。GUI 在校验备份后，通过事务升级 schema 18/19。MCP 以只读方式打开 schema 20。
+- 同步 Excel 元数据导入、英文/中文/俄文词条、架构、升级说明和回归检查。
+
 ## v3.1.0
 
 ### English

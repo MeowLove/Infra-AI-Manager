@@ -19,7 +19,7 @@ func syntheticSchema18(t *testing.T) string {
 	store, directory := openTestStore(t)
 	saveTestServer(t, store, Server{ID: "migration-server", NameEn: "migration.example.test", NameZh: "迁移测试", PrimaryIPType: "ipv4"})
 	saveTestAuthorization(t, store, "synthetic-migration-code", []string{"migration-server"}, nil)
-	if _, err := store.DB.Exec("DROP TABLE workspace_metadata; PRAGMA user_version = 18"); err != nil {
+	if _, err := store.DB.Exec("DROP TABLE record_edit_locks; DROP TABLE resource_references; DROP TABLE resource_tags; ALTER TABLE servers DROP COLUMN environment; ALTER TABLE applications DROP COLUMN environment; ALTER TABLE applications DROP COLUMN backup_location; DROP TABLE workspace_metadata; PRAGMA user_version = 18"); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.DB.Close(); err != nil {
@@ -47,7 +47,7 @@ func TestWorkspaceSchema19MigrationPreservesInventoryAndBackup(t *testing.T) {
 		t.Fatal(err)
 	}
 	store.DB.QueryRow("PRAGMA user_version").Scan(&version)
-	if servers != 1 || grants != 1 || version != 19 {
+	if servers != 1 || grants != 1 || version != 20 {
 		t.Fatal("migration changed existing records or failed to advance schema")
 	}
 	backups, err := store.ListBackups()
@@ -116,7 +116,7 @@ func TestWorkspaceMigrationFailureKeepsSchema18(t *testing.T) {
 					t.Fatal(err)
 				}
 				store := &Store{DB: db, DBPath: filepath.Join(directory, "servers.sqlite"), BackupDir: filepath.Join(directory, "backup-blocker")}
-				if err := store.migrateWorkspaceDescription(context.Background()); err == nil {
+				if err := store.migrateInventorySchema(context.Background()); err == nil {
 					t.Fatal("migration proceeded without backup")
 				}
 			} else {

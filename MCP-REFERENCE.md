@@ -4,9 +4,9 @@ The MCP process uses JSON-RPC over stdin/stdout. One-shot CLI commands print
 the JSON value directly. MCP tool calls return the same value in
 result.content[0].text.
 
-## Workspace configuration in v3.0.0
+## Workspace configuration in v3.3.0
 
-Workspace IDs and directory registrations are read from executable-adjacent `config.json`. Descriptions are read from `workspace_metadata` in SQLite schema 19. Open schema 18 inventories in the v3.1.0 GUI to create a verified backup and complete migration before starting MCP. Each MCP process resolves its identity at startup and keeps its explicit inventory target. Restart the MCP client after configuration changes.
+Workspace IDs and directory registrations are read from executable-adjacent `config.json`. Descriptions are read from `workspace_metadata` in SQLite schema 20. Open schema 18 or 19 inventories in the v3.3.0 GUI to create a verified backup and complete migration before starting MCP. Each MCP process resolves its identity at startup and keeps its explicit inventory target. Restart the MCP client after configuration changes.
 
 The GUI generates the following TOML structure. The description is also supplied to the Agent through initialization instructions and `get_workspace`.
 
@@ -41,13 +41,23 @@ These exclusions remain in force after authorization.
 
 ## MCP tools
 
+All four inventory list/search tools accept optional `environment` and `tag` strings. Each filter is an exact, case-insensitive match. Both filters apply together with the query and associated-server filter. Overview responses include `environment` and `tags`. Operational detail responses also include explicitly shared `references` with `label`, `kind`, `path` and `share_with_mcp`. Search matches shared reference labels and paths. Relative paths use the MCP executable directory. The returned paths are metadata, and file access requires separately authorized tools. Unshared references and application backup locations remain GUI-only.
+
+CLI `list`, `search` and `apps` accept the same filters through `--environment <value>` and `--tag <value>`.
+
+```text
+infra-ai-manager-mcp.exe list --environment production --tag finance
+infra-ai-manager-mcp.exe search service --tag finance
+infra-ai-manager-mcp.exe apps --environment staging
+```
+
 | Tool | Input | Behavior |
 | --- | --- | --- |
 | get_workspace | None | Returns the fixed workspace identity. It reads local workspace metadata without modifying SQLite. |
-| list_servers | None | Lists server overview fields and minimal summaries of applications linked to each server. |
-| search_servers | Required query | Case-insensitive substring search over fields returned by server operational detail. Sensitive fields and access methods do not participate in matching. Matching servers include minimal summaries of their linked applications. |
-| list_applications | Optional server_id | Lists application overview fields. |
-| search_applications | Optional query, optional server_id | Searches all returned application operational-detail fields. Private notes and administrator credentials do not participate in matching. The server filter uses the exact server ID. |
+| list_servers | Optional environment, tag | Lists server overview fields and minimal summaries of applications linked to each server. |
+| search_servers | Required query, optional environment, tag | Case-insensitive substring search over fields returned by server operational detail. Matching servers include minimal summaries of their linked applications. |
+| list_applications | Optional server_id, environment, tag | Lists application overview fields. |
+| search_applications | Optional query, server_id, environment, tag | Searches returned application operational-detail fields. The server filter uses the exact server ID. |
 | unlock_credentials | Required code | Verifies an active desktop code and authorizes this MCP process for its resource scope until the code's expiry time. Returns status, expires_in, expires_at (RFC 3339), and instructions. Reuse the same active user-provided code in each new or restarted MCP process. The user chooses 15 minutes (default), 1 hour, 6 hours, 12 hours, or a custom integer from 10 to 720 minutes at generation. |
 | get_server_access | Required query, optional protocol | Requires a uniquely matched server and a code whose server scope includes it. The query must be an exact server name or ID, or a complete IP address. Private access methods are never returned. |
 | get_application_access | Required query | Requires a uniquely matched application and a code whose application scope includes it. An exact application ID is recommended. |

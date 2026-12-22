@@ -166,6 +166,9 @@ func insertServerIfNew(ctx context.Context, tx *sql.Tx, server Server) (bool, er
 		return false, fmt.Errorf("导入服务器 %q 失败", server.ID)
 	}
 	count, err := result.RowsAffected()
+	if err == nil && count > 0 {
+		err = saveResourceDetails(ctx, tx, "servers", server.ID, server.Environment, server.Tags, server.References)
+	}
 	return count > 0, err
 }
 
@@ -187,5 +190,11 @@ func insertApplicationIfNew(ctx context.Context, tx *sql.Tx, application Applica
 		return false, fmt.Errorf("导入应用 %q 失败", application.ID)
 	}
 	count, err := result.RowsAffected()
+	if err == nil && count > 0 {
+		_, err = tx.ExecContext(ctx, "UPDATE applications SET backup_location = ? WHERE id = ?", application.BackupLocation, application.ID)
+		if err == nil {
+			err = saveResourceDetails(ctx, tx, "applications", application.ID, application.Environment, application.Tags, application.References)
+		}
+	}
 	return count > 0, err
 }

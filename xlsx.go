@@ -4,6 +4,7 @@ package main
 
 import (
 	"archive/zip"
+	"encoding/json"
 	"encoding/xml"
 	"fmt"
 	"io"
@@ -439,6 +440,7 @@ func parseServerRows(rows map[int]map[int]string) ([]Server, []string, error) {
 		seen[id] = true
 		nameEn, nameZh := cellValue(row, columns["name_en"]), cellValue(row, columns["name_zh"])
 		server := Server{
+			Environment: cellValue(row, headers["环境"]), Tags: splitResourceTags(cellValue(row, headers["标签"])),
 			ID: id, NameEn: nameEn, NameZh: nameZh, Status: cellValue(row, columns["status"]),
 			Type: cellValue(row, columns["type"]), Purpose: cellValue(row, columns["purpose"]),
 			Owner: cellValue(row, columns["owner"]), Provider: cellValue(row, columns["provider"]),
@@ -452,6 +454,10 @@ func parseServerRows(rows map[int]map[int]string) ([]Server, []string, error) {
 			MemoryMB: cellValue(row, columns["memory_mb"]), DiskGB: cellValue(row, columns["disk_gb"]),
 			BackupLocation: cellValue(row, columns["backup_location"]),
 			LastVerified:   excelDate(cellValue(row, columns["last_verified"])), Notes: cellValue(row, columns["notes"]),
+		}
+		server.References, err = parseImportedReferences(cellValue(row, headers["资料引用"]))
+		if err != nil {
+			return nil, nil, err
 		}
 		if server.NameEn == "" || server.NameZh == "" || server.PrimaryIPType == "" {
 			warnings = append(warnings, fmt.Sprintf("服务器 ID %q 缺少双语名称或主要 IP 类型，确认导入时将跳过该服务器。", id))
@@ -495,7 +501,9 @@ func parseApplicationRows(rows map[int]map[int]string) ([]Application, []string,
 		}
 		seen[id] = true
 		application := Application{
-			ID: id, Name: cellValue(row, columns["name"]), Status: cellValue(row, columns["status"]),
+			Environment: cellValue(row, headers["环境"]), Tags: splitResourceTags(cellValue(row, headers["标签"])),
+			BackupLocation: cellValue(row, headers["备份位置"]),
+			ID:             id, Name: cellValue(row, columns["name"]), Status: cellValue(row, columns["status"]),
 			Purpose: cellValue(row, columns["purpose"]), ServerID: cellValue(row, columns["server_id"]),
 			URL: cellValue(row, columns["url"]), Port: cellValue(row, columns["port"]),
 			AdminUsername: cellValue(row, columns["admin_username"]), AdminSecret: cellValue(row, columns["admin_secret"]),
@@ -505,6 +513,10 @@ func parseApplicationRows(rows map[int]map[int]string) ([]Application, []string,
 			AutoUpdate: cellValue(row, columns["auto_update"]), Runbook: cellValue(row, columns["runbook"]),
 			LastVerified: excelDate(cellValue(row, columns["last_verified"])), Notes: cellValue(row, columns["notes"]),
 		}
+		application.References, err = parseImportedReferences(cellValue(row, headers["资料引用"]))
+		if err != nil {
+			return nil, nil, err
+		}
 		if application.Name == "" {
 			warnings = append(warnings, fmt.Sprintf("应用 ID %q 缺少名称，确认导入时将跳过该应用。", id))
 			continue
@@ -512,6 +524,20 @@ func parseApplicationRows(rows map[int]map[int]string) ([]Application, []string,
 		applications = append(applications, application)
 	}
 	return applications, warnings, nil
+}
+
+func parseImportedReferences(value string) ([]ResourceReference, error) {
+	if strings.TrimSpace(value) == "" {
+		return nil, nil
+	}
+	var references []ResourceReference
+	if err := json.Unmarshal([]byte(value), &references); err != nil {
+		return nil, fmt.Errorf("Invalid reference JSON in the workbook")
+	}
+	if _, _, err := normalizeResourceDetails("", nil, references); err != nil {
+		return nil, err
+	}
+	return references, nil
 }
 
 func maxRow(rows map[int]map[int]string) int {

@@ -677,7 +677,7 @@ func TestDatabaseTablesUseCoreFirstColumnOrder(t *testing.T) {
 			want: []string{
 				"id", "name_en", "name_zh", "status", "type", "purpose", "public_ipv4", "public_ipv6", "private_ip",
 				"host_server_id", "provider", "region", "rack_position", "owner", "serial_number", "mac_address", "purchase_warranty_info", "operating_system", "os_version", "cpu", "cpu_model",
-				"memory_mb", "disk_gb", "backup_location", "last_verified", "notes", "private_notes", "created_at", "updated_at", "primary_ip_type",
+				"memory_mb", "disk_gb", "backup_location", "last_verified", "notes", "private_notes", "created_at", "updated_at", "primary_ip_type", "environment",
 			},
 		},
 		{
@@ -685,7 +685,7 @@ func TestDatabaseTablesUseCoreFirstColumnOrder(t *testing.T) {
 			want: []string{
 				"id", "name", "status", "purpose", "server_id", "url", "port", "admin_username", "admin_secret",
 				"deployment_mode", "platform", "data_directory", "config_directory", "dependencies", "backup_method",
-				"auto_update", "runbook", "last_verified", "notes", "private_notes", "created_at", "updated_at",
+				"auto_update", "runbook", "last_verified", "notes", "private_notes", "created_at", "updated_at", "environment", "backup_location",
 			},
 		},
 		{

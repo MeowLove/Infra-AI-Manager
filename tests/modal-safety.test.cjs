@@ -106,3 +106,40 @@ test("dirty forms stay open until changes are explicitly discarded", () => {
   assert.equal(modal.open, false);
   assert.equal(discardDialog.open, false);
 });
+
+test("Enter preserves multiline input and IME while explicit shortcuts submit", () => {
+  const { context } = modalPage();
+  let submitted = 0;
+  const form = { querySelector: () => ({ disabled: false }), requestSubmit: () => submitted++ };
+  function key(tagName, options = {}) {
+    const event = { key: "Enter", target: { tagName, closest: () => form }, prevented: false, preventDefault() { this.prevented = true; }, ...options };
+    context.handleFormKeydown(event);
+    return event;
+  }
+  assert.equal(key("TEXTAREA").prevented, false);
+  assert.equal(key("INPUT").prevented, true);
+  assert.equal(key("INPUT", { isComposing: true }).prevented, false);
+  assert.equal(key("INPUT", { keyCode: 229 }).prevented, false);
+  assert.equal(key("TEXTAREA", { ctrlKey: true }).prevented, true);
+  assert.equal(key("TEXTAREA", { metaKey: true }).prevented, true);
+  assert.equal(submitted, 2);
+  form.querySelector = () => ({ disabled: true });
+  key("TEXTAREA", { ctrlKey: true });
+  assert.equal(submitted, 2);
+});
+
+test("environment and tag filters combine and search local reference paths", () => {
+  const { context } = modalPage();
+  const records = [
+    { id: "a", name: "First", environment: "production", tags: ["finance", "ops"], references: [{ label: "Runbook", path: "./guides/service.txt" }] },
+    { id: "b", name: "Second", environment: "staging", tags: ["finance"], references: [] },
+  ];
+  const options = context.defaultInventoryOptions("applications");
+  options.environment = "production";
+  options.tags = "finance";
+  options.q = "guides";
+  assert.equal(context.selectInventoryRecords("applications", records, options).map(record => record.id).join(), "a");
+  options.tags = "fin";
+  assert.equal(context.selectInventoryRecords("applications", records, options).length, 0);
+  assert.equal(context.inventoryFilterChoices(records, "tags").map(([tag]) => tag).join(), "finance,ops");
+});

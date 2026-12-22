@@ -178,7 +178,7 @@ func TestSameWindowWorkspaceSwitchAndMCPIsolation(t *testing.T) {
 		var version int
 		err = store.DB.QueryRow("PRAGMA user_version").Scan(&version)
 		store.DB.Close()
-		if err != nil || version != 19 {
+		if err != nil || version != 20 {
 			t.Fatal("schema changed")
 		}
 	}

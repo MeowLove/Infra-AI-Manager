@@ -440,3 +440,16 @@ button:active:not(:disabled) { filter: brightness(.94); }
 @media (max-width: 680px) {
   .workspace-switcher { margin-bottom: 10px; padding: 10px 12px; }
 }
+.local-path-control { display: flex; gap: 8px; align-items: center; }
+.local-path-control input { flex: 1; min-width: 0; }
+.local-path-control button { flex-shrink: 0; }
+.reference-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(120px, 160px); gap: 12px; padding: 16px; margin-top: 12px; border: 1px solid var(--color-border); border-radius: 10px; }
+.reference-sharing { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.reference-sharing input { width: auto; }
+.resource-badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.resource-badge { border: 1px solid var(--color-border); border-radius: 5px; padding: 2px 6px; font-size: 11px; overflow-wrap: anywhere; }
+td[data-label] { white-space: pre-line; }
+@media (max-width: 600px) {
+  .local-path-control { flex-wrap: wrap; }
+  .reference-row { grid-template-columns: 1fr; }
+}

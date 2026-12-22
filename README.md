@@ -2,7 +2,7 @@
 
 [简体中文](README_CN.md) · [Product blog](https://www.cxthhhhh.com/2026/12/21/infra-ai-manager-v2-0-0.html) · [Downloads](https://github.com/MeowLove/Infra-AI-Manager/releases) · [Release notes](CHANGELOG.md) · [MCP reference](MCP-REFERENCE.md)
 
-**Version documented here: v3.1.0**
+**Version documented here: v3.3.0**
 
 Infra AI Manager is a local inventory for servers, applications, and connection methods. Use the Windows desktop app to manage records and backups. Use the separate MCP executable to query the inventory from Codex, Claude Desktop, or another MCP client.
 
@@ -37,7 +37,7 @@ The screenshots below show the main desktop views.
 
 **First install.** Extract the Windows package to a writable local folder. Keep both executables together and start the desktop app. It creates `data/servers.sqlite` beside the executable.
 
-**Upgrade with SQLite schema 18.** Save a backup from **Backups/Restore**, close the desktop app, and stop the MCP processes that use the inventory. Replace both executables in place and retain your data directories and `config.json`. Open each workspace in the GUI to upgrade it to schema 19, confirm the inventory loads, then restart the MCP client. The GUI creates and verifies a schema 18 backup before the transactional migration. MCP requires schema 19 and opens the inventory read-only.
+To upgrade an inventory using SQLite schema 18 or 19, save a backup from **Backups/Restore**, close the desktop app, and stop the MCP processes that use the inventory. Replace both executables in place and retain your data directories and `config.json`. Open each workspace in the v3.3.0 GUI to upgrade it to schema 20, confirm the inventory loads, then restart the MCP client. The GUI creates and verifies a backup of the original schema before the transactional migration. MCP requires schema 20 and opens the inventory read-only.
 
 **Custom startup directory.** Both executables support `-data-dir`. The default GUI workspace always uses `data/` beside the executable. The GUI argument selects the workspace opened initially. A registered directory uses its configured ID. An unregistered directory opens as a temporary workspace and can be registered on the workspace page. The fixed default entry remains available. MCP uses its own `-data-dir` to bind one inventory independently of GUI switches.
 
@@ -72,7 +72,7 @@ The GUI creates `config.json` beside the executable at first launch. Each additi
 }
 ```
 
-Descriptions are single-line text of up to 240 characters, stored in the workspace's SQLite `workspace_metadata` table and included in database backups. Edit the active workspace description separately from its registration. Schema 19 contains the description and a singleton primary key. Schema 18 upgrades start with an empty description. GUI and MCP share the database description. Workspace IDs remain local configuration and determine MCP binding names.
+Descriptions are single-line text of up to 240 characters, stored in the workspace's SQLite `workspace_metadata` table and included in database backups. Edit the active workspace description separately from its registration. Schema 20 retains the description and singleton primary key introduced in schema 19. Schema 18 upgrades start with an empty description. GUI and MCP share the database description. Workspace IDs remain local configuration and determine MCP binding names.
 
 Each directory retains its own inventory, backups and credential grants. Each switch clears pending import previews and the GUI's copyable authorization-code cache. Existing database grants continue until expiry or revocation. Open MCP processes keep their fixed inventory and authorization state. A GUI session retains its startup WebView2 profile when switching inventories.
 
@@ -84,7 +84,7 @@ MCP initialization identifies its fixed workspace and description. The `get_work
 
 - **Servers** tracks hardware, network and asset details, and connection methods. New servers require English and Chinese names.
 - **Applications** tracks deployment and maintenance details and can link each application to a server.
-- Search updates as you type. All space-separated terms must match searchable fields. Server filters cover status, type, provider, region, and rack position. Application filters cover status, linked server, and deployment mode. Available values come from the current inventory, including missing values when present.
+- Search updates as you type. All space-separated terms must match searchable fields. Both inventories support environment and tag filters. Server filters also cover status, type, provider, region, and rack position. Application filters also cover status, linked server, and deployment mode. Available values come from the current inventory, including missing values when present. Search includes environments, tags and local reference labels and paths.
 - Matching text is highlighted in visible fields. Results matched through details hidden from the list show the matching field name.
 - Search, filters, and sort order are retained independently for each list during the session. Name sorting uses natural order with Chinese collation. **Recently updated** sorts newest first. Missing sort values appear last. **Reset** clears search and filters and restores name-ascending order.
 - Server rows show the linked application count and open the filtered application list. Application rows open the linked server. Use the list/card controls to change each inventory view. List mode supports horizontal scrolling in narrow windows.
@@ -92,6 +92,20 @@ MCP initialization identifies its fixed workspace and description. The `get_work
 Servers, applications and AI authorization have independent list/card preferences saved in `config.json`. Switching the authorization view preserves checked resources and search results. Active grants show resource counts, expiry, countdown and expandable scope details. Server names use their English inventory field across GUI languages. Application names retain the stored name.
 
 The app generates stable record IDs. Inventory imports use source IDs to reconnect imported records and assign new IDs to those records.
+
+### Editing and local references
+
+Purpose, notes, purchase/warranty information, application dependencies, backup method and runbook support multiline text. Press Enter for a new line in these fields. Click the save button or use Ctrl / Cmd + Enter to submit a form. Enter in a single-line input keeps the form open. Input-method composition remains available.
+
+Opening an existing server or application editor acquires a database-backed write lock. `writer_active` reports whether a lock exists. Saving, deleting and changing server access methods check the owner token in the same transaction as the write. Closing an editor, exiting the GUI normally or switching workspaces releases this session's locks. After an unexpected exit, choose **Unlock and edit**, then confirm the risk to take over the record. Takeover invalidates the previous editor's token. That editor must reopen the record before saving.
+
+Each record accepts an environment of up to 48 characters and up to 32 comma-separated tags of up to 48 characters each. Tags are trimmed and deduplicated without regard to case. List and card views show environment, tags and the edit-lock indicator.
+
+Both servers and applications have a backup location. **Choose folder** stores a local path relative to the executable directory where the filesystem permits it, including `..` for a parent directory. Cross-drive paths remain absolute. These paths identify the recorded backup location. Inventory snapshots continue to use each workspace's `backups/` directory.
+
+Each record can store up to 64 local references with a label, file/folder type, path and **Share this path with MCP** setting. Use **Choose path** to select a file or folder. The executable directory is the base for relative reference paths. References are GUI-only by default. Shared references are included in MCP operational search responses and search matching. MCP returns the path metadata. Reading a referenced file requires separately authorized tools. SQLite snapshots preserve reference metadata. Preserve the referenced files separately when moving or backing up the installation.
+
+Excel import accepts optional `环境`, `标签`, `备份位置` and `资料引用` columns. Tags use commas or line breaks. `资料引用` contains a JSON array with `label`, `kind` (`file` or `folder`), `path` and optional `share_with_mcp` (default `false`). Imports preserve line breaks and validate metadata within the import transaction. Existing records are skipped. Write locks are acquired by editors and are excluded from imported metadata.
 
 ### Connection methods and keys
 
@@ -180,12 +194,14 @@ The `mcp` build serves JSON-RPC over stdio and supports one-shot CLI queries. Ea
 | State | Canonical location | Scope |
 | --- | --- | --- |
 | Interface language, display preferences, workspace IDs and extra registrations | `config.json` beside both executables | One installation |
-| Workspace description, inventory records, credential grants, backup/reminder metadata | `<data-dir>/servers.sqlite`, schema 19 | One workspace |
+| Workspace description, inventory records, environments, tags, references, edit locks, credential grants, backup/reminder metadata | `<data-dir>/servers.sqlite`, schema 20 | One workspace |
 | SQLite snapshots | `<data-dir>/backups/` | One workspace |
 | WebView2 runtime profile | `<startup-data-dir>/webview2/profile/` | GUI startup directory |
 | English, Chinese and Russian application messages | Embedded `web/locales.json` | Both native and browser GUI |
 
-The default entry always resolves to executable-adjacent `data/`. GUI `-data-dir` selects the initial inventory and profile location. Configuration stores IDs and directory references. SQLite stores the description, with an integrity-checked backup and transactional schema 18-to-19 migration before GUI access. A cross-process migration lock serializes upgrades. MCP opens schema 19 read-only and snapshots the configured identity and database description at startup.
+The default entry always resolves to executable-adjacent `data/`. GUI `-data-dir` selects the initial inventory and profile location. Configuration stores IDs and directory references. SQLite stores workspace descriptions and inventory metadata, with an integrity-checked backup and transactional schema 18/19-to-20 migration before GUI access. A cross-process migration lock serializes upgrades. MCP opens schema 20 read-only and snapshots the configured identity and database description at startup.
+
+Schema 20 adds `servers.environment`, `applications.environment` and `applications.backup_location`. `resource_tags` and `resource_references` use foreign keys with cascading deletion for their owning server or application. `record_edit_locks` stores one owner token, GUI session and creation time per locked record. The API derives `writer_active` from this table. SQLite serializes lock ownership changes and inventory writes, so forced takeover prevents stale saves. Lock ownership tokens remain inside the GUI editing protocol.
 
 ## Build and package
 
@@ -202,7 +218,7 @@ node --test tests/*.test.cjs
 .\package-release.ps1
 ```
 
-`build.ps1` runs Go tests for both build tags and writes both executables to `release/`. `package-release.ps1` rebuilds the programs, checks that the MCP version is `v3.1.0`, and creates the ZIP plus its SHA-256 output.
+`build.ps1` runs Go tests for both build tags and writes both executables to `release/`. `package-release.ps1` rebuilds the programs, checks that the MCP version is `v3.3.0`, and creates the ZIP plus its SHA-256 output.
 
 Frontend checks verify catalog key and placeholder parity across all supported languages, direct translation calls, static accessibility labels, application-owned GUI error messages, parameter preservation and validation feedback. GUI-tagged Go tests also verify that native messages and embedded browser assets consume the shared catalog.
 

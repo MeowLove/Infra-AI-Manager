@@ -44,6 +44,8 @@ type serverListResult struct {
 	Status          string                    `json:"status"`
 	Type            string                    `json:"type"`
 	Purpose         string                    `json:"purpose"`
+	Environment     string                    `json:"environment"`
+	Tags            []string                  `json:"tags"`
 	PrimaryIPType   string                    `json:"primary_ip_type"`
 	PublicIPv4      string                    `json:"public_ipv4"`
 	PublicIPv6      string                    `json:"public_ipv6"`
@@ -72,6 +74,8 @@ type serverMetadataResult struct {
 	Status          string                    `json:"status"`
 	Type            string                    `json:"type"`
 	Purpose         string                    `json:"purpose"`
+	Environment     string                    `json:"environment"`
+	Tags            []string                  `json:"tags"`
 	PrimaryIPType   string                    `json:"primary_ip_type"`
 	PublicIPv4      string                    `json:"public_ipv4"`
 	PublicIPv6      string                    `json:"public_ipv6"`
@@ -92,6 +96,7 @@ type serverMetadataResult struct {
 	CreatedAt       string                    `json:"created_at"`
 	UpdatedAt       string                    `json:"updated_at"`
 	Applications    []serverApplicationResult `json:"applications"`
+	References      []ResourceReference       `json:"references"`
 }
 
 type serverAccessResult struct {
@@ -124,37 +129,42 @@ type serverAccessMethodResult struct {
 }
 
 type applicationListResult struct {
-	ID           string `json:"id"`
-	Name         string `json:"name"`
-	Status       string `json:"status"`
-	Purpose      string `json:"purpose"`
-	ServerID     string `json:"server_id"`
-	ServerNameEn string `json:"server_name_en"`
-	ServerNameZh string `json:"server_name_zh"`
+	ID           string   `json:"id"`
+	Name         string   `json:"name"`
+	Status       string   `json:"status"`
+	Purpose      string   `json:"purpose"`
+	Environment  string   `json:"environment"`
+	Tags         []string `json:"tags"`
+	ServerID     string   `json:"server_id"`
+	ServerNameEn string   `json:"server_name_en"`
+	ServerNameZh string   `json:"server_name_zh"`
 }
 
 type applicationMetadataResult struct {
-	ID              string `json:"id"`
-	Name            string `json:"name"`
-	Status          string `json:"status"`
-	Purpose         string `json:"purpose"`
-	ServerID        string `json:"server_id"`
-	ServerNameEn    string `json:"server_name_en"`
-	ServerNameZh    string `json:"server_name_zh"`
-	URL             string `json:"url"`
-	Port            string `json:"port"`
-	DeploymentMode  string `json:"deployment_mode"`
-	Platform        string `json:"platform"`
-	DataDirectory   string `json:"data_directory"`
-	ConfigDirectory string `json:"config_directory"`
-	Dependencies    string `json:"dependencies"`
-	BackupMethod    string `json:"backup_method"`
-	AutoUpdate      string `json:"auto_update"`
-	Runbook         string `json:"runbook"`
-	LastVerified    string `json:"last_verified"`
-	Notes           string `json:"notes"`
-	CreatedAt       string `json:"created_at"`
-	UpdatedAt       string `json:"updated_at"`
+	ID              string              `json:"id"`
+	Name            string              `json:"name"`
+	Status          string              `json:"status"`
+	Purpose         string              `json:"purpose"`
+	Environment     string              `json:"environment"`
+	Tags            []string            `json:"tags"`
+	ServerID        string              `json:"server_id"`
+	ServerNameEn    string              `json:"server_name_en"`
+	ServerNameZh    string              `json:"server_name_zh"`
+	URL             string              `json:"url"`
+	Port            string              `json:"port"`
+	DeploymentMode  string              `json:"deployment_mode"`
+	Platform        string              `json:"platform"`
+	DataDirectory   string              `json:"data_directory"`
+	ConfigDirectory string              `json:"config_directory"`
+	Dependencies    string              `json:"dependencies"`
+	BackupMethod    string              `json:"backup_method"`
+	AutoUpdate      string              `json:"auto_update"`
+	Runbook         string              `json:"runbook"`
+	LastVerified    string              `json:"last_verified"`
+	Notes           string              `json:"notes"`
+	CreatedAt       string              `json:"created_at"`
+	UpdatedAt       string              `json:"updated_at"`
+	References      []ResourceReference `json:"references"`
 }
 
 type applicationAccessResult struct {
@@ -297,24 +307,26 @@ func mcpToolDefinitions() []map[string]any {
 		{
 			"name":        "list_servers",
 			"description": "List server identity, status, type, purpose, IP settings, provider, region, OS/version, CPU core count, memory and disk. Each server includes minimal summaries of its linked applications with ID, name, status and purpose. Use search_servers for operational details. Private fields and access methods are excluded.",
-			"inputSchema": objectSchema(map[string]any{}, nil),
+			"inputSchema": objectSchema(map[string]any{"environment": stringSchema("Optional exact environment filter, case-insensitive"), "tag": stringSchema("Optional exact tag filter, case-insensitive")}, nil),
 		},
 		{
 			"name":        "search_servers",
 			"description": "Search operational server details by visible inventory fields. Each matching server includes minimal summaries of its linked applications with ID, name, status and purpose. Owner, serial number, purchase/warranty information, backup location, private notes and access methods are excluded from both matching and results.",
-			"inputSchema": objectSchema(map[string]any{"query": stringSchema("Server name, ID, IP, purpose, provider, region, rack position, MAC address, OS, resources, notes or verification date")}, []string{"query"}),
+			"inputSchema": objectSchema(map[string]any{"query": stringSchema("Server name, ID, IP, purpose, environment, tag, shared reference path or visible operational details"), "environment": stringSchema("Optional exact environment filter, case-insensitive"), "tag": stringSchema("Optional exact tag filter, case-insensitive")}, []string{"query"}),
 		},
 		{
 			"name":        "list_applications",
 			"description": "List application identity, status, purpose and associated server identity. Use search_applications for operational details.",
-			"inputSchema": objectSchema(map[string]any{"server_id": stringSchema("Optional server ID to limit results")}, nil),
+			"inputSchema": objectSchema(map[string]any{"server_id": stringSchema("Optional server ID to limit results"), "environment": stringSchema("Optional exact environment filter, case-insensitive"), "tag": stringSchema("Optional exact tag filter, case-insensitive")}, nil),
 		},
 		{
 			"name":        "search_applications",
 			"description": "Search application operational details including URLs, deployment, directories, dependencies, backup method and runbook. Administrator credentials and private notes are excluded from matching and results.",
 			"inputSchema": objectSchema(map[string]any{
-				"query":     stringSchema("Optional substring from visible application operational details"),
-				"server_id": stringSchema("Optional server ID to limit results"),
+				"query":       stringSchema("Optional substring from visible application operational details"),
+				"server_id":   stringSchema("Optional server ID to limit results"),
+				"environment": stringSchema("Optional exact environment filter, case-insensitive"),
+				"tag":         stringSchema("Optional exact tag filter, case-insensitive"),
 			}, nil),
 		},
 		{
@@ -385,7 +397,11 @@ func (s *mcpServer) callTool(ctx context.Context, raw json.RawMessage) (mcpToolR
 		}
 		items := make([]serverListResult, 0, len(servers))
 		for _, server := range servers {
+			if !matchesResourceFilters(server.Environment, server.Tags, args) {
+				continue
+			}
 			items = append(items, serverListResult{
+				Environment: server.Environment, Tags: server.Tags,
 				ID: server.ID, NameEn: server.NameEn, NameZh: server.NameZh, Status: server.Status, Type: server.Type, Purpose: server.Purpose, PrimaryIPType: server.PrimaryIPType,
 				PublicIPv4: server.PublicIPv4, PublicIPv6: server.PublicIPv6, PrivateIP: server.PrivateIP,
 				Provider: server.Provider, Region: server.Region, OperatingSystem: server.OperatingSystem, OSVersion: server.OSVersion,
@@ -420,7 +436,7 @@ func (s *mcpServer) callTool(ctx context.Context, raw json.RawMessage) (mcpToolR
 		for _, server := range servers {
 			detail := serverMetadata(server)
 			detail.Applications = applicationsByServer[server.ID]
-			if matchesServerMetadata(detail, query) {
+			if matchesResourceFilters(server.Environment, server.Tags, args) && matchesServerMetadata(detail, query) {
 				items = append(items, detail)
 			}
 		}
@@ -432,7 +448,11 @@ func (s *mcpServer) callTool(ctx context.Context, raw json.RawMessage) (mcpToolR
 		}
 		items := make([]applicationListResult, 0, len(applications))
 		for _, application := range applications {
+			if !matchesResourceFilters(application.Environment, application.Tags, args) {
+				continue
+			}
 			items = append(items, applicationListResult{
+				Environment: application.Environment, Tags: application.Tags,
 				ID: application.ID, Name: application.Name, Status: application.Status, Purpose: application.Purpose,
 				ServerID: application.ServerID, ServerNameEn: application.ServerNameEn, ServerNameZh: application.ServerNameZh,
 			})
@@ -447,7 +467,7 @@ func (s *mcpServer) callTool(ctx context.Context, raw json.RawMessage) (mcpToolR
 		query := strings.TrimSpace(args["query"])
 		for _, application := range applications {
 			detail := applicationMetadata(application)
-			if query == "" || matchesApplicationMetadata(detail, query) {
+			if matchesResourceFilters(application.Environment, application.Tags, args) && (query == "" || matchesApplicationMetadata(detail, query)) {
 				items = append(items, detail)
 			}
 		}
@@ -551,6 +571,7 @@ func (s *mcpServer) checkAuthorizationScope(ctx context.Context, kind, resourceI
 
 func serverMetadata(server Server) serverMetadataResult {
 	return serverMetadataResult{
+		Environment: server.Environment, Tags: server.Tags, References: sharedReferences(server.References),
 		ID: server.ID, NameEn: server.NameEn, NameZh: server.NameZh, Status: server.Status, Type: server.Type, Purpose: server.Purpose, PrimaryIPType: server.PrimaryIPType,
 		PublicIPv4: server.PublicIPv4, PublicIPv6: server.PublicIPv6, PrivateIP: server.PrivateIP,
 		HostServerID: server.HostServerID,
@@ -567,6 +588,7 @@ func serverMetadata(server Server) serverMetadataResult {
 // Match only fields from the operational response whitelist. GUI search remains independent.
 func matchesServerMetadata(server serverMetadataResult, query string) bool {
 	fields := []string{
+		server.Environment, strings.Join(server.Tags, " "), referenceSearchText(server.References),
 		server.ID, server.NameEn, server.NameZh, server.Status, server.Type, server.Purpose,
 		server.PrimaryIPType, server.PublicIPv4, server.PublicIPv6, server.PrivateIP,
 		server.HostServerID, server.Provider, server.Region, server.RackPosition, server.MACAddress,
@@ -578,6 +600,7 @@ func matchesServerMetadata(server serverMetadataResult, query string) bool {
 
 func matchesApplicationMetadata(application applicationMetadataResult, query string) bool {
 	fields := []string{
+		application.Environment, strings.Join(application.Tags, " "), referenceSearchText(application.References),
 		application.ID, application.Name, application.Status, application.Purpose,
 		application.ServerID, application.ServerNameEn, application.ServerNameZh,
 		application.URL, application.Port, application.DeploymentMode, application.Platform,
@@ -616,6 +639,7 @@ func serverAccessMetadata(server Server, protocol string) serverAccessResult {
 
 func applicationMetadata(application Application) applicationMetadataResult {
 	return applicationMetadataResult{
+		Environment: application.Environment, Tags: application.Tags, References: sharedReferences(application.References),
 		ID: application.ID, Name: application.Name, Status: application.Status, Purpose: application.Purpose,
 		ServerID: application.ServerID, ServerNameEn: application.ServerNameEn, ServerNameZh: application.ServerNameZh, URL: application.URL, Port: application.Port,
 		DeploymentMode: application.DeploymentMode, Platform: application.Platform,
@@ -625,4 +649,20 @@ func applicationMetadata(application Application) applicationMetadataResult {
 		LastVerified: application.LastVerified, Notes: application.Notes,
 		CreatedAt: application.CreatedAt, UpdatedAt: application.UpdatedAt,
 	}
+}
+
+func matchesResourceFilters(environment string, tags []string, args map[string]string) bool {
+	if filter := strings.TrimSpace(args["environment"]); filter != "" && !strings.EqualFold(environment, filter) {
+		return false
+	}
+	filter := strings.TrimSpace(args["tag"])
+	if filter == "" {
+		return true
+	}
+	for _, tag := range tags {
+		if strings.EqualFold(tag, filter) {
+			return true
+		}
+	}
+	return false
 }
