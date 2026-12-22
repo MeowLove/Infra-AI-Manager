@@ -21,14 +21,22 @@ import (
 )
 
 type appServer struct {
-	store              *Store
-	indexHTML          string
-	appJS              string
-	appCSS             string
-	pendingMu          sync.Mutex
-	pendingImports     map[string]pendingImport
-	authorizationMu    sync.Mutex
-	authorizationCodes map[string]temporaryAuthorizationCode
+	runtimeMu           sync.RWMutex
+	routes              http.Handler
+	configPath          string
+	defaultDataDir      string
+	profileDataDir      string
+	dataDirOverride     bool
+	workspaceGeneration uint64
+	workspaceChanged    func(string)
+	store               *Store
+	indexHTML           string
+	appJS               string
+	appCSS              string
+	pendingMu           sync.Mutex
+	pendingImports      map[string]pendingImport
+	authorizationMu     sync.Mutex
+	authorizationCodes  map[string]temporaryAuthorizationCode
 }
 
 type pendingImport struct {
@@ -50,14 +58,22 @@ func newAppHandler(store *Store) http.Handler {
 		store: store, indexHTML: indexHTML, appJS: appJS, appCSS: appCSS,
 		pendingImports: make(map[string]pendingImport), authorizationCodes: make(map[string]temporaryAuthorizationCode),
 	}
+	application.configPath, _ = applicationConfigPath()
+	application.defaultDataDir, _ = canonicalWorkspaceDir(store.DataDir)
+	application.profileDataDir = store.DataDir
+	application.workspaceGeneration = 1
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /", application.handleIndex)
 	mux.HandleFunc("GET /assets/{name}", application.handleAsset)
 	mux.HandleFunc("GET /api/health", application.handleHealth)
 	mux.HandleFunc("GET /api/summary", application.handleSummary)
 	mux.HandleFunc("GET /api/workspaces", application.handleWorkspaces)
-	mux.HandleFunc("POST /api/workspaces", application.handleWorkspaces)
-	mux.HandleFunc("POST /api/workspaces/{id}/open", application.handleOpenWorkspace)
+	mux.HandleFunc("POST /api/workspaces", application.handleSaveWorkspace)
+	mux.HandleFunc("PUT /api/workspaces/{key}", application.handleSaveWorkspace)
+	mux.HandleFunc("DELETE /api/workspaces/{key}", application.handleSaveWorkspace)
+	mux.HandleFunc("POST /api/workspaces/switch", application.handleSwitchWorkspace)
+	mux.HandleFunc("GET /api/settings", application.handleSettings)
+	mux.HandleFunc("PUT /api/settings", application.handleSettings)
 	mux.HandleFunc("GET /api/webview2/storage", application.handleWebView2Storage)
 	mux.HandleFunc("POST /api/webview2/storage-reminder", application.handleWebView2Storage)
 	mux.HandleFunc("GET /api/servers", application.handleListServers)
@@ -82,11 +98,29 @@ func newAppHandler(store *Store) http.Handler {
 	mux.HandleFunc("POST /api/mcp/authorization", application.handleMCPAuthorization)
 	mux.HandleFunc("GET /api/mcp/authorizations", application.handleListMCPAuthorizations)
 	mux.HandleFunc("DELETE /api/mcp/authorizations/{id}", application.handleRevokeMCPAuthorization)
-	return application.localOnly(mux)
+	application.routes = application.localOnly(mux)
+	return application
+}
+
+func (a *appServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && strings.HasPrefix(r.URL.Path, "/api/workspaces") {
+		a.runtimeMu.Lock()
+		defer a.runtimeMu.Unlock()
+	} else {
+		a.runtimeMu.RLock()
+		defer a.runtimeMu.RUnlock()
+	}
+	generation := fmt.Sprint(a.workspaceGeneration)
+	w.Header().Set("X-Workspace-Revision", generation)
+	if expected := r.Header.Get("X-Workspace-Revision"); expected != "" && expected != generation && r.Method != http.MethodGet {
+		writeError(w, http.StatusConflict, "The workspace changed. Reload the page before saving")
+		return
+	}
+	a.routes.ServeHTTP(w, r)
 }
 
 func (a *appServer) handleWebView2Storage(w http.ResponseWriter, r *http.Request) {
-	storage, err := inspectWebView2Storage(r.Context(), a.store.DataDir)
+	storage, err := inspectWebView2Storage(r.Context(), a.profileDataDir)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "读取 WebView2 存储占用失败，请稍后重试")
 		return
@@ -268,15 +302,21 @@ func (a *appServer) handleSummary(w http.ResponseWriter, r *http.Request) {
 	if len(backups) > 0 {
 		latestBackup = &backups[0]
 	}
-	workspace, err := currentWorkspace(a.store.DataDir)
+	workspace, err := a.currentWorkspace()
 	if err != nil {
 		writeStoreError(w, err)
+		return
+	}
+	config, err := readApplicationConfig(a.configPath)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"servers": servers, "applications": applications, "version": appVersion,
 		"data_directory": a.store.DataDir, "latest_backup": latestBackup,
 		"workspace": workspace,
+		"language":  config.Language,
 	})
 }
 

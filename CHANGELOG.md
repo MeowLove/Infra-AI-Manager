@@ -1,5 +1,21 @@
 # Release notes · 发布说明
 
+## v2.5.0
+
+### English
+
+- **Unified local configuration.** The GUI creates `config.json` beside the executable. English is the initial default, and the language selector saves the preference in that file. Configuration writes use cross-process file locking and atomic replacement.
+- **Same-window workspaces.** The implicit default workspace has an optional ID, editable description and a fixed startup directory. Additional workspaces support ID, description and directory registration, editing, removal and switching in the current window. Removing a registration preserves inventory files. Stale writes are rejected after a workspace switch.
+- **Shared identity and MCP templates.** GUI and MCP share workspace descriptions. Templates use `infra-ai-manager` with an optional `-<id>` suffix and include a description comment. Initialization instructions and `get_workspace` report the description. MCP processes keep their fixed inventory across GUI switches.
+- **Data format.** SQLite remains schema 18. All workspace settings are stored outside the database. Preserve `config.json` along with the installation, replace both executables and restart the MCP client.
+
+### 简体中文
+
+- **统一本地配置。** GUI 在 EXE 旁自动生成 `config.json`。首次默认使用英文，语言选择器将偏好保存到该文件。配置写入使用跨进程文件锁和原子替换。
+- **同窗口工作区。** 隐式默认工作区支持可选 ID、可编辑描述和固定启动目录。额外工作区支持 ID、描述、目录登记、修改、移除及当前窗口切换。移除登记保留台账文件，切换后拒绝旧页面的保存请求。
+- **共享身份与 MCP 模板。** GUI 和 MCP 共用工作区描述。模板使用 `infra-ai-manager` 及可选 `-<id>` 后缀，并包含描述注释。初始化指引和 `get_workspace` 返回描述。GUI 切换时 MCP 继续连接各自固定的台账。
+- **数据格式。** SQLite 保持结构版本 18，工作区设置保存在数据库之外。请随安装目录保留 `config.json`，替换两个 EXE 并重启 MCP 客户端。
+
 ## v2.4.0
 
 ### English

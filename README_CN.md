@@ -2,7 +2,7 @@
 
 [English](README.md) · [产品博客](https://www.cxthhhhh.com/2026/12/21/infra-ai-manager-v2-0-0.html) · [下载发布版](https://github.com/MeowLove/Infra-AI-Manager/releases) · [发布说明](CHANGELOG.md) · [MCP 参考](MCP-REFERENCE.md)
 
-**本文档对应程序版本：v2.4.0**
+**本文档对应程序版本：v2.5.0**
 
 Infra AI Manager 是服务器、应用和连接方式的本地台账。使用 Windows 桌面程序管理记录与备份。可通过独立的 MCP 程序，从 Codex、Claude Desktop 或其他 MCP 客户端查询台账。
 
@@ -37,9 +37,11 @@ Infra AI Manager 是服务器、应用和连接方式的本地台账。使用 Wi
 
 **首次安装。** 将 Windows 发布包解压到有写入权限的本地目录。两个程序放在同一目录，然后启动桌面程序。程序会在旁边创建 `data/servers.sqlite`。
 
-**从 v1.1.0、v1.3.0、v1.5.0、v1.5.1、v2.0.0、v2.1.0 或更早版本升级。** 这些版本使用 SQLite 结构版本 18。在「备份/恢复」中创建备份，关闭桌面程序，并停止使用此台账的 MCP 进程。原位替换两个 EXE，保留现有 `data` 目录。重新打开 GUI，确认台账成功加载，然后重启 MCP 客户端。对于其他数据库结构版本，程序不执行自动迁移。
+**使用 SQLite 结构版本 18 升级。** 在「备份/恢复」中创建备份，关闭桌面程序，并停止使用台账的 MCP 进程。原位替换两个 EXE，保留数据目录和 `config.json`。重新打开 GUI，确认台账成功加载，然后重启 MCP 客户端。
 
-**使用自定义数据目录。** 启动桌面程序时，将包含 `servers.sqlite` 的目录传给 `-data-dir`。MCP 必须使用同一个目录。
+**自定义启动目录。** 两个 EXE 都支持 `-data-dir`。GUI 正常启动时，默认工作区使用 EXE 旁的 `data/`，额外工作区登记从 `config.json` 读取。显式传入 `-data-dir` 会覆盖本次 GUI 会话的默认目录，工作区页面会显示该来源。日常使用可在 GUI 登记其他台账并切换。MCP 使用自己的 `-data-dir` 固定连接一套台账，独立于 GUI 的切换。
+
+如果 GUI 启动参数指向已登记台账，该会话会将它作为默认工作区显示一次，并沿用已登记的 ID 和描述。编辑身份信息会更新对应登记，该会话内目录保持只读。
 
 ```powershell
 .\infra-ai-manager.exe -data-dir 'D:\Infra-AI-Manager\data'
@@ -49,17 +51,28 @@ Infra AI Manager 是服务器、应用和连接方式的本地台账。使用 Wi
 
 ### 界面语言
 
-GUI 的主页面、弹窗、表单、AI 授权、导入预览、确认框、校验提示和错误提示均支持简体中文、英文和俄文。使用顶部的语言选择器即可立即切换。所选语言会以 `infra-ai-manager-locale` Cookie 保存在 WebView2 profile 中。Cookie 只保存显示偏好，不会修改 SQLite 结构或台账数据。后续增加语言时，在前端语言资源中添加对应条目即可。
+GUI 支持英文、简体中文和俄文，首次默认使用英文。顶部语言选择器将 `language` 保存到 EXE 旁的 `config.json`。同一安装目录下的所有工作区共享该设置，下次启动时读取。语言选择独立于 WebView2 Cookie。
 
 ### 工作区
 
-点击侧边栏的工作区名称，可登记已有台账目录、修改显示名称，或在独立窗口打开其他工作区。每个 GUI 窗口和 MCP 进程固定连接自己的数据目录。已有 `-data-dir` 部署可以直接使用。需要新建台账时，先使用 `-data-dir <新目录>` 启动一次 GUI，再登记该目录。
+点击侧边栏工作区入口，可以查看、新增、修改、移除登记，并在当前窗口切换台账。默认工作区始终显示，目录由启动方式确定，在 GUI 中只读。其 ID 可以为空，描述可编辑。额外工作区需要唯一 ID 和已有台账目录。移除登记后保留台账文件。移除当前登记时，窗口返回默认工作区。修改当前目录时，先验证并打开目标台账，再完成切换。
 
-显示名称保存在 `<data-dir>/workspace.json`，目录引用保存在 GUI 程序旁的 `workspaces/` 中。每个数据目录各自保留 SQLite 台账、备份、凭据授权和 WebView2 profile。SQLite 结构保持版本 18。工作区配置文件属于本地运行数据。SQLite 备份覆盖台账数据库，移动安装目录时需单独保留工作区配置文件。
+GUI 首次启动时自动在 EXE 旁生成 `config.json`，默认内容如下。默认工作区目录为隐式值。额外工作区包含 `id`、`description` 和绝对路径 `data_dir`。ID 接受 1–48 个小写英文字母、数字、连字符或下划线，并以字母或数字开头。描述为最多 240 个字符的单行文字，由 GUI 和 MCP 共用。每个数据目录各自保存 SQLite 台账、备份和凭据授权。同一次 GUI 会话切换台账时沿用启动目录的 WebView2 profile。SQLite 结构保持版本 18。请在 SQLite 备份之外单独保留 `config.json`。配置写入使用文件锁和原子替换，`config.json.lock` 为本地锁文件。
 
-工作区页面会生成 Codex MCP 配置，包含独立绑定名称和明确的 `-data-dir`。将需要开放的工作区配置合并到 Codex 配置中。受信任的项目也可使用项目级 `.codex/config.toml`。项目只应访问一套台账时，需检查实际启用的服务列表。修改配置后重启 MCP 客户端。
+```json
+{
+  "language": "en",
+  "default_workspace_id": "",
+  "default_workspace_description": "",
+  "workspaces": []
+}
+```
 
-MCP 初始化信息会说明固定连接的工作区。`get_workspace` 工具返回 `id`、`name` 和 `mcp_name`。ID 和生成的绑定名称来自规范化的数据目录，因此修改工作区名称后绑定保持稳定。移动数据目录会改变生成的绑定，移动台账后需重新生成配置。项目规则可指定使用哪个绑定。任务归属不明确时，Agent 应先确认工作区。每个已连接 MCP 均可在无需凭据授权码的情况下查询元数据。授权码及资源范围属于各自的台账数据库。
+初始化额外台账时，先用 `-data-dir <新目录>` 启动一次 GUI，关闭该窗口，正常启动后登记目录。登记时会读取并校验目标数据库。切换时清空待确认的导入预览和 GUI 中可复制的授权码缓存。数据库中的已有授权继续有效，直到到期或撤销。已启动的 MCP 进程继续使用各自固定的台账和授权状态。
+
+工作区页面会为当前台账生成 Codex MCP 模板，包含明确的 `-data-dir` 和描述注释。默认 ID 为空时，抬头为 `[mcp_servers.infra-ai-manager]`。ID 为 `company` 时，抬头为 `[mcp_servers.infra-ai-manager-company]`。将需要开放的条目合并到 Codex 配置中。受信任的项目也可使用项目级 `.codex/config.toml`。项目只应访问一套台账时，需检查实际启用的服务列表。修改 ID 或目录后重新生成模板，修改配置或描述后重启 MCP 客户端。
+
+MCP 初始化信息会说明固定连接的工作区及描述。`get_workspace` 返回 `id`、`name`、`description` 和 `mcp_name`。项目规则可指定使用哪个绑定。任务归属不明确时，Agent 应先确认工作区。每个已连接 MCP 均可在无需凭据授权码的情况下查询元数据。授权码及资源范围属于各自的台账数据库。
 
 ### 台账
 
@@ -164,7 +177,7 @@ node --test tests/*.test.cjs
 .\package-release.ps1
 ```
 
-`build.ps1` 会运行 GUI 和 MCP 构建标签的 Go 测试，并将两个程序生成到 `release/`。`package-release.ps1` 会重新编译程序，检查 MCP 版本是否为 `v2.4.0`，然后生成 ZIP 并输出 SHA-256 校验值。
+`build.ps1` 会运行 GUI 和 MCP 构建标签的 Go 测试，并将两个程序生成到 `release/`。`package-release.ps1` 会重新编译程序，检查 MCP 版本是否为 `v2.5.0`，然后生成 ZIP 并输出 SHA-256 校验值。
 
 脚本会将以下文件放在 Windows amd64 发布 ZIP 根目录：
 

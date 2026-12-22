@@ -6,7 +6,7 @@ result.content[0].text.
 
 ## Information tiers
 
-Each MCP process opens one fixed data directory. `get_workspace` returns its `id`, display `name`, and generated `mcp_name`. Initialization instructions identify that workspace. Configure independent Codex bindings with explicit `-data-dir` arguments for separate inventories. Confirm the intended workspace before querying when the task or project rules require a particular inventory. Ask the user when ownership is unclear. Each connected MCP can expose its permitted metadata without a credential code. Credential authorization belongs to that inventory database and that MCP process.
+Each MCP process opens one fixed data directory and reads `config.json` beside its executable. `get_workspace` returns its configured `id`, display `name`, `description`, and generated `mcp_name`. Initialization instructions identify the workspace and description. Binding names use `infra-ai-manager` for an empty default ID and `infra-ai-manager-<id>` for a configured ID. The GUI-generated template includes the description as a TOML comment and fixes the inventory with `-data-dir`. GUI switches leave existing MCP processes connected to their original inventories. Restart MCP after editing IDs or descriptions. Confirm the intended workspace before querying when the task or project rules require a particular inventory. Ask the user when ownership is unclear. Each connected MCP can expose its permitted metadata without a credential code. Credential authorization belongs to that inventory database and that MCP process.
 
 | Tier | Tool | Returned fields |
 | --- | --- | --- |

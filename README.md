@@ -2,7 +2,7 @@
 
 [简体中文](README_CN.md) · [Product blog](https://www.cxthhhhh.com/2026/12/21/infra-ai-manager-v2-0-0.html) · [Downloads](https://github.com/MeowLove/Infra-AI-Manager/releases) · [Release notes](CHANGELOG.md) · [MCP reference](MCP-REFERENCE.md)
 
-**Version documented here: v2.4.0**
+**Version documented here: v2.5.0**
 
 Infra AI Manager is a local inventory for servers, applications, and connection methods. Use the Windows desktop app to manage records and backups. Use the separate MCP executable to query the inventory from Codex, Claude Desktop, or another MCP client.
 
@@ -37,9 +37,11 @@ The screenshots below show the main desktop views.
 
 **First install.** Extract the Windows package to a writable local folder. Keep both executables together and start the desktop app. It creates `data/servers.sqlite` beside the executable.
 
-**Upgrade from v1.1.0, v1.3.0, v1.5.0, v1.5.1, v2.0.0, v2.1.0, or earlier builds.** These releases use SQLite schema 18. Save a backup from **Backups/Restore**, close the desktop app, and stop the MCP process that uses this inventory. Replace both executables in place and retain the data directory. Reopen the GUI to confirm the inventory loads, then restart the MCP client. The app has no automatic migration for other database schemas.
+**Upgrade with SQLite schema 18.** Save a backup from **Backups/Restore**, close the desktop app, and stop the MCP processes that use the inventory. Replace both executables in place and retain your data directories and `config.json`. Reopen the GUI to confirm the inventory loads, then restart the MCP client.
 
-**Custom data directory.** Pass the directory containing `servers.sqlite` to the desktop app. Configure MCP to use the same directory.
+**Custom startup directory.** Both executables support `-data-dir`. A normal GUI launch uses `data/` beside the executable as its default workspace and reads additional workspace registrations from `config.json`. Passing `-data-dir` explicitly overrides the GUI session's default directory. The GUI shows this override on the workspace page. For daily use, register other inventories in the GUI and switch there. MCP uses its own `-data-dir` to stay bound to one inventory independently of GUI switches.
+
+If the GUI startup override points to an already registered inventory, that session shows it once as the default workspace and uses its registered ID and description. Editing its identity updates that registration. Its directory stays read-only for the session.
 
 ```powershell
 .\infra-ai-manager.exe -data-dir 'D:\Infra-AI-Manager\data'
@@ -49,17 +51,28 @@ The screenshots below show the main desktop views.
 
 ### Interface language
 
-The GUI supports Simplified Chinese, English, and Russian across the main pages, dialogs, forms, authorization views, import previews, confirmations, validation messages, and error messages. Use the language selector in the top bar to switch immediately. The selected language is stored in the WebView2 profile as the `infra-ai-manager-locale` cookie. It is a display preference only and does not change the SQLite schema or inventory data. Add a locale entry to the frontend catalog when extending the GUI with another language.
+The GUI supports English, Simplified Chinese, and Russian. English is the initial default. The language selector saves `language` to `config.json` beside the executable. All workspaces in that installation share the setting. The next launch reads the configured language. The language selection is independent of WebView2 cookies.
 
 ### Workspaces
 
-Select the workspace name in the sidebar to register an existing inventory directory, edit its display name, or open another workspace in a separate window. Each GUI window and MCP process stays bound to its own data directory. Existing `-data-dir` deployments work directly. To initialize a new inventory, launch the GUI once with `-data-dir <new-directory>`, then register that directory.
+Select the workspace entry in the sidebar to view, add, edit, remove registrations, or switch inventories in the same window. The default workspace always appears. Its data directory is derived from startup and is read-only in the GUI. Its ID may be empty and its description is editable. Additional workspaces require a unique ID and an existing inventory directory. Removing a registration preserves its inventory files. Removing the active registration returns the window to the default workspace. Editing an active directory validates and opens the replacement before completing the switch.
 
-The app saves the display name in `<data-dir>/workspace.json` and directory references in `workspaces/` beside the GUI executable. Each data directory retains its own SQLite inventory, backups, credential authorizations, and WebView2 profile. SQLite schema 18 is unchanged. The workspace configuration files are local runtime data. SQLite backups cover the inventory database. Preserve workspace configuration files separately when moving the installation.
+The GUI automatically creates `config.json` beside the executable at first launch. Its default contents are shown below. The default workspace directory is implicit. Each additional entry contains `id`, `description`, and an absolute `data_dir`. IDs accept 1–48 lowercase letters, digits, hyphens or underscores, starting with a letter or digit. Descriptions are a single line of up to 240 characters. GUI and MCP read the same descriptions. Each data directory retains its own SQLite inventory, backups and credential authorizations. A GUI session keeps the WebView2 profile from its startup directory while switching inventories. SQLite schema 18 is unchanged. Preserve `config.json` separately from SQLite backups. Configuration writes use file locking and atomic replacement. `config.json.lock` is the local lock file.
 
-The workspace page generates a Codex MCP configuration with a distinct binding name and an explicit `-data-dir`. Merge the entries for the workspaces you want to expose into your Codex configuration. You can use project-scoped `.codex/config.toml` for a trusted project. Review the effective enabled servers when a project should access only one inventory. Restart the MCP client after configuration changes.
+```json
+{
+  "language": "en",
+  "default_workspace_id": "",
+  "default_workspace_description": "",
+  "workspaces": []
+}
+```
 
-MCP initialization identifies its fixed workspace. The `get_workspace` tool returns `id`, `name`, and `mcp_name`. The ID and generated binding name derive from the canonical data directory, so renaming a workspace preserves its binding. Moving the directory changes its generated binding. Regenerate the configuration after moving an inventory. Project rules can specify which binding to use. The Agent should confirm the workspace when task ownership is ambiguous. Inventory metadata is available to each connected MCP without a credential code. Credential codes and resource scopes belong to their inventory database.
+To initialize an additional inventory, launch the GUI once with `-data-dir <new-directory>`, close that window, start normally, then register the directory. Workspace registration reads and validates the target database. Each switch clears pending import previews and the GUI's copyable authorization-code cache. Existing database grants continue until expiry or revocation. Open MCP processes keep their own fixed inventory and authorization state.
+
+The workspace page generates a Codex MCP template for the current inventory with an explicit `-data-dir` and a description comment. An empty default ID produces `[mcp_servers.infra-ai-manager]`. ID `company` produces `[mcp_servers.infra-ai-manager-company]`. Merge the desired entries into your Codex configuration. You can use project-scoped `.codex/config.toml` for a trusted project. Review the effective enabled servers when a project should access only one inventory. Regenerate the template after changing an ID or directory, and restart the MCP client after changing configuration or descriptions.
+
+MCP initialization identifies its fixed workspace and description. The `get_workspace` tool returns `id`, `name`, `description`, and `mcp_name`. Project rules can specify which binding to use. The Agent should confirm the workspace when task ownership is ambiguous. Inventory metadata is available to each connected MCP without a credential code. Credential codes and resource scopes belong to their inventory database.
 
 ### Inventory
 
@@ -164,7 +177,7 @@ node --test tests/*.test.cjs
 .\package-release.ps1
 ```
 
-`build.ps1` runs Go tests for both build tags and writes both executables to `release/`. `package-release.ps1` rebuilds the programs, checks that the MCP version is `v2.4.0`, and creates the ZIP plus its SHA-256 output.
+`build.ps1` runs Go tests for both build tags and writes both executables to `release/`. `package-release.ps1` rebuilds the programs, checks that the MCP version is `v2.5.0`, and creates the ZIP plus its SHA-256 output.
 
 The script packages only the following files at the archive root:
 

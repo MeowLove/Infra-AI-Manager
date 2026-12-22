@@ -114,11 +114,33 @@ func runDesktopApp(dataDir, listenAddress string) error {
 	if err := validateLoopbackAddress(listenAddress); err != nil {
 		return err
 	}
+	configPath, err := applicationConfigPath()
+	if err != nil {
+		return err
+	}
+	if _, err := os.Stat(configPath); errors.Is(err, os.ErrNotExist) {
+		if _, err := updateApplicationConfig(configPath, func(*applicationConfig) error { return nil }); err != nil {
+			return err
+		}
+	}
+	if _, err := readApplicationConfig(configPath); err != nil {
+		return err
+	}
+	dataDirOverride := dataDir != ""
+	if dataDir == "" {
+		dataDir = DefaultDataDir()
+	}
+	dataDir, err = canonicalWorkspaceDir(dataDir)
+	if err != nil {
+		return err
+	}
 	store, err := OpenStore(dataDir)
 	if err != nil {
 		return fmt.Errorf("打开台账失败。可用 -check 检查数据库，或用 -restore 从备份恢复: %w", err)
 	}
-	defer store.DB.Close()
+	application := newAppHandler(store).(*appServer)
+	application.dataDirOverride = dataDirOverride
+	defer func() { application.store.DB.Close() }()
 	workspace, err := readWorkspaceIdentity(store.DataDir)
 	if err != nil {
 		return err
@@ -141,7 +163,7 @@ func runDesktopApp(dataDir, listenAddress string) error {
 	address := listener.Addr().String()
 	server := &http.Server{
 		Addr:              address,
-		Handler:           newAppHandler(store),
+		Handler:           application,
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       60 * time.Second,
 		MaxHeaderBytes:    1 << 20,
@@ -149,8 +171,7 @@ func runDesktopApp(dataDir, listenAddress string) error {
 	url := "http://" + address
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	go maintainDailyBackups(ctx, store)
-	go maintainMCPAuthorizations(ctx, store)
+	go maintainWorkspaces(ctx, application)
 	serveErr := make(chan error, 1)
 	go func() {
 		serveErr <- server.Serve(listener)
@@ -161,6 +182,11 @@ func runDesktopApp(dataDir, listenAddress string) error {
 	}
 	view.Navigate(url)
 	view.SetTitle("Infra AI Manager · " + workspace.Name)
+	application.runtimeMu.Lock()
+	application.workspaceChanged = func(name string) {
+		view.Dispatch(func() { view.SetTitle("Infra AI Manager · " + name) })
+	}
+	application.runtimeMu.Unlock()
 	go func() {
 		select {
 		case <-ctx.Done():
@@ -192,32 +218,26 @@ func validateLoopbackAddress(address string) error {
 	return nil
 }
 
-func maintainDailyBackups(ctx context.Context, store *Store) {
-	ticker := time.NewTicker(30 * time.Minute)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			if _, err := store.CreateBackup(ctx, "daily"); err != nil {
-				log.Printf("每日备份未创建: %v", err)
-			}
-		}
-	}
-}
-
-func maintainMCPAuthorizations(ctx context.Context, store *Store) {
+func maintainWorkspaces(ctx context.Context, application *appServer) {
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
+	nextBackup := time.Now().Add(30 * time.Minute)
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if err := store.cleanupExpiredMCPAuthorizations(ctx, time.Now()); err != nil {
+			application.runtimeMu.RLock()
+			if err := application.store.cleanupExpiredMCPAuthorizations(ctx, time.Now()); err != nil {
 				log.Printf("清理过期授权失败: %v", err)
 			}
+			if !time.Now().Before(nextBackup) {
+				if _, err := application.store.CreateBackup(ctx, "daily"); err != nil {
+					log.Printf("每日备份未创建: %v", err)
+				}
+				nextBackup = time.Now().Add(30 * time.Minute)
+			}
+			application.runtimeMu.RUnlock()
 		}
 	}
 }

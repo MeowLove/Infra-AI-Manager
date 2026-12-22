@@ -52,6 +52,7 @@ ONE-SHOT QUERIES
     Prefer the exact application ID shown by apps.
 
 MCP TOOLS
+  get_workspace           Read this process's workspace ID and description
   list_servers            List server summaries
   search_servers          Search server metadata
   list_applications       List application summaries
@@ -206,11 +207,24 @@ func runMCPCommand(dataDir string, arguments []string) error {
 }
 
 func newReadOnlyMCPServer(dataDir string) (*mcpServer, error) {
+	configPath, err := applicationConfigPath()
+	if err != nil {
+		return nil, err
+	}
+	return newReadOnlyMCPServerWithConfig(dataDir, configPath)
+}
+
+func newReadOnlyMCPServerWithConfig(dataDir, configPath string) (*mcpServer, error) {
 	store, err := OpenReadOnlyStore(dataDir)
 	if err != nil {
 		return nil, err
 	}
-	workspace, err := readWorkspaceIdentity(store.DataDir)
+	config, err := readApplicationConfig(configPath)
+	if err != nil {
+		store.DB.Close()
+		return nil, err
+	}
+	workspace, err := workspaceIdentityFor(config, store.DataDir)
 	if err != nil {
 		store.DB.Close()
 		return nil, err

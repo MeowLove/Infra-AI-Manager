@@ -5,6 +5,8 @@
 /webview2/
 /workspaces/
 **/workspace.json
+**/config.json
+**/config.json.lock
 **/data/
 **/backups/
 **/backup/

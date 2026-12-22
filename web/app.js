@@ -2,7 +2,7 @@
 
 const state = {
   section: "servers",
-  locale: readLocaleCookie(),
+  locale: "en",
   summary: null,
   pendingImportToken: "",
   authorizationPending: false,
@@ -11,6 +11,7 @@ const state = {
   listOptions: {},
   inventoryRequest: 0,
   authorizationResources: [],
+  workspaceRevision: "",
 };
 
 const modalState = {
@@ -50,10 +51,13 @@ function formatBytes(value) {
 
 async function request(path, options = {}) {
   const headers = new Headers(options.headers || {});
+  if (state.workspaceRevision) headers.set("X-Workspace-Revision", state.workspaceRevision);
   if (options.body && !(options.body instanceof FormData)) {
     headers.set("Content-Type", "application/json");
   }
   const response = await fetch(path, { ...options, headers });
+  const revision = response.headers?.get("X-Workspace-Revision");
+  if (revision && !state.workspaceRevision) state.workspaceRevision = revision;
   if (response.status === 204) return null;
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(translateError(payload.error || `请求失败（${response.status}）`));
@@ -71,11 +75,17 @@ function notify(message, isError = false) {
 async function refreshSummary() {
   try {
     const summary = await request("/api/summary");
+    if (summary.language && state.locale !== summary.language) {
+      state.locale = normalizeLocale(summary.language);
+      document.querySelector("#language-selector").value = state.locale;
+      inventoryCollator = new Intl.Collator(intlLocale(), { numeric: true, sensitivity: "base" });
+      localizeStaticUI();
+    }
     state.summary = summary;
     if (summary.workspace) {
-      document.querySelector("#workspace-name").textContent = summary.workspace.name;
-      document.querySelector("#workspace-switcher").title = summary.workspace.data_dir;
-      document.title = `Infra AI Manager · ${summary.workspace.name}`;
+      document.querySelector("#workspace-name").textContent = workspaceDisplayName(summary.workspace);
+      document.querySelector("#workspace-switcher").title = [summary.workspace.description, summary.workspace.data_dir].filter(Boolean).join("\n");
+      document.title = `Infra AI Manager · ${workspaceDisplayName(summary.workspace)}`;
     }
     document.querySelector("#app-version").textContent = summary.version || "";
     document.querySelector("#server-count").textContent = summary.servers;
@@ -1003,32 +1013,45 @@ async function deleteApplication(id) {
   await renderSection();
 }
 
+function workspaceDisplayName(workspace) {
+  if (workspace.key === "unregistered") return translateMessage("Unregistered workspace");
+  return workspace.id || translateMessage("Default workspace");
+}
+
 async function renderWorkspaces() {
   const data = await request("/api/workspaces");
   if (state.section !== "workspaces") return;
   view.innerHTML = `
     <section class="recovery-note workspace-panel">
-      <h2>${htmlMessage("当前工作区")} · ${escapeHTML(data.current.name)}</h2>
+      <h2>${htmlMessage("当前工作区")} · ${escapeHTML(workspaceDisplayName(data.current))}</h2>
+      <p>${escapeHTML(translateMessage(data.current.description))}</p>
       <p class="mono">${escapeHTML(data.current.data_dir)}</p>
-      <p>${htmlMessage("每个窗口固定连接一个台账。其他工作区将在独立窗口打开。")}</p>
+      <p>${htmlMessage("Switch workspaces in this window. Each MCP process keeps its own fixed inventory.")}</p>
+      <p>${htmlMessage(data.data_dir_override ? "The default directory comes from the GUI -data-dir startup argument." : "The default workspace uses data/ beside the executable.")}</p>
+      <p class="mono">${escapeHTML(data.config_path)}</p>
     </section>
     <section class="recovery-note workspace-panel">
       <h3>${htmlMessage("已登记工作区")}</h3>
       <div class="workspace-records">${data.workspaces.map(workspace => `
-        <article class="workspace-record"><div><strong>${escapeHTML(workspace.name)}</strong>
+        <article class="workspace-record"><div><strong>${escapeHTML(workspaceDisplayName(workspace))}</strong>${workspace.is_default ? ` <small>${htmlMessage("Default workspace")}</small>` : ""}
+          <p>${escapeHTML(workspace.description)}</p>
           <p class="mono">${escapeHTML(workspace.data_dir)}</p><small class="mono">${escapeHTML(workspace.mcp_name)}</small></div>
-          <div class="workspace-actions"><button class="button button-secondary" type="button" data-edit-workspace="${escapeHTML(workspace.id)}">${htmlMessage("编辑名称")}</button>
-          <button class="button button-secondary" type="button" data-open-workspace="${escapeHTML(workspace.id)}" ${workspace.id === data.current.id ? "disabled" : ""}>${htmlMessage(workspace.id === data.current.id ? "当前工作区" : "打开工作区")}</button></div>
+          <div class="workspace-actions"><button class="button button-secondary" type="button" data-edit-workspace="${escapeHTML(workspace.key)}">${htmlMessage("Edit workspace")}</button>
+          ${workspace.is_default ? "" : `<button class="button button-secondary" type="button" data-remove-workspace="${escapeHTML(workspace.key)}">${htmlMessage("Remove registration")}</button>`}
+          <button class="button button-secondary" type="button" data-switch-workspace="${escapeHTML(workspace.key)}" ${workspace.key === data.current.key ? "disabled" : ""}>${htmlMessage(workspace.key === data.current.key ? "当前工作区" : "Switch workspace")}</button></div>
         </article>`).join("")}</div>
     </section>
     <section class="recovery-note workspace-panel">
       <h3>${htmlMessage("登记或更新工作区")}</h3>
-      <p>${htmlMessage("选择已有 servers.sqlite 的数据目录。名称和目录登记保存在本地配置文件。")}</p>
+      <p>${htmlMessage("Register an existing inventory directory. Removing a registration keeps its inventory files.")}</p>
       <form id="workspace-form" class="workspace-form">
-        <label class="form-field"><span>${htmlMessage("工作区名称")}</span><input name="name" required maxlength="80" value="${escapeHTML(data.current.name)}" autocomplete="off"></label>
-        <label class="form-field"><span>${htmlMessage("数据目录")}</span><input name="data_dir" required value="${escapeHTML(data.current.data_dir)}" autocomplete="off" spellcheck="false"></label>
+        <input type="hidden" name="key" value="${escapeHTML(data.current.key === "unregistered" ? "" : data.current.key)}">
+        <label class="form-field"><span>${htmlMessage("Workspace ID")}</span><input name="id" ${data.current.is_default ? "" : "required"} maxlength="48" pattern="[a-z0-9][a-z0-9_-]{0,47}" value="${escapeHTML(data.current.id)}" autocomplete="off" spellcheck="false"></label>
+        <p>${htmlMessage("Use lowercase letters, digits, hyphens or underscores. The default workspace ID may be empty.")}</p>
+        <label class="form-field"><span>${htmlMessage("Workspace description")}</span><input name="description" maxlength="240" value="${escapeHTML(data.current.description)}" autocomplete="off"></label>
+        <label class="form-field"><span>${htmlMessage("数据目录")}</span><input name="data_dir" required ${data.current.is_default ? "readonly" : ""} value="${escapeHTML(data.current.data_dir)}" autocomplete="off" spellcheck="false"></label>
         <p class="form-error" id="workspace-error" role="alert" tabindex="-1" hidden></p>
-        <button class="button button-primary" type="submit">${htmlMessage("保存工作区")}</button>
+        <div class="workspace-actions"><button class="button button-primary" type="submit">${htmlMessage("保存工作区")}</button><button class="button button-secondary" type="button" id="new-workspace">${htmlMessage("Add workspace")}</button></div>
       </form>
     </section>
     <section class="recovery-note workspace-panel">
@@ -1046,10 +1069,16 @@ async function renderWorkspaces() {
     errorMessage.hidden = true;
     button.disabled = true;
     try {
-      await request("/api/workspaces", { method: "POST", body: JSON.stringify(Object.fromEntries(new FormData(form))) });
+      const payload = Object.fromEntries(new FormData(form));
+      const key = payload.key;
+      delete payload.key;
+      if (key === "default") delete payload.data_dir;
+      await request(key ? `/api/workspaces/${encodeURIComponent(key)}` : "/api/workspaces", {
+        method: key ? "PUT" : "POST", headers: { "If-Match": data.config_revision }, body: JSON.stringify(payload),
+      });
       notify(translateMessage("工作区已保存"));
-      await refreshSummary();
-      await renderWorkspaces();
+      window.location.hash = "workspaces";
+      window.location.reload();
     } catch (error) {
       errorMessage.textContent = error.message;
       errorMessage.hidden = false;
@@ -1059,16 +1088,37 @@ async function renderWorkspaces() {
     }
   });
   document.querySelectorAll("[data-edit-workspace]").forEach(button => button.addEventListener("click", () => {
-    const workspace = data.workspaces.find(workspace => workspace.id === button.dataset.editWorkspace);
-    form.elements.namedItem("name").value = workspace.name;
-    form.elements.namedItem("data_dir").value = workspace.data_dir;
-    form.elements.namedItem("name").focus();
+    const workspace = data.workspaces.find(workspace => workspace.key === button.dataset.editWorkspace);
+    form.elements.namedItem("key").value = workspace.key;
+    form.elements.namedItem("id").value = workspace.id;
+    form.elements.namedItem("id").required = !workspace.is_default;
+    form.elements.namedItem("description").value = workspace.description;
+    const directory = form.elements.namedItem("data_dir");
+    directory.value = workspace.data_dir;
+    directory.readOnly = workspace.is_default;
+    form.elements.namedItem("id").focus();
   }));
-  document.querySelectorAll("[data-open-workspace]").forEach(button => button.addEventListener("click", async () => {
+  document.querySelector("#new-workspace").addEventListener("click", () => {
+    for (const name of ["key", "id", "description", "data_dir"]) form.elements.namedItem(name).value = "";
+    form.elements.namedItem("id").required = true;
+    form.elements.namedItem("data_dir").readOnly = false;
+    form.elements.namedItem("id").focus();
+  });
+  document.querySelectorAll("[data-remove-workspace]").forEach(button => button.addEventListener("click", async () => {
+    if (!window.confirm(translateMessage("Remove this workspace registration? Its inventory files will be kept."))) return;
     button.disabled = true;
     try {
-      await request(`/api/workspaces/${encodeURIComponent(button.dataset.openWorkspace)}/open`, { method: "POST" });
-      notify(translateMessage("工作区已在独立窗口打开"));
+      await request(`/api/workspaces/${encodeURIComponent(button.dataset.removeWorkspace)}`, { method: "DELETE", headers: { "If-Match": data.config_revision } });
+      window.location.hash = "workspaces";
+      window.location.reload();
+    } catch (error) { notify(error.message, true); button.disabled = false; }
+  }));
+  document.querySelectorAll("[data-switch-workspace]").forEach(button => button.addEventListener("click", async () => {
+    button.disabled = true;
+    try {
+      await request("/api/workspaces/switch", { method: "POST", body: JSON.stringify({ key: button.dataset.switchWorkspace }) });
+      window.location.hash = "";
+      window.location.reload();
     } catch (error) {
       notify(error.message, true);
     } finally {
@@ -1588,5 +1638,9 @@ setupLocaleSelector();
 localizeStaticUI();
 document.addEventListener?.("invalid", event => localizeValidation(event.target), true);
 document.addEventListener?.("input", event => event.target.setCustomValidity?.(""));
-refreshSummary().then(() => setSection("servers"));
+async function startApplication() {
+  await refreshSummary();
+  setSection(window.location.hash === "#workspaces" ? "workspaces" : "servers");
+}
+startApplication();
 checkWebView2StorageReminder();

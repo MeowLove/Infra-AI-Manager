@@ -270,7 +270,7 @@ func (s *mcpServer) handle(ctx context.Context, request mcpRequest) (any, *mcpRP
 			"protocolVersion": version,
 			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
 			"serverInfo":      map[string]string{"name": "infra-ai-manager", "version": appVersion},
-			"instructions":    fmt.Sprintf("Workspace %q. Codex binding %q. All tools query this fixed workspace. Use get_workspace to confirm identity. Choose the workspace specified by the task or project rules. Ask the user when workspace ownership is ambiguous. ", s.workspace.Name, s.workspace.MCPName) + "Use list_servers, search_servers, or search_applications for inventory metadata. To read credentials, call unlock_credentials with a user-provided desktop code whose scope includes the resource, then call get_server_access or get_application_access. " + mcpAuthorizationWorkflow,
+			"instructions":    fmt.Sprintf("Workspace %q. Codex binding %q. All tools query this fixed workspace. Use get_workspace to confirm identity. Choose the workspace specified by the task or project rules. Ask the user when workspace ownership is ambiguous. Description %q. ", s.workspace.Name, s.workspace.MCPName, s.workspace.Description) + "Use list_servers, search_servers, or search_applications for inventory metadata. To read credentials, call unlock_credentials with a user-provided desktop code whose scope includes the resource, then call get_server_access or get_application_access. " + mcpAuthorizationWorkflow,
 		}, nil, false
 	case "ping":
 		return map[string]any{}, nil, false
@@ -291,7 +291,7 @@ func mcpToolDefinitions() []map[string]any {
 	return []map[string]any{
 		{
 			"name":        "get_workspace",
-			"description": "Return this MCP instance's fixed workspace ID, display name and Codex binding name. Confirm the workspace matches the task before inventory or credential queries. Each configured instance has its own data directory and credential authorization.",
+			"description": "Return this MCP instance's fixed workspace ID, name, description and Codex binding name. Confirm the workspace matches the task before inventory or credential queries. Each configured instance has its own data directory and credential authorization.",
 			"inputSchema": objectSchema(map[string]any{}, nil),
 		},
 		{

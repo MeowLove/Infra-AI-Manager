@@ -7,7 +7,7 @@ const vm = require("node:vm");
 function runtime() {
   const source = fs.readFileSync(path.join(__dirname, "../web/i18n.js"), "utf8");
   const context = vm.createContext({ document: { cookie: "" } });
-  vm.runInContext(`${source}\nconst state = { locale: "zh-Hans" };\nglobalThis.i18nTest = {\n  catalog: localeCatalog,\n  document,\n  readLocaleCookie,\n  translateMessage,\n  setLocale(locale) { state.locale = locale; },\n};`, context);
+  vm.runInContext(`${source}\nconst state = { locale: "en" };\nglobalThis.i18nTest = {\n  catalog: localeCatalog,\n  document,\n  normalizeLocale,\n  translateMessage,\n  setLocale(locale) { state.locale = locale; },\n};`, context);
   return context.i18nTest;
 }
 
@@ -27,11 +27,13 @@ test("popup messages switch with the selected locale", () => {
   assert.equal(i18n.translateMessage("编辑服务器"), "Изменить сервер");
 });
 
-test("locale cookie accepts supported languages and falls back to Chinese", () => {
+test("configuration language accepts supported values and defaults to English independently of cookies", () => {
   const i18n = runtime();
-  assert.equal(i18n.readLocaleCookie(), "zh-Hans");
+  assert.equal(i18n.normalizeLocale(), "en");
   i18n.document.cookie = "infra-ai-manager-locale=ru";
-  assert.equal(i18n.readLocaleCookie(), "ru");
+  assert.equal(i18n.normalizeLocale("zh-Hans"), "zh-Hans");
+  assert.equal(i18n.normalizeLocale("ru"), "ru");
   i18n.document.cookie = "infra-ai-manager-locale=fr";
-  assert.equal(i18n.readLocaleCookie(), "zh-Hans");
+  assert.equal(i18n.normalizeLocale("fr"), "en");
+  assert.equal(i18n.translateMessage("编辑服务器"), "Edit server");
 });

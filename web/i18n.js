@@ -2,6 +2,34 @@
 
 const localeCatalog = {
   "en": {
+    "Default workspace": "Default workspace",
+    "Unregistered workspace": "Unregistered workspace",
+    "Switch workspaces in this window. Each MCP process keeps its own fixed inventory.": "Switch workspaces in this window. Each MCP process keeps its own fixed inventory.",
+    "The default directory comes from the GUI -data-dir startup argument.": "The default directory comes from the GUI -data-dir startup argument.",
+    "The default workspace uses data/ beside the executable.": "The default workspace uses data/ beside the executable.",
+    "Edit workspace": "Edit workspace",
+    "Remove registration": "Remove registration",
+    "Switch workspace": "Switch workspace",
+    "Register an existing inventory directory. Removing a registration keeps its inventory files.": "Register an existing inventory directory. Removing a registration keeps its inventory files.",
+    "Workspace ID": "Workspace ID",
+    "Use lowercase letters, digits, hyphens or underscores. The default workspace ID may be empty.": "Use lowercase letters, digits, hyphens or underscores. The default workspace ID may be empty.",
+    "Workspace description": "Workspace description",
+    "Add workspace": "Add workspace",
+    "Remove this workspace registration? Its inventory files will be kept.": "Remove this workspace registration? Its inventory files will be kept.",
+    "Unsupported language": "Unsupported language",
+    "Workspace IDs must be unique": "Workspace IDs must be unique",
+    "Enter an absolute workspace data directory": "Enter an absolute workspace data directory",
+    "This data directory is already registered": "This data directory is already registered",
+    "Use 1–48 lowercase letters, digits, hyphens or underscores for the workspace ID, starting with a letter or digit": "Use 1–48 lowercase letters, digits, hyphens or underscores for the workspace ID, starting with a letter or digit",
+    "Workspace descriptions must be a single line of up to 240 characters": "Workspace descriptions must be a single line of up to 240 characters",
+    "The default workspace directory cannot be registered again": "The default workspace directory cannot be registered again",
+    "Invalid settings": "Invalid settings",
+    "Invalid workspace": "Invalid workspace",
+    "Workspace not found": "Workspace not found",
+    "Configuration changed. Refresh the workspace page and retry": "Configuration changed. Refresh the workspace page and retry",
+    "The default workspace directory is fixed": "The default workspace directory is fixed",
+    "The workspace changed. Reload the page before saving": "The workspace changed. Reload the page before saving",
+    "This registration changed in another window. Switch to a registered workspace.": "This registration changed in another window. Switch to a registered workspace.",
     "工作区": "Workspaces",
     "登记独立台账目录，打开工作区并配置 MCP。": "Register independent inventory directories, open workspaces and configure MCP.",
     "名称、用途、IP、位置或关联应用": "Name, purpose, IP, location or linked application",
@@ -419,6 +447,34 @@ const localeCatalog = {
     "INFRASTRUCTURE INVENTORY": "INFRASTRUCTURE INVENTORY"
   },
   "zh-Hans": {
+    "Default workspace": "默认工作区",
+    "Unregistered workspace": "未登记的工作区",
+    "Switch workspaces in this window. Each MCP process keeps its own fixed inventory.": "在当前窗口切换工作区。每个 MCP 进程固定连接自己的台账。",
+    "The default directory comes from the GUI -data-dir startup argument.": "默认目录由 GUI 启动参数 -data-dir 指定。",
+    "The default workspace uses data/ beside the executable.": "默认工作区使用 EXE 旁的 data/ 目录。",
+    "Edit workspace": "编辑工作区",
+    "Remove registration": "移除登记",
+    "Switch workspace": "切换工作区",
+    "Register an existing inventory directory. Removing a registration keeps its inventory files.": "登记已有台账目录。移除登记后保留台账文件。",
+    "Workspace ID": "工作区 ID",
+    "Use lowercase letters, digits, hyphens or underscores. The default workspace ID may be empty.": "使用小写英文字母、数字、连字符或下划线。默认工作区 ID 可以为空。",
+    "Workspace description": "工作区描述",
+    "Add workspace": "新增工作区",
+    "Remove this workspace registration? Its inventory files will be kept.": "移除此工作区登记吗？台账文件将保留。",
+    "Unsupported language": "不支持该语言",
+    "Workspace IDs must be unique": "工作区 ID 必须唯一",
+    "Enter an absolute workspace data directory": "请输入工作区数据目录的绝对路径",
+    "This data directory is already registered": "该数据目录已登记",
+    "Use 1–48 lowercase letters, digits, hyphens or underscores for the workspace ID, starting with a letter or digit": "工作区 ID 须为 1–48 个小写英文字母、数字、连字符或下划线，并以字母或数字开头",
+    "Workspace descriptions must be a single line of up to 240 characters": "工作区描述须为最多 240 个字符的单行文字",
+    "The default workspace directory cannot be registered again": "默认工作区目录不能重复登记",
+    "Invalid settings": "设置格式无效",
+    "Invalid workspace": "工作区格式无效",
+    "Workspace not found": "找不到工作区",
+    "Configuration changed. Refresh the workspace page and retry": "配置已更改，请刷新工作区页面后重试",
+    "The default workspace directory is fixed": "默认工作区目录固定",
+    "The workspace changed. Reload the page before saving": "工作区已切换，请重新加载页面后保存",
+    "This registration changed in another window. Switch to a registered workspace.": "此登记已在另一个窗口更改，请切换到已登记的工作区。",
     "工作区": "工作区",
     "登记独立台账目录，打开工作区并配置 MCP。": "登记独立台账目录，打开工作区并配置 MCP。",
     "名称、用途、IP、位置或关联应用": "名称、用途、IP、位置或关联应用",
@@ -836,6 +892,34 @@ const localeCatalog = {
     "INFRASTRUCTURE INVENTORY": "INFRASTRUCTURE INVENTORY"
   },
   "ru": {
+    "Default workspace": "Рабочее пространство по умолчанию",
+    "Unregistered workspace": "Незарегистрированное рабочее пространство",
+    "Switch workspaces in this window. Each MCP process keeps its own fixed inventory.": "Переключайте рабочие пространства в этом окне. Каждый процесс MCP подключён к своему фиксированному реестру.",
+    "The default directory comes from the GUI -data-dir startup argument.": "Каталог по умолчанию задан параметром запуска GUI -data-dir.",
+    "The default workspace uses data/ beside the executable.": "Рабочее пространство по умолчанию использует каталог data/ рядом с EXE.",
+    "Edit workspace": "Изменить рабочее пространство",
+    "Remove registration": "Удалить регистрацию",
+    "Switch workspace": "Переключить рабочее пространство",
+    "Register an existing inventory directory. Removing a registration keeps its inventory files.": "Добавьте существующий каталог реестра. При удалении регистрации файлы реестра сохраняются.",
+    "Workspace ID": "ID рабочего пространства",
+    "Use lowercase letters, digits, hyphens or underscores. The default workspace ID may be empty.": "Используйте строчные латинские буквы, цифры, дефисы или подчёркивания. ID пространства по умолчанию может быть пустым.",
+    "Workspace description": "Описание рабочего пространства",
+    "Add workspace": "Добавить рабочее пространство",
+    "Remove this workspace registration? Its inventory files will be kept.": "Удалить регистрацию этого рабочего пространства? Файлы реестра сохранятся.",
+    "Unsupported language": "Этот язык не поддерживается",
+    "Workspace IDs must be unique": "ID рабочих пространств должны быть уникальными",
+    "Enter an absolute workspace data directory": "Укажите абсолютный путь к каталогу данных рабочего пространства",
+    "This data directory is already registered": "Этот каталог данных уже зарегистрирован",
+    "Use 1–48 lowercase letters, digits, hyphens or underscores for the workspace ID, starting with a letter or digit": "ID должен содержать 1–48 строчных латинских букв, цифр, дефисов или подчёркиваний и начинаться с буквы или цифры",
+    "Workspace descriptions must be a single line of up to 240 characters": "Описание должно быть одной строкой длиной до 240 символов",
+    "The default workspace directory cannot be registered again": "Каталог пространства по умолчанию нельзя зарегистрировать повторно",
+    "Invalid settings": "Недопустимый формат настроек",
+    "Invalid workspace": "Недопустимый формат рабочего пространства",
+    "Workspace not found": "Рабочее пространство не найдено",
+    "Configuration changed. Refresh the workspace page and retry": "Конфигурация изменилась. Обновите страницу рабочих пространств и повторите попытку",
+    "The default workspace directory is fixed": "Каталог пространства по умолчанию фиксирован",
+    "The workspace changed. Reload the page before saving": "Рабочее пространство изменилось. Перезагрузите страницу перед сохранением",
+    "This registration changed in another window. Switch to a registered workspace.": "Эта регистрация изменена в другом окне. Переключитесь на зарегистрированное рабочее пространство.",
     "工作区": "Рабочие пространства",
     "登记独立台账目录，打开工作区并配置 MCP。": "Добавляйте отдельные каталоги реестров, открывайте рабочие пространства и настраивайте MCP.",
     "名称、用途、IP、位置或关联应用": "Имя, назначение, IP, расположение или связанное приложение",
@@ -1259,17 +1343,12 @@ const localeOptions = [
   { code: "en", label: "English", intl: "en-US" },
   { code: "ru", label: "Русский", intl: "ru-RU" },
 ];
-const localeCookieName = "infra-ai-manager-locale";
-
-function readLocaleCookie() {
-  const cookie = String(document.cookie || "").split(";").map(part => part.trim())
-    .find(part => part.startsWith(`${localeCookieName}=`));
-  const code = cookie?.slice(localeCookieName.length + 1);
-  return localeOptions.some(locale => locale.code === code) ? code : "zh-Hans";
+function normalizeLocale(code) {
+  return localeOptions.some(locale => locale.code === code) ? code : "en";
 }
 
 function intlLocale() {
-  return localeOptions.find(locale => locale.code === state.locale)?.intl || "zh-CN";
+  return localeOptions.find(locale => locale.code === state.locale)?.intl || "en-US";
 }
 
 function translateMessage(key, ...values) {
@@ -1328,14 +1407,22 @@ function setupLocaleSelector() {
     return option;
   }));
   selector.value = state.locale;
-  selector.addEventListener("change", () => {
+  selector.addEventListener("change", async () => {
     if (!localeOptions.some(locale => locale.code === selector.value)) return;
-    state.locale = selector.value;
-    document.cookie = `${localeCookieName}=${state.locale}; Max-Age=31536000; Path=/; SameSite=Lax`;
+    const previous = state.locale;
+    selector.disabled = true;
+    try {
+      const settings = await request("/api/settings", { method: "PUT", body: JSON.stringify({ language: selector.value }) });
+      state.locale = normalizeLocale(settings.language);
+    } catch (error) {
+      selector.value = previous;
+      notify(error.message, true);
+      return;
+    } finally { selector.disabled = false; }
     inventoryCollator = new Intl.Collator(intlLocale(), { numeric: true, sensitivity: "base" });
     localizeStaticUI();
     setSection(state.section);
-    refreshSummary();
+    await refreshSummary();
   });
 }
 
