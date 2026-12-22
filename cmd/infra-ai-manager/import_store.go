@@ -18,11 +18,11 @@ type ImportResult struct {
 
 func (s *Store) CommitImport(ctx context.Context, bundle ImportBundle) (ImportResult, error) {
 	if _, err := s.CreateBackup(ctx, "manual"); err != nil {
-		return ImportResult{}, fmt.Errorf("导入前备份失败，未导入任何记录: %w", err)
+		return ImportResult{}, fmt.Errorf("Pre-import backup failed. No records were imported: %w", err)
 	}
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
-		return ImportResult{}, fmt.Errorf("开始导入事务失败: %w", err)
+		return ImportResult{}, fmt.Errorf("Failed to begin the import transaction: %w", err)
 	}
 	result := ImportResult{Warnings: append([]string(nil), bundle.Warnings...)}
 	serverIDs := make(map[string]string, len(bundle.Servers))
@@ -32,7 +32,7 @@ func (s *Store) CommitImport(ctx context.Context, bundle ImportBundle) (ImportRe
 			err := tx.QueryRowContext(ctx, `SELECT 1 FROM servers WHERE id = ?`, server.ID).Scan(&exists)
 			if err != nil && err != sql.ErrNoRows {
 				tx.Rollback()
-				return ImportResult{}, fmt.Errorf("检查服务器导入 ID 失败: %w", err)
+				return ImportResult{}, fmt.Errorf("Failed to check server import IDs: %w", err)
 			}
 			if err == nil {
 				serverIDs[server.ID] = server.ID
@@ -55,7 +55,7 @@ func (s *Store) CommitImport(ctx context.Context, bundle ImportBundle) (ImportRe
 		err := tx.QueryRowContext(ctx, `SELECT 1 FROM applications WHERE id = ?`, application.ID).Scan(&exists)
 		if err != nil && err != sql.ErrNoRows {
 			tx.Rollback()
-			return ImportResult{}, fmt.Errorf("检查应用导入 ID 失败: %w", err)
+			return ImportResult{}, fmt.Errorf("Failed to check application import IDs: %w", err)
 		}
 		if err == nil {
 			applicationIDs[application.ID] = application.ID
@@ -81,11 +81,11 @@ func (s *Store) CommitImport(ctx context.Context, bundle ImportBundle) (ImportRe
 			var exists int
 			checkErr := tx.QueryRowContext(ctx, `SELECT 1 FROM servers WHERE id = ?`, server.HostServerID).Scan(&exists)
 			if checkErr == sql.ErrNoRows {
-				result.Warnings = append(result.Warnings, fmt.Sprintf("服务器 %q 的宿主机 ID 不存在，已保留服务器并清空宿主机关联。", server.ID))
+				result.Warnings = append(result.Warnings, fmt.Sprintf("Server %q references a missing host ID. The server was retained and its host link cleared.", server.ID))
 				server.HostServerID = ""
 			} else if checkErr != nil {
 				tx.Rollback()
-				return ImportResult{}, fmt.Errorf("核验宿主机关联失败: %w", checkErr)
+				return ImportResult{}, fmt.Errorf("Failed to verify host links: %w", checkErr)
 			}
 		}
 		added, insertErr := insertServerIfNew(ctx, tx, server)
@@ -111,11 +111,11 @@ func (s *Store) CommitImport(ctx context.Context, bundle ImportBundle) (ImportRe
 				var exists int
 				checkErr := tx.QueryRowContext(ctx, `SELECT 1 FROM servers WHERE id = ?`, application.ServerID).Scan(&exists)
 				if checkErr == sql.ErrNoRows {
-					result.Warnings = append(result.Warnings, fmt.Sprintf("应用 %q 的所属服务器不存在，已保留应用并清空服务器关联。", application.Name))
+					result.Warnings = append(result.Warnings, fmt.Sprintf("Application %q references a missing server. The application was retained and its server link cleared.", application.Name))
 					application.ServerID = ""
 				} else if checkErr != nil {
 					tx.Rollback()
-					return ImportResult{}, fmt.Errorf("核验应用服务器关联失败: %w", checkErr)
+					return ImportResult{}, fmt.Errorf("Failed to verify application server links: %w", checkErr)
 				}
 			}
 		}
@@ -132,7 +132,7 @@ func (s *Store) CommitImport(ctx context.Context, bundle ImportBundle) (ImportRe
 		}
 	}
 	if err := tx.Commit(); err != nil {
-		return ImportResult{}, fmt.Errorf("提交导入事务失败: %w", err)
+		return ImportResult{}, fmt.Errorf("Failed to commit the import transaction: %w", err)
 	}
 	return result, nil
 }
@@ -163,7 +163,7 @@ func insertServerIfNew(ctx context.Context, tx *sql.Tx, server Server) (bool, er
 		server.BackupLocation, server.LastVerified, server.Notes, server.PrivateNotes, now, now,
 	)
 	if err != nil {
-		return false, fmt.Errorf("导入服务器 %q 失败", server.ID)
+		return false, fmt.Errorf("Failed to import server %q", server.ID)
 	}
 	count, err := result.RowsAffected()
 	if err == nil && count > 0 {
@@ -187,7 +187,7 @@ func insertApplicationIfNew(ctx context.Context, tx *sql.Tx, application Applica
 		application.AutoUpdate, application.Runbook, application.LastVerified, application.Notes, application.PrivateNotes, now, now,
 	)
 	if err != nil {
-		return false, fmt.Errorf("导入应用 %q 失败", application.ID)
+		return false, fmt.Errorf("Failed to import application %q", application.ID)
 	}
 	count, err := result.RowsAffected()
 	if err == nil && count > 0 {

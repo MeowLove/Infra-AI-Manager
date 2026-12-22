@@ -17,24 +17,24 @@ func restoreDatabase(dataDir, backupPath string) error {
 	}
 	absoluteDir, err := filepath.Abs(dataDir)
 	if err != nil {
-		return fmt.Errorf("resolve data directory: %w", err)
+		return fmt.Errorf("Resolve data directory: %w", err)
 	}
 	absoluteBackup, err := filepath.Abs(backupPath)
 	if err != nil {
-		return fmt.Errorf("resolve backup path: %w", err)
+		return fmt.Errorf("Resolve backup path: %w", err)
 	}
 	databasePath := filepath.Join(absoluteDir, "servers.sqlite")
 	if filepath.Clean(absoluteBackup) == filepath.Clean(databasePath) {
-		return fmt.Errorf("恢复来源不能是当前数据库文件")
+		return fmt.Errorf("The restore source must differ from the current database file")
 	}
 	if err := os.MkdirAll(absoluteDir, 0o700); err != nil {
-		return fmt.Errorf("create data directory: %w", err)
+		return fmt.Errorf("Create data directory: %w", err)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if err := checkSQLiteFile(ctx, absoluteBackup); err != nil {
-		return fmt.Errorf("备份未通过完整性和版本检查，未更改当前数据库: %w", err)
+		return fmt.Errorf("The backup failed integrity or version checks. The current database was preserved: %w", err)
 	}
 
 	restoreID, err := newID("restore")
@@ -43,11 +43,11 @@ func restoreDatabase(dataDir, backupPath string) error {
 	}
 	stagingPath := filepath.Join(absoluteDir, "."+restoreID+".sqlite")
 	if err := copyFile(stagingPath, absoluteBackup); err != nil {
-		return fmt.Errorf("stage backup for restore: %w", err)
+		return fmt.Errorf("Stage backup for restore: %w", err)
 	}
 	defer os.Remove(stagingPath)
 	if err := checkSQLiteFile(ctx, stagingPath); err != nil {
-		return fmt.Errorf("staged backup failed verification, current database is unchanged: %w", err)
+		return fmt.Errorf("Staged backup failed verification, current database is unchanged: %w", err)
 	}
 
 	stamp := time.Now().UTC().Format("20060102-150405") + "-" + restoreID
@@ -59,24 +59,24 @@ func restoreDatabase(dataDir, backupPath string) error {
 				continue
 			}
 			rollbackMoves(preserved)
-			return fmt.Errorf("inspect current database file: %w", err)
+			return fmt.Errorf("Inspect current database file: %w", err)
 		}
 		preservedPath := currentPath + ".pre-restore-" + stamp
 		if err := os.Rename(currentPath, preservedPath); err != nil {
 			rollbackMoves(preserved)
-			return fmt.Errorf("preserve current database before restore: %w", err)
+			return fmt.Errorf("Preserve current database before restore: %w", err)
 		}
 		preserved = append(preserved, fileMove{from: preservedPath, to: currentPath})
 	}
 
 	if err := os.Rename(stagingPath, databasePath); err != nil {
 		rollbackMoves(preserved)
-		return fmt.Errorf("install verified database backup: %w", err)
+		return fmt.Errorf("Install verified database backup: %w", err)
 	}
 	if err := checkSQLiteFile(ctx, databasePath); err != nil {
 		_ = os.Remove(databasePath)
 		rollbackMoves(preserved)
-		return fmt.Errorf("restored database failed final verification; prior files were returned: %w", err)
+		return fmt.Errorf("Restored database failed final verification; prior files were returned: %w", err)
 	}
 	return nil
 }

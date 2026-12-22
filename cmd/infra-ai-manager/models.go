@@ -66,7 +66,7 @@ func normalizePrimaryIPType(value string) (string, error) {
 	case "private", "内网ip", "内网 ip":
 		return "private", nil
 	default:
-		return "", errors.New("主要 IP 类型必须是 ipv4、ipv6 或 private")
+		return "", errors.New("Primary IP type must be ipv4, ipv6 or private")
 	}
 }
 
@@ -75,7 +75,7 @@ func normalizeAddressMode(mode, host string) (string, error) {
 	case "primary", "custom":
 		return strings.TrimSpace(mode), nil
 	default:
-		return "", errors.New("连接地址来源必须是 primary 或 custom")
+		return "", errors.New("Connection address source must be primary or custom")
 	}
 }
 

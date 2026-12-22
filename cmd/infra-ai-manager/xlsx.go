@@ -30,7 +30,7 @@ type workbookSheet struct {
 func readWorkbook(pathname string) (ImportBundle, error) {
 	archive, err := zip.OpenReader(pathname)
 	if err != nil {
-		return ImportBundle{}, fmt.Errorf("打开工作簿失败")
+		return ImportBundle{}, fmt.Errorf("Failed to open the workbook")
 	}
 	defer archive.Close()
 	files := make(map[string]*zip.File, len(archive.File))
@@ -39,25 +39,25 @@ func readWorkbook(pathname string) (ImportBundle, error) {
 	}
 	workbookXML, err := readZipEntry(files, "xl/workbook.xml")
 	if err != nil {
-		return ImportBundle{}, fmt.Errorf("工作簿缺少 Excel 工作表定义")
+		return ImportBundle{}, fmt.Errorf("Workbook is missing Excel worksheet definitions")
 	}
 	relationshipXML, err := readZipEntry(files, "xl/_rels/workbook.xml.rels")
 	if err != nil {
-		return ImportBundle{}, fmt.Errorf("工作簿缺少工作表关系定义")
+		return ImportBundle{}, fmt.Errorf("Workbook is missing worksheet relationships")
 	}
 	relationships, err := parseWorkbookRelationships(strings.NewReader(relationshipXML))
 	if err != nil {
-		return ImportBundle{}, fmt.Errorf("读取工作表关系失败")
+		return ImportBundle{}, fmt.Errorf("Failed to read worksheet relationships")
 	}
 	sheets, err := parseWorkbookSheets(strings.NewReader(workbookXML), relationships)
 	if err != nil {
-		return ImportBundle{}, fmt.Errorf("读取工作表清单失败")
+		return ImportBundle{}, fmt.Errorf("Failed to read the worksheet list")
 	}
 	sharedStrings := []string(nil)
 	if sharedXML, readErr := readZipEntry(files, "xl/sharedStrings.xml"); readErr == nil {
 		sharedStrings, err = parseSharedStrings(strings.NewReader(sharedXML))
 		if err != nil {
-			return ImportBundle{}, fmt.Errorf("读取工作簿文字索引失败")
+			return ImportBundle{}, fmt.Errorf("Failed to read the workbook text index")
 		}
 	}
 	bundle := ImportBundle{}
@@ -65,11 +65,11 @@ func readWorkbook(pathname string) (ImportBundle, error) {
 		if strings.Contains(sheet.Name, "服务器") {
 			rowsXML, readErr := readZipEntry(files, sheet.Path)
 			if readErr != nil {
-				return ImportBundle{}, fmt.Errorf("读取服务器工作表失败")
+				return ImportBundle{}, fmt.Errorf("Failed to read the server worksheet")
 			}
 			rows, parseErr := parseSheetRows(strings.NewReader(rowsXML), sharedStrings)
 			if parseErr != nil {
-				return ImportBundle{}, fmt.Errorf("解析服务器工作表失败")
+				return ImportBundle{}, fmt.Errorf("Failed to parse the server worksheet")
 			}
 			servers, warnings, parseErr := parseServerRows(rows)
 			if parseErr != nil {
@@ -81,11 +81,11 @@ func readWorkbook(pathname string) (ImportBundle, error) {
 		if strings.Contains(sheet.Name, "应用") {
 			rowsXML, readErr := readZipEntry(files, sheet.Path)
 			if readErr != nil {
-				return ImportBundle{}, fmt.Errorf("读取应用工作表失败")
+				return ImportBundle{}, fmt.Errorf("Failed to read the application worksheet")
 			}
 			rows, parseErr := parseSheetRows(strings.NewReader(rowsXML), sharedStrings)
 			if parseErr != nil {
-				return ImportBundle{}, fmt.Errorf("解析应用工作表失败")
+				return ImportBundle{}, fmt.Errorf("Failed to parse the application worksheet")
 			}
 			applications, warnings, parseErr := parseApplicationRows(rows)
 			if parseErr != nil {
@@ -96,7 +96,7 @@ func readWorkbook(pathname string) (ImportBundle, error) {
 		}
 	}
 	if len(bundle.Servers) == 0 && len(bundle.Applications) == 0 {
-		return ImportBundle{}, fmt.Errorf("工作簿中没有找到服务器清单或应用管理清单")
+		return ImportBundle{}, fmt.Errorf("The workbook contains no server or application inventory worksheet")
 	}
 	serverIDs := make(map[string]bool, len(bundle.Servers))
 	for _, server := range bundle.Servers {
@@ -104,7 +104,7 @@ func readWorkbook(pathname string) (ImportBundle, error) {
 	}
 	for _, application := range bundle.Applications {
 		if application.ServerID != "" && !serverIDs[application.ServerID] {
-			bundle.Warnings = append(bundle.Warnings, fmt.Sprintf("应用 %q 引用了工作簿中不存在的服务器 ID，确认导入时将跳过该应用。", application.Name))
+			bundle.Warnings = append(bundle.Warnings, fmt.Sprintf("Application %q references a server ID absent from the workbook. It will be skipped when importing.", application.Name))
 		}
 	}
 	return bundle, nil
@@ -364,7 +364,7 @@ func headerRow(rows map[int]map[int]string, isApplication bool) (int, map[string
 			return rowNumber, headers, nil
 		}
 	}
-	return 0, nil, fmt.Errorf("未找到%s表头行", map[bool]string{true: "应用", false: "服务器"}[isApplication])
+	return 0, nil, fmt.Errorf("%s", map[bool]string{true: "Application header row not found", false: "Server header row not found"}[isApplication])
 }
 
 func findHeader(headers map[string]int, match func(string) bool) int {
@@ -424,7 +424,7 @@ func parseServerRows(rows map[int]map[int]string) ([]Server, []string, error) {
 	var servers []Server
 	var warnings []string
 	if findHeader(headers, func(value string) bool { return strings.Contains(value, "ai临时测试密码") }) > 0 {
-		warnings = append(warnings, "工作簿中的 AI 临时测试密码字段不会导入。原工作簿不会被修改。")
+		warnings = append(warnings, "AI temporary test-password fields will not be imported. The original workbook will not be modified.")
 	}
 	seen := make(map[string]bool)
 	for rowNumber := headerNumber + 1; rowNumber <= maxRow(rows); rowNumber++ {
@@ -434,7 +434,7 @@ func parseServerRows(rows map[int]map[int]string) ([]Server, []string, error) {
 			continue
 		}
 		if seen[id] {
-			warnings = append(warnings, fmt.Sprintf("服务器 ID %q 在工作簿中重复，重复行已跳过。", id))
+			warnings = append(warnings, fmt.Sprintf("Server ID %q is duplicated in the workbook. Duplicate rows were skipped.", id))
 			continue
 		}
 		seen[id] = true
@@ -460,7 +460,7 @@ func parseServerRows(rows map[int]map[int]string) ([]Server, []string, error) {
 			return nil, nil, err
 		}
 		if server.NameEn == "" || server.NameZh == "" || server.PrimaryIPType == "" {
-			warnings = append(warnings, fmt.Sprintf("服务器 ID %q 缺少双语名称或主要 IP 类型，确认导入时将跳过该服务器。", id))
+			warnings = append(warnings, fmt.Sprintf("Server ID %q is missing bilingual names or a primary IP type. It will be skipped when importing.", id))
 			continue
 		}
 		servers = append(servers, server)
@@ -496,7 +496,7 @@ func parseApplicationRows(rows map[int]map[int]string) ([]Application, []string,
 			continue
 		}
 		if seen[id] {
-			warnings = append(warnings, fmt.Sprintf("应用 ID %q 在工作簿中重复，重复行已跳过。", id))
+			warnings = append(warnings, fmt.Sprintf("Application ID %q is duplicated in the workbook. Duplicate rows were skipped.", id))
 			continue
 		}
 		seen[id] = true
@@ -518,7 +518,7 @@ func parseApplicationRows(rows map[int]map[int]string) ([]Application, []string,
 			return nil, nil, err
 		}
 		if application.Name == "" {
-			warnings = append(warnings, fmt.Sprintf("应用 ID %q 缺少名称，确认导入时将跳过该应用。", id))
+			warnings = append(warnings, fmt.Sprintf("Application ID %q is missing a name. It will be skipped when importing.", id))
 			continue
 		}
 		applications = append(applications, application)

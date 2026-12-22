@@ -51,7 +51,7 @@ func chooseLocalPath(owner unsafe.Pointer, kind string) (string, error) {
 		ole32 := syscall.NewLazyDLL("ole32.dll")
 		result, _, _ := ole32.NewProc("OleInitialize").Call(0)
 		if int32(result) < 0 {
-			return "", fmt.Errorf("initialize folder picker: 0x%x", result)
+			return "", fmt.Errorf("Folder picker initialization failed with 0x%x", result)
 		}
 		defer ole32.NewProc("OleUninitialize").Call()
 		title, _ := syscall.UTF16PtrFromString(desktopMessage("Choose a folder"))
@@ -64,7 +64,7 @@ func chooseLocalPath(owner unsafe.Pointer, kind string) (string, error) {
 		defer ole32.NewProc("CoTaskMemFree").Call(pidl)
 		ok, _, _ := shell32.NewProc("SHGetPathFromIDListEx").Call(pidl, uintptr(unsafe.Pointer(&buffer[0])), uintptr(len(buffer)), 0)
 		if ok == 0 {
-			return "", fmt.Errorf("read selected folder path")
+			return "", fmt.Errorf("Failed to read selected folder path")
 		}
 		return syscall.UTF16ToString(buffer), nil
 	}
@@ -76,7 +76,7 @@ func chooseLocalPath(owner unsafe.Pointer, kind string) (string, error) {
 	if ok == 0 {
 		code, _, _ := comdlg32.NewProc("CommDlgExtendedError").Call()
 		if code != 0 {
-			return "", fmt.Errorf("select local file: 0x%x", code)
+			return "", fmt.Errorf("File selection failed with 0x%x", code)
 		}
 		return "", nil
 	}

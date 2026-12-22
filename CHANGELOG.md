@@ -4,6 +4,7 @@
 
 ### English
 
+- Made English the source-message and fallback language for browser and native GUI localization. Chinese and Russian translations use English keys. The language selector lists English, Chinese and Russian.
 - Grouped Go source, tests and embedded frontend under cmd/infra-ai-manager/, build scripts under scripts/, and the MCP reference and screenshots under docs/. Release packages include the documentation images and preserve their relative links.
 - Added database-backed server/application editing locks, `writer_active` status, explicit unlock confirmation and owner tokens that invalidate stale editors after takeover. Editor close, normal exit and workspace switching release session locks.
 - Added environments, tags and combined GUI/MCP/CLI filters, plus local file/folder references with per-reference MCP sharing disabled by default.
@@ -15,6 +16,7 @@
 
 ### 简体中文
 
+- 浏览器与原生 GUI 的本地化统一使用英文源文案和英文回退，中文与俄语翻译使用英文键名。语言选择器依次列出英文、中文和俄语。
 - 将 Go 源码、测试及嵌入前端归拢到 cmd/infra-ai-manager/，构建脚本集中到 scripts/，MCP 参考文档及截图集中到 docs/。发布包包含文档图片并保持相对链接有效。
 - 增加服务器及应用数据库编辑锁、`writer_active` 状态、解除锁定确认，以及接管后使旧窗口失效的归属令牌。关闭编辑窗口、正常退出和切换工作区时释放当前会话的锁。
 - 增加环境、标签及 GUI/MCP/CLI 组合筛选，以及本地文件或文件夹引用。每项引用默认关闭 MCP 共享。

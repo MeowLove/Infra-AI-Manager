@@ -74,7 +74,11 @@ func translateGUIMessage(locale, message string) string {
 		for position, index := range entry.indexes {
 			replacements = append(replacements, "{"+strconv.Itoa(index)+"}", matches[position+1])
 		}
-		return strings.NewReplacer(replacements...).Replace(messages[entry.key])
+		template, exists := messages[entry.key]
+		if !exists {
+			template = guiMessages["en"][entry.key]
+		}
+		return strings.NewReplacer(replacements...).Replace(template)
 	}
 	return message
 }

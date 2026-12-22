@@ -209,7 +209,7 @@ test("inventory controls stay compact, expose removable filters, and synchronize
 
   page.change("status", JSON.stringify("维护中"));
   assert.equal(page.filterCount.textContent, 1);
-  assert.match(page.chips.innerHTML, /状态：维护中/);
+  assert.match(page.chips.innerHTML, /状态: 维护中/);
   assert.equal(page.chips.hidden, false);
   page.click({ selector: "[data-remove-filter]", dataset: { removeFilter: "status" } });
   assert.equal(page.options("servers").status, null);

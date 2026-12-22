@@ -63,7 +63,7 @@ func readApplicationConfig(path string) (applicationConfig, error) {
 		return config, err
 	}
 	if err := json.Unmarshal(data, &config); err != nil {
-		return config, fmt.Errorf("invalid config.json: %w", err)
+		return config, fmt.Errorf("Invalid config.json: %w", err)
 	}
 	return config, validateApplicationConfig(config)
 }

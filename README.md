@@ -83,6 +83,8 @@ Descriptions explain the inventory's purpose, such as “Personal infrastructure
 
 Supported language values are `en`, `zh-Hans` and `ru`. Each view accepts `list` or `cards`. The GUI saves these settings automatically. Configuration updates use a shared `config.json.lock` file and atomic replacement. The empty lock file remains on disk, while the operating-system lock is held only during a configuration update.
 
+The language selector lists English, Chinese and Russian in that order. English source messages define the shared browser and native GUI catalog, with English as the fallback. Chinese and Russian provide translations keyed by those English messages. Inventory content and workspace descriptions retain their authored language.
+
 ### Select a workspace at startup
 
 Ordinary GUI startup opens the fixed default workspace. Use `-data-dir` to select a different initial inventory.

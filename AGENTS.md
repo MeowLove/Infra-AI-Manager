@@ -14,7 +14,7 @@
 - Store workspace IDs, registrations and interface preferences in `config.json`, and workspace descriptions in SQLite.
 - Preserve short-lived desktop credential authorization scopes, expiry, revocation and private-field exclusions across MCP and CLI. Expose only explicitly shared local-reference path metadata through MCP.
 - Validate record-lock owner tokens in the same transaction as inventory writes. Reject writes from stale workspace pages.
-- Keep English, Simplified Chinese and Russian keys and placeholders aligned in `cmd/infra-ai-manager/web/locales.json`. Preserve user-authored workspace IDs and descriptions during localization.
+- Use English source messages and fallback in `cmd/infra-ai-manager/web/locales.json`. Keep Chinese and Russian translation keys and placeholders aligned with English. Preserve user-authored workspace IDs and descriptions during localization.
 
 ## Data protection
 

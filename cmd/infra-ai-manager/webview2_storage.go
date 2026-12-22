@@ -28,7 +28,7 @@ type webView2Storage struct {
 func prepareWebView2Profile(dataDir string) (string, error) {
 	profileDir := filepath.Join(dataDir, "webview2", "profile")
 	if err := os.MkdirAll(profileDir, 0o700); err != nil {
-		return "", fmt.Errorf("create WebView2 profile directory: %w", err)
+		return "", fmt.Errorf("Create WebView2 profile directory: %w", err)
 	}
 	return profileDir, nil
 }
@@ -71,7 +71,7 @@ func (s *Store) claimWebView2StorageReminder(ctx context.Context, bytes int64, n
 		VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET last_shown_unix = excluded.last_shown_unix
 		WHERE last_shown_unix <= ?`, now.Unix(), now.Add(-webView2ReminderInterval).Unix())
 	if err != nil {
-		return false, fmt.Errorf("save WebView2 storage reminder: %w", err)
+		return false, fmt.Errorf("Save WebView2 storage reminder: %w", err)
 	}
 	count, err := result.RowsAffected()
 	return count == 1, err

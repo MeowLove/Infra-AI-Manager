@@ -49,19 +49,19 @@ func OpenStore(dataDir string) (*Store, error) {
 	}
 	absoluteDir, err := filepath.Abs(dataDir)
 	if err != nil {
-		return nil, fmt.Errorf("resolve data directory: %w", err)
+		return nil, fmt.Errorf("Resolve data directory: %w", err)
 	}
 	if err := os.MkdirAll(absoluteDir, 0o700); err != nil {
-		return nil, fmt.Errorf("create data directory: %w", err)
+		return nil, fmt.Errorf("Create data directory: %w", err)
 	}
 	backupDir := filepath.Join(absoluteDir, "backups")
 	if err := os.MkdirAll(backupDir, 0o700); err != nil {
-		return nil, fmt.Errorf("create backup directory: %w", err)
+		return nil, fmt.Errorf("Create backup directory: %w", err)
 	}
 	dbPath := filepath.Join(absoluteDir, "servers.sqlite")
 	db, err := sql.Open("sqlite", sqliteDSN(dbPath))
 	if err != nil {
-		return nil, fmt.Errorf("open SQLite database: %w", err)
+		return nil, fmt.Errorf("Open SQLite database: %w", err)
 	}
 	db.SetMaxOpenConns(8)
 	db.SetMaxIdleConns(4)
@@ -71,7 +71,7 @@ func OpenStore(dataDir string) (*Store, error) {
 	defer cancel()
 	if err := db.PingContext(ctx); err != nil {
 		db.Close()
-		return nil, fmt.Errorf("connect to SQLite database: %w", err)
+		return nil, fmt.Errorf("Connect to SQLite database: %w", err)
 	}
 	if err := ensureWAL(ctx, db); err != nil {
 		db.Close()
@@ -94,20 +94,20 @@ func OpenReadOnlyStore(dataDir string) (*Store, error) {
 	}
 	absoluteDir, err := filepath.Abs(dataDir)
 	if err != nil {
-		return nil, fmt.Errorf("resolve data directory: %w", err)
+		return nil, fmt.Errorf("Resolve data directory: %w", err)
 	}
 	dbPath := filepath.Join(absoluteDir, "servers.sqlite")
 	if info, err := os.Stat(dbPath); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil, fmt.Errorf("SQLite inventory not found in data directory %s. Start the GUI once to initialize servers.sqlite, or configure the MCP host with -data-dir <directory> pointing to the directory containing the existing database: %w", absoluteDir, err)
 		}
-		return nil, fmt.Errorf("check SQLite database: %w", err)
+		return nil, fmt.Errorf("Check SQLite database: %w", err)
 	} else if !info.Mode().IsRegular() {
-		return nil, errors.New("SQLite database path is not a regular file")
+		return nil, errors.New("The SQLite database path is not a regular file")
 	}
 	db, err := sql.Open("sqlite", sqliteReadOnlyDSN(dbPath))
 	if err != nil {
-		return nil, fmt.Errorf("open read-only SQLite database: %w", err)
+		return nil, fmt.Errorf("Open read-only SQLite database: %w", err)
 	}
 	db.SetMaxOpenConns(4)
 	db.SetMaxIdleConns(2)
@@ -119,16 +119,16 @@ func OpenReadOnlyStore(dataDir string) (*Store, error) {
 	defer cancel()
 	if err := db.PingContext(ctx); err != nil {
 		db.Close()
-		return nil, fmt.Errorf("connect to read-only SQLite database: %w", err)
+		return nil, fmt.Errorf("Connect to read-only SQLite database: %w", err)
 	}
 	var version int
 	if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
 		db.Close()
-		return nil, fmt.Errorf("read SQLite schema version: %w", err)
+		return nil, fmt.Errorf("Read SQLite schema version: %w", err)
 	}
 	if version != schemaVersion {
 		db.Close()
-		return nil, fmt.Errorf("database schema version %d is unsupported; initialize a new database with the GUI", version)
+		return nil, fmt.Errorf("Database schema version %d is unsupported. Initialize a new database with the GUI", version)
 	}
 	if err := integrityCheck(ctx, db); err != nil {
 		db.Close()
@@ -155,17 +155,17 @@ func ensureWAL(ctx context.Context, db *sql.DB) error {
 			if strings.EqualFold(mode, "wal") {
 				return nil
 			}
-			return fmt.Errorf("SQLite journal mode is %q, expected WAL", mode)
+			return fmt.Errorf("SQLite journal mode is %q. WAL is required", mode)
 		}
 		message := strings.ToLower(err.Error())
 		if !strings.Contains(message, "locked") && !strings.Contains(message, "busy") {
-			return fmt.Errorf("enable SQLite WAL mode: %w", err)
+			return fmt.Errorf("Enable SQLite WAL mode: %w", err)
 		}
 		timer := time.NewTimer(delay)
 		select {
 		case <-ctx.Done():
 			timer.Stop()
-			return fmt.Errorf("enable SQLite WAL mode: %w", ctx.Err())
+			return fmt.Errorf("Enable SQLite WAL mode: %w", ctx.Err())
 		case <-timer.C:
 		}
 		if delay < 500*time.Millisecond {
@@ -195,20 +195,20 @@ func sqliteFileURL(path string) string {
 func (s *Store) ensureSchema(ctx context.Context) error {
 	var version int
 	if err := s.DB.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
-		return fmt.Errorf("read SQLite schema version: %w", err)
+		return fmt.Errorf("Read SQLite schema version: %w", err)
 	}
 	if version == schemaVersion {
 		return nil
 	}
 	if version != 0 {
-		return fmt.Errorf("database schema version %d is unsupported; use an empty data directory", version)
+		return fmt.Errorf("Database schema version %d is unsupported. Use an empty data directory", version)
 	}
 	var existingTables int
 	if err := s.DB.QueryRowContext(ctx, "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").Scan(&existingTables); err != nil {
-		return fmt.Errorf("inspect SQLite database: %w", err)
+		return fmt.Errorf("Inspect SQLite database: %w", err)
 	}
 	if existingTables != 0 {
-		return errors.New("database is not empty; use an empty data directory")
+		return errors.New("The database is not empty. Use an empty data directory")
 	}
 
 	statements := []string{
@@ -307,19 +307,19 @@ func (s *Store) ensureSchema(ctx context.Context) error {
 
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
-		return fmt.Errorf("begin database initialization: %w", err)
+		return fmt.Errorf("Begin database initialization: %w", err)
 	}
 	defer tx.Rollback()
 	for _, statement := range statements {
 		if _, err := tx.ExecContext(ctx, statement); err != nil {
-			return fmt.Errorf("initialize SQLite schema: %w", err)
+			return fmt.Errorf("Initialize SQLite schema: %w", err)
 		}
 	}
 	if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", schemaVersion)); err != nil {
-		return fmt.Errorf("set SQLite schema version: %w", err)
+		return fmt.Errorf("Set SQLite schema version: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit SQLite schema: %w", err)
+		return fmt.Errorf("Commit SQLite schema: %w", err)
 	}
 	return nil
 }
@@ -327,7 +327,7 @@ func (s *Store) ensureSchema(ctx context.Context) error {
 func newID(prefix string) (string, error) {
 	bytes := make([]byte, 16)
 	if _, err := rand.Read(bytes); err != nil {
-		return "", fmt.Errorf("generate identifier: %w", err)
+		return "", fmt.Errorf("Generate identifier: %w", err)
 	}
 	return prefix + "_" + hex.EncodeToString(bytes), nil
 }
@@ -347,14 +347,14 @@ func (s *Store) ListServers(ctx context.Context, search, status string) ([]Serve
 		ORDER BY name_en COLLATE NOCASE, id`
 	rows, err := s.DB.QueryContext(ctx, query, status, status, search, search, search, search, search, search)
 	if err != nil {
-		return nil, fmt.Errorf("list servers: %w", err)
+		return nil, fmt.Errorf("List servers: %w", err)
 	}
 	defer rows.Close()
 	servers := make([]Server, 0)
 	for rows.Next() {
 		server, err := scanServer(rows)
 		if err != nil {
-			return nil, fmt.Errorf("read server: %w", err)
+			return nil, fmt.Errorf("Read server: %w", err)
 		}
 		server.AccessMethods, err = s.listServerAccessMethods(ctx, server.ID)
 		if err != nil {
@@ -418,7 +418,7 @@ func (s *Store) GetServer(ctx context.Context, id string) (Server, error) {
 		return Server{}, ErrNotFound
 	}
 	if err != nil {
-		return Server{}, fmt.Errorf("get server: %w", err)
+		return Server{}, fmt.Errorf("Get server: %w", err)
 	}
 	server.AccessMethods, err = s.listServerAccessMethods(ctx, server.ID)
 	if err != nil {
@@ -433,7 +433,7 @@ func (s *Store) listServerAccessMethods(ctx context.Context, serverID string) ([
 		enabled, is_primary, is_private, password, public_key, private_key, key_passphrase, last_verified, notes, created_at, updated_at
 		FROM server_access_methods WHERE server_id = ? ORDER BY is_primary DESC, protocol COLLATE NOCASE, id`, serverID)
 	if err != nil {
-		return nil, fmt.Errorf("list server access methods: %w", err)
+		return nil, fmt.Errorf("List server access methods: %w", err)
 	}
 	defer rows.Close()
 	methods := make([]ServerAccessMethod, 0)
@@ -444,7 +444,7 @@ func (s *Store) listServerAccessMethods(ctx context.Context, serverID string) ([
 			&method.Username, &method.Domain, &enabled, &primary, &private, &method.Password, &method.PublicKey,
 			&method.PrivateKey, &method.KeyPassphrase, &method.LastVerified, &method.Notes,
 			&method.CreatedAt, &method.UpdatedAt); err != nil {
-			return nil, fmt.Errorf("read server access method: %w", err)
+			return nil, fmt.Errorf("Read server access method: %w", err)
 		}
 		method.Enabled = enabled != 0
 		method.Primary = primary != 0
@@ -472,7 +472,7 @@ func (s *Store) SaveServerAccessMethod(ctx context.Context, method ServerAccessM
 	defer tx.Rollback()
 	method.Protocol = strings.TrimSpace(method.Protocol)
 	if method.Protocol == "" {
-		return ServerAccessMethod{}, errors.New("访问方式协议不能为空")
+		return ServerAccessMethod{}, errors.New("Access method protocol is required")
 	}
 	method.AuthMode = strings.TrimSpace(method.AuthMode)
 	method.AddressMode, err = normalizeAddressMode(method.AddressMode, method.Host)
@@ -484,7 +484,7 @@ func (s *Store) SaveServerAccessMethod(ctx context.Context, method ServerAccessM
 			method.AuthMode = "password"
 		}
 		if method.AuthMode != "password" && method.AuthMode != "key" && method.AuthMode != "password_and_key" {
-			return ServerAccessMethod{}, errors.New("访问方式认证方式无效")
+			return ServerAccessMethod{}, errors.New("Invalid access method authentication mode")
 		}
 	} else {
 		method.AuthMode = ""
@@ -526,7 +526,7 @@ func (s *Store) SaveServerAccessMethod(ctx context.Context, method ServerAccessM
 		method.Domain, boolInt(method.Enabled), boolInt(method.Primary), boolInt(method.Private), method.Password, method.PublicKey,
 		method.PrivateKey, method.KeyPassphrase, method.LastVerified, method.Notes, method.CreatedAt, method.UpdatedAt)
 	if err != nil {
-		return ServerAccessMethod{}, fmt.Errorf("save server access method: %w", err)
+		return ServerAccessMethod{}, fmt.Errorf("Save server access method: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
 		return ServerAccessMethod{}, err
@@ -551,11 +551,11 @@ func (s *Store) DeleteServerAccessMethod(ctx context.Context, serverID, methodID
 	defer tx.Rollback()
 	result, err := tx.ExecContext(ctx, `DELETE FROM server_access_methods WHERE id = ? AND server_id = ?`, methodID, serverID)
 	if err != nil {
-		return fmt.Errorf("delete server access method: %w", err)
+		return fmt.Errorf("Delete server access method: %w", err)
 	}
 	count, err := result.RowsAffected()
 	if err != nil {
-		return fmt.Errorf("check access method deletion: %w", err)
+		return fmt.Errorf("Check access method deletion: %w", err)
 	}
 	if count == 0 {
 		return ErrNotFound
@@ -601,7 +601,7 @@ func (s *Store) SaveServer(ctx context.Context, server Server) (Server, error) {
 	server.NameEn = strings.TrimSpace(server.NameEn)
 	server.NameZh = strings.TrimSpace(server.NameZh)
 	if server.NameEn == "" || server.NameZh == "" {
-		return Server{}, errors.New("服务器英文名和中文名均不能为空")
+		return Server{}, errors.New("Both English and Chinese server names are required")
 	}
 	if server.ID == "" {
 		id, err := newID("srv")
@@ -622,7 +622,7 @@ func (s *Store) SaveServer(ctx context.Context, server Server) (Server, error) {
 	server.UpdatedAt = utcNow()
 	tx, err := beginRecordWrite(ctx, s.DB, "servers", server.ID)
 	if err != nil {
-		return Server{}, fmt.Errorf("begin save server: %w", err)
+		return Server{}, fmt.Errorf("Begin save server: %w", err)
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO servers (
 		id, name_en, name_zh, status, type, purpose, primary_ip_type, public_ipv4, public_ipv6, private_ip, host_server_id,
@@ -651,7 +651,7 @@ func (s *Store) SaveServer(ctx context.Context, server Server) (Server, error) {
 	)
 	if err != nil {
 		_ = tx.Rollback()
-		return Server{}, fmt.Errorf("save server: %w", err)
+		return Server{}, fmt.Errorf("Save server: %w", err)
 	}
 	if server.AccessMethods != nil {
 		if err := replaceServerAccessMethodsTx(ctx, tx, server.ID, server.AccessMethods); err != nil {
@@ -664,7 +664,7 @@ func (s *Store) SaveServer(ctx context.Context, server Server) (Server, error) {
 		return Server{}, err
 	}
 	if err := tx.Commit(); err != nil {
-		return Server{}, fmt.Errorf("commit server: %w", err)
+		return Server{}, fmt.Errorf("Commit server: %w", err)
 	}
 	return s.GetServer(ctx, server.ID)
 }
@@ -672,26 +672,26 @@ func (s *Store) SaveServer(ctx context.Context, server Server) (Server, error) {
 func replaceServerAccessMethodsTx(ctx context.Context, tx *sql.Tx, serverID string, methods []ServerAccessMethod) error {
 	rows, err := tx.QueryContext(ctx, `SELECT id FROM server_access_methods WHERE server_id = ?`, serverID)
 	if err != nil {
-		return fmt.Errorf("read existing access method IDs: %w", err)
+		return fmt.Errorf("Read existing access method IDs: %w", err)
 	}
 	existingIDs := make(map[string]struct{})
 	for rows.Next() {
 		var id string
 		if err := rows.Scan(&id); err != nil {
 			rows.Close()
-			return fmt.Errorf("read existing access method ID: %w", err)
+			return fmt.Errorf("Read existing access method ID: %w", err)
 		}
 		existingIDs[id] = struct{}{}
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
-		return fmt.Errorf("iterate existing access method IDs: %w", err)
+		return fmt.Errorf("Iterate existing access method IDs: %w", err)
 	}
 	if err := rows.Close(); err != nil {
-		return fmt.Errorf("close existing access method IDs: %w", err)
+		return fmt.Errorf("Close existing access method IDs: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM server_access_methods WHERE server_id = ?`, serverID); err != nil {
-		return fmt.Errorf("replace server access methods: %w", err)
+		return fmt.Errorf("Replace server access methods: %w", err)
 	}
 	for _, method := range methods {
 		if strings.TrimSpace(method.Protocol) == "" {
@@ -745,7 +745,7 @@ func replaceServerAccessMethodsTx(ctx context.Context, tx *sql.Tx, serverID stri
 			enabled, primary, boolInt(method.Private), method.Password, method.PublicKey, method.PrivateKey, method.KeyPassphrase,
 			method.LastVerified, method.Notes, now, method.UpdatedAt)
 		if err != nil {
-			return fmt.Errorf("save server access method: %w", err)
+			return fmt.Errorf("Save server access method: %w", err)
 		}
 	}
 	return nil
@@ -759,11 +759,11 @@ func (s *Store) DeleteServer(ctx context.Context, id string) error {
 	defer tx.Rollback()
 	result, err := tx.ExecContext(ctx, `DELETE FROM servers WHERE id = ?`, id)
 	if err != nil {
-		return fmt.Errorf("delete server: %w", err)
+		return fmt.Errorf("Delete server: %w", err)
 	}
 	count, err := result.RowsAffected()
 	if err != nil {
-		return fmt.Errorf("check server deletion: %w", err)
+		return fmt.Errorf("Check server deletion: %w", err)
 	}
 	if count == 0 {
 		return ErrNotFound
@@ -781,14 +781,14 @@ func (s *Store) ListApplications(ctx context.Context, search, serverID string) (
 		ORDER BY applications.name COLLATE NOCASE, applications.id`
 	rows, err := s.DB.QueryContext(ctx, query, serverID, serverID, search, search, search, search)
 	if err != nil {
-		return nil, fmt.Errorf("list applications: %w", err)
+		return nil, fmt.Errorf("List applications: %w", err)
 	}
 	defer rows.Close()
 	applications := make([]Application, 0)
 	for rows.Next() {
 		application, err := scanApplication(rows)
 		if err != nil {
-			return nil, fmt.Errorf("read application: %w", err)
+			return nil, fmt.Errorf("Read application: %w", err)
 		}
 		application.Tags, application.References, application.WriterActive, err = s.resourceDetails(ctx, "applications", application.ID)
 		if err != nil {
@@ -806,7 +806,7 @@ func (s *Store) GetApplication(ctx context.Context, id string) (Application, err
 		return Application{}, ErrNotFound
 	}
 	if err != nil {
-		return Application{}, fmt.Errorf("get application: %w", err)
+		return Application{}, fmt.Errorf("Get application: %w", err)
 	}
 	application.Tags, application.References, application.WriterActive, err = s.resourceDetails(ctx, "applications", application.ID)
 	return application, err
@@ -834,7 +834,7 @@ func scanApplication(row rowScanner) (Application, error) {
 func (s *Store) SaveApplication(ctx context.Context, application Application) (Application, error) {
 	application.Name = strings.TrimSpace(application.Name)
 	if application.Name == "" {
-		return Application{}, errors.New("应用名称不能为空")
+		return Application{}, errors.New("Application name is required")
 	}
 	if application.ID == "" {
 		id, err := newID("app")
@@ -876,7 +876,7 @@ func (s *Store) SaveApplication(ctx context.Context, application Application) (A
 		application.CreatedAt, application.UpdatedAt,
 	)
 	if err != nil {
-		return Application{}, fmt.Errorf("save application: %w", err)
+		return Application{}, fmt.Errorf("Save application: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, "UPDATE applications SET backup_location = ? WHERE id = ?", application.BackupLocation, application.ID); err != nil {
 		return Application{}, err
@@ -898,11 +898,11 @@ func (s *Store) DeleteApplication(ctx context.Context, id string) error {
 	defer tx.Rollback()
 	result, err := tx.ExecContext(ctx, `DELETE FROM applications WHERE id = ?`, id)
 	if err != nil {
-		return fmt.Errorf("delete application: %w", err)
+		return fmt.Errorf("Delete application: %w", err)
 	}
 	count, err := result.RowsAffected()
 	if err != nil {
-		return fmt.Errorf("check application deletion: %w", err)
+		return fmt.Errorf("Check application deletion: %w", err)
 	}
 	if count == 0 {
 		return ErrNotFound
@@ -912,7 +912,7 @@ func (s *Store) DeleteApplication(ctx context.Context, id string) error {
 
 func (s *Store) CreateBackup(ctx context.Context, kind string) (Backup, error) {
 	if kind != "daily" && kind != "manual" {
-		return Backup{}, errors.New("unsupported backup type")
+		return Backup{}, errors.New("Unsupported backup type")
 	}
 	if kind == "daily" {
 		prefix := "daily-" + time.Now().UTC().Format("20060102")
@@ -930,7 +930,7 @@ func (s *Store) CreateBackup(ctx context.Context, kind string) (Backup, error) {
 	}
 	var nonce [4]byte
 	if _, err := rand.Read(nonce[:]); err != nil {
-		return Backup{}, fmt.Errorf("create backup name: %w", err)
+		return Backup{}, fmt.Errorf("Create backup name: %w", err)
 	}
 	stamp := time.Now().UTC().Format("20060102-150405")
 	name := fmt.Sprintf("%s-%s-%x.sqlite", kind, stamp, nonce[:])
@@ -939,19 +939,19 @@ func (s *Store) CreateBackup(ctx context.Context, kind string) (Backup, error) {
 	_ = os.Remove(temporaryPath)
 	quotedPath := strings.ReplaceAll(filepath.ToSlash(temporaryPath), "'", "''")
 	if _, err := s.DB.ExecContext(ctx, "VACUUM INTO '"+quotedPath+"'"); err != nil {
-		return Backup{}, fmt.Errorf("create consistent SQLite backup: %w", err)
+		return Backup{}, fmt.Errorf("Create consistent SQLite backup: %w", err)
 	}
 	if err := checkSQLiteFile(ctx, temporaryPath); err != nil {
 		_ = os.Remove(temporaryPath)
-		return Backup{}, fmt.Errorf("verify new SQLite backup: %w", err)
+		return Backup{}, fmt.Errorf("Verify new SQLite backup: %w", err)
 	}
 	if err := os.Rename(temporaryPath, finalPath); err != nil {
 		_ = os.Remove(temporaryPath)
-		return Backup{}, fmt.Errorf("publish SQLite backup: %w", err)
+		return Backup{}, fmt.Errorf("Publish SQLite backup: %w", err)
 	}
 	if kind == "daily" {
 		if err := s.pruneDailyBackups(14); err != nil {
-			return Backup{}, fmt.Errorf("prune old daily backups: %w", err)
+			return Backup{}, fmt.Errorf("Prune old daily backups: %w", err)
 		}
 	}
 	return backupMetadata(finalPath, kind)
@@ -983,7 +983,7 @@ func (s *Store) pruneDailyBackups(keep int) error {
 func (s *Store) ListBackups() ([]Backup, error) {
 	entries, err := os.ReadDir(s.BackupDir)
 	if err != nil {
-		return nil, fmt.Errorf("list backups: %w", err)
+		return nil, fmt.Errorf("List backups: %w", err)
 	}
 	backups := make([]Backup, 0)
 	for _, entry := range entries {
@@ -1048,9 +1048,9 @@ func checkSQLiteFile(ctx context.Context, path string) error {
 		return err
 	}
 	if version != schemaVersion {
-		return fmt.Errorf("backup schema version %d is unsupported", version)
+		return fmt.Errorf("Backup schema version %d is unsupported", version)
 	}
 	return nil
 }
 
-var ErrNotFound = errors.New("record not found")
+var ErrNotFound = errors.New("Record not found")

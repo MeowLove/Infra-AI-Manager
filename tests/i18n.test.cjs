@@ -9,16 +9,36 @@ function runtime() {
     "const localeCatalog = " + fs.readFileSync(path.join(__dirname, "../cmd/infra-ai-manager/web/locales.json"), "utf8") + ";\n"
     + fs.readFileSync(path.join(__dirname, "../cmd/infra-ai-manager/web/i18n.js"), "utf8");
   const context = vm.createContext({ document: { cookie: "" } });
-  vm.runInContext(`${source}\nconst state = { locale: "en" };\nglobalThis.i18nTest = {\n  catalog: localeCatalog,\n  document,\n  normalizeLocale,\n  translateMessage,\n  translateError,\n  localizeValidation,\n  setLocale(locale) { state.locale = locale; },\n};`, context);
+  vm.runInContext(`${source}\nconst state = { locale: "en" };\nglobalThis.i18nTest = {\n  catalog: localeCatalog,\n  document,\n  localeOptions,\n  normalizeLocale,\n  translateMessage,\n  translateError,\n  localizeValidation,\n  setLocale(locale) { state.locale = locale; },\n};`, context);
   return context.i18nTest;
 }
 
-test("all popup message resources have English and Russian translations", () => {
+test("all popup message resources have Chinese and Russian translations", () => {
   const i18n = runtime();
-  for (const key of ["编辑服务器", "保存服务器", "访问方式", "生成临时授权", "确认撤销", "预览结果", "确认导入", "放弃未保存的更改吗？已填写的内容将会丢失。"]) {
-    assert.notEqual(i18n.catalog.en[key], "", key);
-    assert.notEqual(i18n.catalog.ru[key], "", key);
+  for (const key of ["Edit server", "Save server", "Access method", "Generate temporary authorization", "Confirm revoke", "Preview", "Confirm import", "Discard unsaved changes? Your entered changes will be lost."]) {
+    for (const locale of ["en", "zh-Hans", "ru"]) assert.ok(i18n.catalog[locale][key]?.trim(), `${locale}: ${key}`);
   }
+});
+
+test("English source messages define the catalog and language order", () => {
+  const { catalog, localeOptions } = runtime();
+  assert.deepEqual(Array.from(localeOptions, locale => locale.code), ["en", "zh-Hans", "ru"]);
+  assert.deepEqual(Array.from(localeOptions, locale => locale.label), ["English", "中文", "Русский"]);
+  for (const [key, value] of Object.entries(catalog.en)) {
+    assert.equal(key, value);
+    assert.doesNotMatch(key, /\p{Script=Han}|\p{Script=Cyrillic}/u);
+  }
+  const html = fs.readFileSync(path.join(__dirname, "../cmd/infra-ai-manager/web/index.html"), "utf8");
+  assert.doesNotMatch(html, /\p{Script=Han}|\p{Script=Cyrillic}/u);
+});
+
+test("missing extension translations fall back to English source messages", () => {
+  const i18n = runtime();
+  delete i18n.catalog["zh-Hans"]["Edit server"];
+  delete i18n.catalog["zh-Hans"]["Unknown argument {0}"];
+  i18n.setLocale("zh-Hans");
+  assert.equal(i18n.translateMessage("Edit server"), "Edit server");
+  assert.equal(i18n.translateError('Unknown argument "示例"'), 'Unknown argument "示例"');
 });
 
 test("all supported catalogs have identical keys and placeholders", () => {
@@ -56,10 +76,6 @@ test("application-owned GUI and native error messages have translations", () => 
         let index = 0;
         const key = JSON.parse(`"${match[1]}"`).replace(/%[-+#.\d]*[a-zA-Z]/g, () => `{${index++}}`);
         if (internalMessages.has(key)) continue;
-        if (key === "未找到{0}表头行") {
-          for (const sheet of ["服务器", "应用"]) assert.ok(Object.hasOwn(catalog.en, key.replace("{0}", sheet)));
-          continue;
-        }
         assert.ok(Object.hasOwn(catalog.en, key), `${file}: ${key}`);
       }
     }
@@ -69,11 +85,11 @@ test("application-owned GUI and native error messages have translations", () => 
 test("error templates translate application text and preserve diagnostic parameters", () => {
   const i18n = runtime();
   i18n.setLocale("zh-Hans");
-  assert.equal(i18n.translateError("open read-only SQLite database: C:\\demo\\servers.sqlite"), "以只读方式打开 SQLite 数据库: C:\\demo\\servers.sqlite");
+  assert.equal(i18n.translateError("Open read-only SQLite database: C:\\demo\\servers.sqlite"), "以只读方式打开 SQLite 数据库: C:\\demo\\servers.sqlite");
   i18n.setLocale("ru");
-  assert.equal(i18n.translateError("invalid config.json: unexpected EOF"), "Недопустимый config.json: unexpected EOF");
+  assert.equal(i18n.translateError("Invalid config.json: unexpected EOF"), "Недопустимый config.json: unexpected EOF");
   i18n.setLocale("en");
-  assert.equal(i18n.translateError('未知参数 "-unknown"'), 'Unknown argument "-unknown"');
+  assert.equal(i18n.translateError('Unknown argument "-unknown"'), 'Unknown argument "-unknown"');
 });
 
 test("validation feedback follows the selected locale", () => {
@@ -82,7 +98,7 @@ test("validation feedback follows the selected locale", () => {
   for (const locale of ["en", "zh-Hans", "ru"]) {
     i18n.setLocale(locale);
     i18n.localizeValidation(control);
-    assert.equal(control.message, i18n.catalog[locale]["必填字段不能为空"]);
+    assert.equal(control.message, i18n.catalog[locale]["Complete this required field."]);
   }
 });
 
@@ -92,16 +108,16 @@ test("workspace descriptions preserve user text that matches a translation key",
   const app = fs.readFileSync(path.join(__dirname, "../cmd/infra-ai-manager/web/app.js"), "utf8").replace("startApplication();", "");
   const view = { innerHTML: "" };
   const element = { addEventListener() {}, querySelectorAll() { return []; } };
-  const workspace = { id: "company", key: "extra:company", description: "服务器", data_dir: "C:\\demo", mcp_name: "infra-ai-manager-company" };
+  const workspace = { id: "company", key: "extra:company", description: "Servers", data_dir: "C:\\demo", mcp_name: "infra-ai-manager-company" };
   const context = vm.createContext({
     document: { querySelector(selector) { return selector === "#view" ? view : element; }, querySelectorAll() { return []; } },
     Headers,
     fetch: async () => ({ ok: true, json: async () => ({ current: workspace, workspaces: [workspace], codex_config: "# demo", config_path: "C:\\demo\\config.json" }) }),
   });
-  vm.runInContext(`const localeCatalog = ${catalog};\n${i18n}\n${app}\nstate.section = "workspaces";`, context);
+  vm.runInContext(`const localeCatalog = ${catalog};\n${i18n}\n${app}\nstate.section = "workspaces"; state.locale = "zh-Hans";`, context);
   await context.renderWorkspaces();
-  assert.match(view.innerHTML, /<p class="workspace-purpose">服务器<\/p>/);
-  assert.doesNotMatch(view.innerHTML, /<p class="workspace-purpose">Servers<\/p>/);
+  assert.match(view.innerHTML, /<p class="workspace-purpose">Servers<\/p>/);
+  assert.doesNotMatch(view.innerHTML, /<p class="workspace-purpose">服务器<\/p>/);
 });
 
 test("workspace headers retain authored descriptions and clear them when switching to an empty description", async () => {
@@ -141,9 +157,9 @@ test("startup reminders load after the configured language", () => {
 test("popup messages switch with the selected locale", () => {
   const i18n = runtime();
   i18n.setLocale("en");
-  assert.equal(i18n.translateMessage("编辑服务器"), "Edit server");
+  assert.equal(i18n.translateMessage("Edit server"), "Edit server");
   i18n.setLocale("ru");
-  assert.equal(i18n.translateMessage("编辑服务器"), "Изменить сервер");
+  assert.equal(i18n.translateMessage("Edit server"), "Изменить сервер");
 });
 
 test("configuration language accepts supported values and defaults to English independently of cookies", () => {
@@ -154,5 +170,5 @@ test("configuration language accepts supported values and defaults to English in
   assert.equal(i18n.normalizeLocale("ru"), "ru");
   i18n.document.cookie = "infra-ai-manager-locale=fr";
   assert.equal(i18n.normalizeLocale("fr"), "en");
-  assert.equal(i18n.translateMessage("编辑服务器"), "Edit server");
+  assert.equal(i18n.translateMessage("Edit server"), "Edit server");
 });

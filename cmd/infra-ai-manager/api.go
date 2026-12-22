@@ -134,13 +134,13 @@ func (a *appServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (a *appServer) handleWebView2Storage(w http.ResponseWriter, r *http.Request) {
 	storage, err := inspectWebView2Storage(r.Context(), a.profileDataDir)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "读取 WebView2 存储占用失败，请稍后重试")
+		writeError(w, http.StatusInternalServerError, "Failed to inspect WebView2 storage. Try again later.")
 		return
 	}
 	if r.Method == http.MethodPost {
 		storage.ReminderDue, err = a.store.claimWebView2StorageReminder(r.Context(), storage.Bytes, time.Now())
 		if err != nil {
-			writeError(w, http.StatusInternalServerError, "保存 WebView2 提醒状态失败，请稍后重试")
+			writeError(w, http.StatusInternalServerError, "Failed to save the WebView2 reminder state. Try again later.")
 			return
 		}
 	}
@@ -150,12 +150,12 @@ func (a *appServer) handleWebView2Storage(w http.ResponseWriter, r *http.Request
 func (a *appServer) handleMCPAuthorization(w http.ResponseWriter, r *http.Request) {
 	var selection mcpAuthorizationSelection
 	if err := decodeJSON(r, &selection); err != nil {
-		writeError(w, http.StatusBadRequest, "授权范围格式无效")
+		writeError(w, http.StatusBadRequest, "Invalid authorization scope format")
 		return
 	}
 	secret := make([]byte, 6)
 	if _, err := rand.Read(secret); err != nil {
-		writeError(w, http.StatusInternalServerError, "生成授权码失败")
+		writeError(w, http.StatusInternalServerError, "Failed to generate authorization code")
 		return
 	}
 	code := hex.EncodeToString(secret)
@@ -163,11 +163,11 @@ func (a *appServer) handleMCPAuthorization(w http.ResponseWriter, r *http.Reques
 	authorization, err := a.store.createMCPAuthorization(r.Context(), hex.EncodeToString(hash[:]), time.Now(), selection)
 	if err != nil {
 		if errors.Is(err, errEmptyMCPAuthorizationScope) {
-			writeError(w, http.StatusBadRequest, "请至少选择一台服务器或一个应用")
+			writeError(w, http.StatusBadRequest, "Select at least one server or application.")
 			return
 		}
 		if errors.Is(err, errInvalidMCPAuthorizationDuration) {
-			writeError(w, http.StatusBadRequest, "授权时长须为 10–720 的整数分钟")
+			writeError(w, http.StatusBadRequest, "Authorization duration must be an integer from 10 to 720 minutes.")
 			return
 		}
 		writeStoreError(w, err)
@@ -224,12 +224,12 @@ func (a *appServer) localOnly(next http.Handler) http.Handler {
 		remoteHost, _, err := net.SplitHostPort(r.RemoteAddr)
 		remoteIP := net.ParseIP(remoteHost)
 		if err != nil || remoteIP == nil || !remoteIP.IsLoopback() || !allowedLocalHost(r.Host) {
-			http.Error(w, "本机服务只接受回环连接", http.StatusForbidden)
+			http.Error(w, "The local service only accepts loopback connections", http.StatusForbidden)
 			return
 		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions {
 			if origin := r.Header.Get("Origin"); origin != "" && !sameOrigin(origin, r.Host) {
-				http.Error(w, "请求来源不匹配", http.StatusForbidden)
+				http.Error(w, "Request origin does not match", http.StatusForbidden)
 				return
 			}
 		}
@@ -285,11 +285,11 @@ func (a *appServer) handleAsset(w http.ResponseWriter, r *http.Request) {
 
 func (a *appServer) handleHealth(w http.ResponseWriter, r *http.Request) {
 	if err := a.store.DB.PingContext(r.Context()); err != nil {
-		writeError(w, http.StatusServiceUnavailable, "SQLite 无法连接")
+		writeError(w, http.StatusServiceUnavailable, "Cannot connect to SQLite")
 		return
 	}
 	if err := integrityCheck(r.Context(), a.store.DB); err != nil {
-		writeError(w, http.StatusServiceUnavailable, "SQLite 完整性检查失败")
+		writeError(w, http.StatusServiceUnavailable, "SQLite integrity check failed")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
@@ -307,7 +307,7 @@ func (a *appServer) handleSummary(w http.ResponseWriter, r *http.Request) {
 	}
 	backups, err := a.store.ListBackups()
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "读取备份信息失败")
+		writeError(w, http.StatusInternalServerError, "Failed to read backup information")
 		return
 	}
 	var latestBackup *Backup
@@ -348,7 +348,7 @@ func (a *appServer) handleListServers(w http.ResponseWriter, r *http.Request) {
 func (a *appServer) handleCreateServer(w http.ResponseWriter, r *http.Request) {
 	var server Server
 	if err := decodeJSON(r, &server); err != nil {
-		writeError(w, http.StatusBadRequest, "服务器资料格式无效")
+		writeError(w, http.StatusBadRequest, "Invalid server data")
 		return
 	}
 	server.ID = ""
@@ -375,7 +375,7 @@ func (a *appServer) handleGetServer(w http.ResponseWriter, r *http.Request) {
 func (a *appServer) handleUpdateServer(w http.ResponseWriter, r *http.Request) {
 	var server Server
 	if err := decodeJSON(r, &server); err != nil {
-		writeError(w, http.StatusBadRequest, "服务器资料格式无效")
+		writeError(w, http.StatusBadRequest, "Invalid server data")
 		return
 	}
 	id := r.PathValue("id")
@@ -394,7 +394,7 @@ func (a *appServer) handleUpdateServer(w http.ResponseWriter, r *http.Request) {
 
 func (a *appServer) handleDeleteServer(w http.ResponseWriter, r *http.Request) {
 	if _, err := a.store.CreateBackup(r.Context(), "manual"); err != nil {
-		writeError(w, http.StatusInternalServerError, "删除前备份失败，未删除服务器")
+		writeError(w, http.StatusInternalServerError, "Pre-delete backup failed. The server was not deleted.")
 		return
 	}
 	if err := a.store.DeleteServer(r.Context(), r.PathValue("id")); err != nil {
@@ -416,7 +416,7 @@ func (a *appServer) handleListAccessMethods(w http.ResponseWriter, r *http.Reque
 func (a *appServer) handleCreateAccessMethod(w http.ResponseWriter, r *http.Request) {
 	var method ServerAccessMethod
 	if err := decodeJSON(r, &method); err != nil {
-		writeError(w, http.StatusBadRequest, "访问方式资料格式无效")
+		writeError(w, http.StatusBadRequest, "Invalid access method data")
 		return
 	}
 	method.ID = ""
@@ -432,7 +432,7 @@ func (a *appServer) handleCreateAccessMethod(w http.ResponseWriter, r *http.Requ
 func (a *appServer) handleUpdateAccessMethod(w http.ResponseWriter, r *http.Request) {
 	var method ServerAccessMethod
 	if err := decodeJSON(r, &method); err != nil {
-		writeError(w, http.StatusBadRequest, "访问方式资料格式无效")
+		writeError(w, http.StatusBadRequest, "Invalid access method data")
 		return
 	}
 	method.ID = r.PathValue("methodID")
@@ -447,7 +447,7 @@ func (a *appServer) handleUpdateAccessMethod(w http.ResponseWriter, r *http.Requ
 
 func (a *appServer) handleDeleteAccessMethod(w http.ResponseWriter, r *http.Request) {
 	if _, err := a.store.CreateBackup(r.Context(), "manual"); err != nil {
-		writeError(w, http.StatusInternalServerError, "删除前备份失败，未删除访问方式")
+		writeError(w, http.StatusInternalServerError, "Pre-delete backup failed. The access method was not deleted.")
 		return
 	}
 	if err := a.store.DeleteServerAccessMethod(r.Context(), r.PathValue("id"), r.PathValue("methodID")); err != nil {
@@ -472,7 +472,7 @@ func (a *appServer) handleListApplications(w http.ResponseWriter, r *http.Reques
 func (a *appServer) handleCreateApplication(w http.ResponseWriter, r *http.Request) {
 	var application Application
 	if err := decodeJSON(r, &application); err != nil {
-		writeError(w, http.StatusBadRequest, "应用资料格式无效")
+		writeError(w, http.StatusBadRequest, "Invalid application data")
 		return
 	}
 	application.ID = ""
@@ -496,7 +496,7 @@ func (a *appServer) handleGetApplication(w http.ResponseWriter, r *http.Request)
 func (a *appServer) handleUpdateApplication(w http.ResponseWriter, r *http.Request) {
 	var application Application
 	if err := decodeJSON(r, &application); err != nil {
-		writeError(w, http.StatusBadRequest, "应用资料格式无效")
+		writeError(w, http.StatusBadRequest, "Invalid application data")
 		return
 	}
 	id := r.PathValue("id")
@@ -515,7 +515,7 @@ func (a *appServer) handleUpdateApplication(w http.ResponseWriter, r *http.Reque
 
 func (a *appServer) handleDeleteApplication(w http.ResponseWriter, r *http.Request) {
 	if _, err := a.store.CreateBackup(r.Context(), "manual"); err != nil {
-		writeError(w, http.StatusInternalServerError, "删除前备份失败，未删除应用")
+		writeError(w, http.StatusInternalServerError, "Pre-delete backup failed. The application was not deleted.")
 		return
 	}
 	if err := a.store.DeleteApplication(r.Context(), r.PathValue("id")); err != nil {
@@ -528,7 +528,7 @@ func (a *appServer) handleDeleteApplication(w http.ResponseWriter, r *http.Reque
 func (a *appServer) handleListBackups(w http.ResponseWriter, r *http.Request) {
 	backups, err := a.store.ListBackups()
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "读取备份清单失败")
+		writeError(w, http.StatusInternalServerError, "Failed to read the backup list")
 		return
 	}
 	writeJSON(w, http.StatusOK, backups)
@@ -537,7 +537,7 @@ func (a *appServer) handleListBackups(w http.ResponseWriter, r *http.Request) {
 func (a *appServer) handleCreateBackup(w http.ResponseWriter, r *http.Request) {
 	backup, err := a.store.CreateBackup(r.Context(), "manual")
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "创建并校验备份失败")
+		writeError(w, http.StatusInternalServerError, "Failed to create and verify the backup")
 		return
 	}
 	writeJSON(w, http.StatusCreated, backup)
@@ -563,33 +563,33 @@ func (a *appServer) handleDownloadBackup(w http.ResponseWriter, r *http.Request)
 func (a *appServer) handleImportPreview(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 25*1024*1024)
 	if err := r.ParseMultipartForm(25 * 1024 * 1024); err != nil {
-		writeError(w, http.StatusBadRequest, "上传文件超过 25 MB 或表单格式无效")
+		writeError(w, http.StatusBadRequest, "The uploaded file exceeds 25 MB or the form is invalid")
 		return
 	}
 	file, header, err := r.FormFile("workbook")
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "请选择 .xlsx 工作簿")
+		writeError(w, http.StatusBadRequest, "Select an .xlsx workbook")
 		return
 	}
 	defer file.Close()
 	if !strings.EqualFold(filepath.Ext(header.Filename), ".xlsx") {
-		writeError(w, http.StatusBadRequest, "目前只支持 .xlsx 工作簿")
+		writeError(w, http.StatusBadRequest, "Only .xlsx workbooks are supported")
 		return
 	}
 	temporaryFile, err := os.CreateTemp(a.store.DataDir, ".import-*.xlsx")
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "创建导入暂存文件失败")
+		writeError(w, http.StatusInternalServerError, "Failed to create the import staging file")
 		return
 	}
 	temporaryPath := temporaryFile.Name()
 	defer os.Remove(temporaryPath)
 	if _, err := io.Copy(temporaryFile, file); err != nil {
 		temporaryFile.Close()
-		writeError(w, http.StatusBadRequest, "读取工作簿失败")
+		writeError(w, http.StatusBadRequest, "Failed to read the workbook")
 		return
 	}
 	if err := temporaryFile.Close(); err != nil {
-		writeError(w, http.StatusInternalServerError, "保存导入暂存文件失败")
+		writeError(w, http.StatusInternalServerError, "Failed to save the import staging file")
 		return
 	}
 	bundle, err := readWorkbook(temporaryPath)
@@ -599,7 +599,7 @@ func (a *appServer) handleImportPreview(w http.ResponseWriter, r *http.Request) 
 	}
 	tokenBytes := make([]byte, 24)
 	if _, err := rand.Read(tokenBytes); err != nil {
-		writeError(w, http.StatusInternalServerError, "创建导入确认标识失败")
+		writeError(w, http.StatusInternalServerError, "Failed to create the import confirmation token")
 		return
 	}
 	token := hex.EncodeToString(tokenBytes)
@@ -621,8 +621,8 @@ func (a *appServer) handleImportPreview(w http.ResponseWriter, r *http.Request) 
 	}
 	warnings := append([]string(nil), bundle.Warnings...)
 	warnings = append(warnings,
-		"导入只新增当前数据库中不存在的 ID，重复 ID 会跳过。",
-		"工作簿中的 AI 临时测试密码不会导入。",
+		"The program generates IDs for imported records and remaps their relationships.",
+		"AI temporary test passwords in the workbook will not be imported.",
 	)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"token": token, "servers": serverPreview, "applications": applicationPreview,
@@ -635,7 +635,7 @@ func (a *appServer) handleImportCommit(w http.ResponseWriter, r *http.Request) {
 		Token string `json:"token"`
 	}
 	if err := decodeJSON(r, &request); err != nil || strings.TrimSpace(request.Token) == "" {
-		writeError(w, http.StatusBadRequest, "导入确认标识无效")
+		writeError(w, http.StatusBadRequest, "Invalid import confirmation token")
 		return
 	}
 	a.pendingMu.Lock()
@@ -643,7 +643,7 @@ func (a *appServer) handleImportCommit(w http.ResponseWriter, r *http.Request) {
 	delete(a.pendingImports, request.Token)
 	a.pendingMu.Unlock()
 	if !exists || time.Now().After(pending.expiresAt) {
-		writeError(w, http.StatusGone, "导入预览已过期，请重新选择工作簿")
+		writeError(w, http.StatusGone, "The import preview expired. Select the workbook again.")
 		return
 	}
 	result, err := a.store.CommitImport(r.Context(), pending.bundle)
@@ -684,16 +684,16 @@ func writeError(w http.ResponseWriter, status int, message string) {
 func writeStoreError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, ErrNotFound):
-		writeError(w, http.StatusNotFound, "找不到对应记录")
+		writeError(w, http.StatusNotFound, "Record not found")
 	case errors.Is(err, errRecordLocked), errors.Is(err, errWriterLost):
 		writeError(w, http.StatusConflict, err.Error())
 	case errors.Is(err, errInvalidEnvironment), errors.Is(err, errResourceLimit), errors.Is(err, errInvalidTag), errors.Is(err, errInvalidReference):
 		writeError(w, http.StatusBadRequest, err.Error())
 	case strings.Contains(err.Error(), "FOREIGN KEY constraint failed"):
-		writeError(w, http.StatusConflict, "该记录仍被其他资产引用，请先调整关联")
-	case strings.Contains(err.Error(), "服务器名称不能为空"), strings.Contains(err.Error(), "至少填写一个服务器名称"), strings.Contains(err.Error(), "应用名称不能为空"), strings.Contains(err.Error(), "访问方式协议不能为空"), strings.Contains(err.Error(), "访问方式认证方式无效"):
+		writeError(w, http.StatusConflict, "Other assets reference this record. Update those links first.")
+	case strings.Contains(err.Error(), "Both English and Chinese server names are required"), strings.Contains(err.Error(), "Application name is required"), strings.Contains(err.Error(), "Access method protocol is required"), strings.Contains(err.Error(), "Invalid access method authentication mode"):
 		writeError(w, http.StatusBadRequest, err.Error())
 	default:
-		writeError(w, http.StatusInternalServerError, "保存失败，请检查资料和数据库状态")
+		writeError(w, http.StatusInternalServerError, "Save failed. Check the record and database state.")
 	}
 }

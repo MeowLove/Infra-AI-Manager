@@ -65,7 +65,7 @@ async function request(path, options = {}) {
   if (response.status === 204) return null;
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const error = new Error(translateError(payload.error || `请求失败（${response.status}）`));
+    const error = new Error(translateError(payload.error || translateMessage("Request failed ({0})", response.status)));
     error.status = response.status;
     throw error;
   }
@@ -108,11 +108,11 @@ async function refreshSummary() {
     document.querySelector("#application-count").textContent = summary.applications;
     document.querySelector("#backup-summary").textContent = summary.latest_backup
       ? `${formatDate(summary.latest_backup.created_at)} · ${formatBytes(summary.latest_backup.size)}`
-      : translateMessage("尚无备份");
-    document.querySelector("#connection-state").textContent = translateMessage("本机服务已连接");
+      : translateMessage("No backups yet");
+    document.querySelector("#connection-state").textContent = translateMessage("Local service connected");
     document.querySelector("#connection-dot").classList.add("is-online");
   } catch (error) {
-    document.querySelector("#connection-state").textContent = translateMessage("连接失败");
+    document.querySelector("#connection-state").textContent = translateMessage("Connection failed");
     document.querySelector("#connection-dot").classList.remove("is-online");
     notify(error.message, true);
   }
@@ -134,11 +134,11 @@ function setSection(section) {
     button.ariaCurrent = button.dataset.section === section ? "page" : "false";
   });
   const titles = {
-    servers: [translateMessage("服务器"), translateMessage("新增服务器")],
-    applications: [translateMessage("应用"), translateMessage("新增应用")],
-    "ai-authorization": [translateMessage("AI 授权"), translateMessage("生成授权码")],
-    backups: [translateMessage("备份/恢复"), translateMessage("立即备份")],
-    workspaces: [translateMessage("工作区"), ""],
+    servers: [translateMessage("Servers"), translateMessage("Add server")],
+    applications: [translateMessage("Applications"), translateMessage("Add application")],
+    "ai-authorization": [translateMessage("AI authorization"), translateMessage("Generate code")],
+    backups: [translateMessage("Backup / restore"), translateMessage("Back up now")],
+    workspaces: [translateMessage("Workspaces"), ""],
   };
   document.querySelector("#page-title").textContent = titles[section][0];
   const primaryAction = document.querySelector("#primary-action");
@@ -146,11 +146,11 @@ function setSection(section) {
   primaryAction.hidden = section === "ai-authorization" || section === "workspaces";
   document.querySelector("#summary-strip").hidden = section === "ai-authorization" || section === "workspaces";
   const descriptions = {
-    servers: translateMessage("集中管理服务器、连接方式与部署信息。"),
-    applications: translateMessage("关联基础设施，整理应用访问与部署信息。"),
-    "ai-authorization": translateMessage("选择资源，为当前 Agent 开放短时凭据访问。"),
-    backups: translateMessage("保存台账快照，管理数据恢复与本地存储。"),
-    workspaces: translateMessage("登记独立台账目录，打开工作区并配置 MCP。"),
+    servers: translateMessage("Manage servers, access methods, and deployment information."),
+    applications: translateMessage("Organize application access and deployment information with infrastructure links."),
+    "ai-authorization": translateMessage("Select resources to grant the current agent temporary credential access."),
+    backups: translateMessage("Save inventory snapshots and manage recovery and local storage."),
+    workspaces: translateMessage("Register independent inventory directories, open workspaces and configure MCP."),
   };
   document.querySelector("#page-description").textContent = descriptions[section];
   renderSection();
@@ -161,8 +161,8 @@ async function checkWebView2StorageReminder() {
     const storage = await request("/api/webview2/storage-reminder", { method: "POST" });
     if (!storage.reminder_due) return;
     const reminder = document.querySelector("#storage-reminder");
-    reminder.innerHTML = `<p>${translateMessage("WebView2 存储已占用 {0} MiB，超过 500 MiB，建议检查并按需清理。相同提醒至少间隔 30 天。").replace("{0}", (storage.bytes / (1024 * 1024)).toFixed(1))}</p>
-      <div class="storage-reminder-actions"><button class="button button-secondary" type="button" data-storage-details>${translateMessage("查看存储与清理指引")}</button><button class="text-button" type="button" data-dismiss-storage>${translateMessage("暂时忽略")}</button></div>`;
+    reminder.innerHTML = `<p>${translateMessage("WebView2 storage uses {0} MiB, exceeds 500 MiB, and should be reviewed and cleaned when needed. The same reminder appears at most every 30 days.").replace("{0}", (storage.bytes / (1024 * 1024)).toFixed(1))}</p>
+      <div class="storage-reminder-actions"><button class="button button-secondary" type="button" data-storage-details>${translateMessage("View storage and cleanup guidance")}</button><button class="text-button" type="button" data-dismiss-storage>${translateMessage("Dismiss for now")}</button></div>`;
     reminder.hidden = false;
     reminder.querySelector("[data-storage-details]").addEventListener("click", () => {
       setSection("backups");
@@ -170,7 +170,7 @@ async function checkWebView2StorageReminder() {
     });
     reminder.querySelector("[data-dismiss-storage]").addEventListener("click", () => { reminder.hidden = true; });
   } catch (error) {
-    console.warn(translateMessage("WebView2 存储提醒检查失败"), error.message);
+    console.warn(translateMessage("WebView2 storage reminder check failed"), error.message);
   }
 }
 
@@ -182,26 +182,26 @@ async function renderSection() {
     if (state.section === "ai-authorization") await renderAIAuthorization();
     if (state.section === "backups") await renderBackups();
   } catch (error) {
-    view.innerHTML = `<div class="empty-state"><strong>${htmlMessage("读取失败")}</strong><p>${escapeHTML(error.message)}</p></div>`;
+    view.innerHTML = `<div class="empty-state"><strong>${htmlMessage("Read failed")}</strong><p>${escapeHTML(error.message)}</p></div>`;
   }
 }
 
 const inventoryListConfig = {
   servers: {
-    filters: [["status", "状态"], ["environment", "环境"], ["tags", "标签"], ["type", "类型"], ["provider", "服务商"], ["region", "地区 / 机房"], ["rack_position", "机柜位置"]],
-    sorts: [["name_en", "英文名称"], ["name_zh", "中文名称"], ["status", "状态"], ["type", "类型"], ["provider", "服务商"], ["region", "地区 / 机房"], ["rack_position", "机柜位置"], ["operating_system", "操作系统"], ["updated_at", "最近更新"]],
-    searchFields: { name_en: "英文名称", name_zh: "中文名称", id: "ID", purpose: "用途", provider: "服务商", region: "地区 / 机房", rack_position: "机柜位置", serial_number: "序列号", mac_address: "MAC 地址", purchase_warranty_info: "采购与保修", public_ipv4: "公网 IPv4", public_ipv6: "公网 IPv6", private_ip: "内网 IP", status: "状态", type: "类型", operating_system: "系统", os_version: "系统版本", owner: "负责人" },
-    placeholder: "名称、IP、序列号、MAC、位置或用途",
-    emptyTitle: "暂无服务器",
-    emptyHint: "导入现有 Excel 台账，或新增第一台服务器。",
+    filters: [["status", "Status"], ["environment", "Environment"], ["tags", "Tags"], ["type", "Type"], ["provider", "Provider"], ["region", "Region / facility"], ["rack_position", "Rack position"]],
+    sorts: [["name_en", "English name"], ["name_zh", "Chinese name"], ["status", "Status"], ["type", "Type"], ["provider", "Provider"], ["region", "Region / facility"], ["rack_position", "Rack position"], ["operating_system", "Operating system"], ["updated_at", "Last updated"]],
+    searchFields: { name_en: "English name", name_zh: "Chinese name", id: "ID", purpose: "Purpose", provider: "Provider", region: "Region / facility", rack_position: "Rack position", serial_number: "Serial number", mac_address: "MAC address", purchase_warranty_info: "Purchase and warranty", public_ipv4: "Public IPv4", public_ipv6: "Public IPv6", private_ip: "Private IP", status: "Status", type: "Type", operating_system: "System", os_version: "System version", owner: "Owner" },
+    placeholder: "Name, IP, serial number, MAC, location, or purpose",
+    emptyTitle: "No servers",
+    emptyHint: "Import an existing Excel inventory or add the first server.",
   },
   applications: {
-    filters: [["status", "状态"], ["environment", "环境"], ["tags", "标签"], ["server_id", "所属服务器"], ["deployment_mode", "部署方式"]],
-    sorts: [["name", "应用名称"], ["status", "状态"], ["server_name_en", "服务器英文名"], ["server_name_zh", "服务器中文名"], ["deployment_mode", "部署方式"], ["updated_at", "最近更新"]],
-    searchFields: { name: "应用名称", id: "ID", purpose: "用途", url: "访问地址", port: "端口", server_id: "所属服务器 ID", server_name_en: "服务器英文名", server_name_zh: "服务器中文名", status: "状态", deployment_mode: "部署方式", platform: "平台 / 镜像版本" },
-    placeholder: "名称、用途、地址、端口或服务器",
-    emptyTitle: "暂无应用",
-    emptyHint: "可以新增应用并关联服务器。",
+    filters: [["status", "Status"], ["environment", "Environment"], ["tags", "Tags"], ["server_id", "Server"], ["deployment_mode", "Deployment mode"]],
+    sorts: [["name", "Application name"], ["status", "Status"], ["server_name_en", "Server English name"], ["server_name_zh", "Server Chinese name"], ["deployment_mode", "Deployment mode"], ["updated_at", "Last updated"]],
+    searchFields: { name: "Application name", id: "ID", purpose: "Purpose", url: "Access address", port: "Port", server_id: "Server ID", server_name_en: "Server English name", server_name_zh: "Server Chinese name", status: "Status", deployment_mode: "Deployment mode", platform: "Platform / image version" },
+    placeholder: "Name, purpose, address, port, or server",
+    emptyTitle: "No applications",
+    emptyHint: "Add an application and link it to a server.",
   },
 };
 
@@ -219,14 +219,14 @@ function defaultInventoryOptions(section) {
 function inventoryFilterChoices(records, field) {
   if (field === "tags") {
     return [...new Set(records.flatMap(record => record.tags?.length ? record.tags : [""]))]
-      .sort(inventoryCollator.compare).map(tag => [tag, tag || translateMessage("未填写")]);
+      .sort(inventoryCollator.compare).map(tag => [tag, tag || translateMessage("Not specified")]);
   }
   const choices = new Map();
   for (const record of records) {
     const value = String(record[field] ?? "");
     const label = field === "server_id"
-      ? (value ? `${record.server_name_en} / ${record.server_name_zh} (${value})` : translateMessage("未关联服务器"))
-      : (value ? inventoryValueLabel(field, value) : translateMessage("未填写"));
+      ? (value ? `${record.server_name_en} / ${record.server_name_zh} (${value})` : translateMessage("No linked server"))
+      : (value ? inventoryValueLabel(field, value) : translateMessage("Not specified"));
     choices.set(value, label);
   }
   return [...choices].sort(([left, leftLabel], [right, rightLabel]) => {
@@ -239,9 +239,9 @@ function inventorySortHeader(section, field, label, sortLabel = label) {
   sortLabel = translateMessage(sortLabel);
   const options = state.listOptions[section] ||= defaultInventoryOptions(section);
   const active = options.sort === field;
-  const directionLabel = options.direction === "desc" ? translateMessage("降序") : translateMessage("升序");
+  const directionLabel = options.direction === "desc" ? translateMessage("Descending") : translateMessage("Ascending");
   const indicator = active ? (options.direction === "desc" ? "↓" : "↑") : "↕";
-  return `<th aria-sort="${active ? (options.direction === "desc" ? "descending" : "ascending") : "none"}"><button class="inventory-sort-header" type="button" data-sort-field="${field}" data-sort-label="${htmlMessage("按{0}", sortLabel)}" aria-label="${htmlMessage("按{0}排序{1}", sortLabel, active ? translateMessage("，当前{0}", directionLabel) : "")}"><span>${htmlMessage(label)}</span><span class="sort-indicator" data-sort-indicator aria-hidden="true">${indicator}</span></button></th>`;
+  return `<th aria-sort="${active ? (options.direction === "desc" ? "descending" : "ascending") : "none"}"><button class="inventory-sort-header" type="button" data-sort-field="${field}" data-sort-label="${htmlMessage("By {0}", sortLabel)}" aria-label="${htmlMessage("Sort by {0}{1}", sortLabel, active ? translateMessage(", currently {0}", directionLabel) : "")}"><span>${htmlMessage(label)}</span><span class="sort-indicator" data-sort-indicator aria-hidden="true">${indicator}</span></button></th>`;
 }
 
 function renderInventoryControls(section, records) {
@@ -251,21 +251,21 @@ function renderInventoryControls(section, records) {
     const choices = inventoryFilterChoices(records, field);
     // Retain an active filter after its last matching record is edited or deleted.
     if (options[field] !== null && !choices.some(([value]) => value === options[field])) {
-      choices.push([options[field], options[field] || (field === "server_id" ? translateMessage("未关联服务器") : translateMessage("未填写"))]);
+      choices.push([options[field], options[field] || (field === "server_id" ? translateMessage("No linked server") : translateMessage("Not specified"))]);
     }
     return `<label class="filter-field"><span>${htmlMessage(label)}</span><select name="${field}">
-      <option value="">${htmlMessage("全部")}</option>${choices.map(([value, text]) => `<option value="${escapeHTML(JSON.stringify(value))}"${options[field] === value ? " selected" : ""}>${escapeHTML(text)}</option>`).join("")}
+      <option value="">${htmlMessage("All")}</option>${choices.map(([value, text]) => `<option value="${escapeHTML(JSON.stringify(value))}"${options[field] === value ? " selected" : ""}>${escapeHTML(text)}</option>`).join("")}
     </select></label>`;
   }).join("");
   const activeFilterCount = config.filters.filter(([field]) => options[field] !== null).length;
   const hasActiveOptions = Boolean(options.q || activeFilterCount || options.sort !== config.sorts[0][0] || options.direction !== "asc");
-  return `<form class="filter-bar inventory-controls" id="inventory-filter" aria-label="${htmlMessage("{0}筛选与排序", section === "servers" ? translateMessage("服务器") : translateMessage("应用"))}">
+  return `<form class="filter-bar inventory-controls" id="inventory-filter" aria-label="${htmlMessage("{0} filters and sorting", section === "servers" ? translateMessage("Servers") : translateMessage("Applications"))}">
     <div class="inventory-toolbar">
-      <label class="search-field"><span>${htmlMessage("搜索")}</span><input name="q" type="search" value="${escapeHTML(options.q)}" placeholder="${htmlMessage(config.placeholder)}" autocomplete="off"></label>
-      <button class="button button-secondary inventory-filter-toggle" type="button" data-toggle-filters aria-expanded="false" aria-controls="inventory-filters"><span>${htmlMessage("筛选")}</span><span class="filter-count" data-inventory-filter-count${activeFilterCount ? "" : " hidden"}>${activeFilterCount || ""}</span></button>
-      <label class="filter-field inventory-sort-field"><span>${htmlMessage("排序")}</span><select name="sort">${config.sorts.map(([field, label]) => `<option value="${field}"${options.sort === field ? " selected" : ""}>${htmlMessage(label)}</option>`).join("")}</select></label>
+      <label class="search-field"><span>${htmlMessage("Search")}</span><input name="q" type="search" value="${escapeHTML(options.q)}" placeholder="${htmlMessage(config.placeholder)}" autocomplete="off"></label>
+      <button class="button button-secondary inventory-filter-toggle" type="button" data-toggle-filters aria-expanded="false" aria-controls="inventory-filters"><span>${htmlMessage("Filter")}</span><span class="filter-count" data-inventory-filter-count${activeFilterCount ? "" : " hidden"}>${activeFilterCount || ""}</span></button>
+      <label class="filter-field inventory-sort-field"><span>${htmlMessage("Sort")}</span><select name="sort">${config.sorts.map(([field, label]) => `<option value="${field}"${options.sort === field ? " selected" : ""}>${htmlMessage(label)}</option>`).join("")}</select></label>
       <input type="hidden" name="direction" value="${options.direction}">
-      <button class="button button-secondary inventory-sort-direction" type="button" data-toggle-direction aria-label="${htmlMessage("切换为{0}", options.direction === "desc" ? translateMessage("升序") : translateMessage("降序"))}" title="${htmlMessage("当前{0}", options.direction === "desc" ? translateMessage("降序") : translateMessage("升序"))}">${options.direction === "desc" ? "↓" : "↑"}</button>
+      <button class="button button-secondary inventory-sort-direction" type="button" data-toggle-direction aria-label="${htmlMessage("Switch to {0}", options.direction === "desc" ? translateMessage("Ascending") : translateMessage("Descending"))}" title="${htmlMessage("Currently {0}", options.direction === "desc" ? translateMessage("Descending") : translateMessage("Ascending"))}">${options.direction === "desc" ? "↓" : "↑"}</button>
       <output id="inventory-count" role="status" aria-live="polite" aria-atomic="true"></output>
     </div>
     <div class="inventory-filter-panel" id="inventory-filters" data-inventory-filter-panel hidden>
@@ -285,10 +285,10 @@ function renderInventoryActiveFilters(section, records, options) {
   const chips = config.filters.filter(([field]) => options[field] !== null).map(([field, label]) => {
     const choice = inventoryFilterChoices(records, field).find(([value]) => value === options[field]);
     const value = choice?.[1] || options[field];
-    return `<button class="filter-chip" type="button" data-remove-filter="${field}" aria-label="${htmlMessage("移除{0}筛选：{1}", translateMessage(label), value)}"><span>${htmlMessage(label)}：${escapeHTML(value)}</span><span aria-hidden="true">×</span></button>`;
+    return `<button class="filter-chip" type="button" data-remove-filter="${field}" aria-label="${htmlMessage("Remove {0} filter: {1}", translateMessage(label), value)}"><span>${htmlMessage(label)}: ${escapeHTML(value)}</span><span aria-hidden="true">×</span></button>`;
   });
   if (!inventoryHasActiveOptions(section, options)) return "";
-  return `${chips.join("")}<button class="clear-inventory-filters" type="reset">${htmlMessage("清除全部")}</button>`;
+  return `${chips.join("")}<button class="clear-inventory-filters" type="reset">${htmlMessage("Clear all")}</button>`;
 }
 
 function selectInventoryRecords(section, records, options) {
@@ -321,11 +321,11 @@ function searchTerms(query) {
 
 function inventorySearchValues(section, record) {
   const values = Object.entries(inventoryListConfig[section].searchFields).map(([field, label]) => [label, String(record[field] ?? "")]);
-  values.push([translateMessage("环境"), record.environment || ""], [translateMessage("标签"), (record.tags || []).join(" ")]);
-  values.push([translateMessage("本地资料引用"), (record.references || []).map(reference => `${reference.label} ${reference.path}`).join(" ")]);
+  values.push([translateMessage("Environment"), record.environment || ""], [translateMessage("Tags"), (record.tags || []).join(" ")]);
+  values.push([translateMessage("Local references"), (record.references || []).map(reference => `${reference.label} ${reference.path}`).join(" ")]);
   if (section === "servers") {
     for (const method of record.access_methods || []) {
-      values.push([translateMessage("访问方式"), [method.protocol, method.auth_mode, method.host, method.port].join(" ")]);
+      values.push([translateMessage("Access method"), [method.protocol, method.auth_mode, method.host, method.port].join(" ")]);
     }
   }
   return values;
@@ -351,7 +351,7 @@ function inventoryMatchHint(section, record, terms, displayed) {
   if (!hiddenTerms.length) return "";
   const labels = new Set(inventorySearchValues(section, record)
     .filter(([, value]) => hiddenTerms.some((term) => value.toLowerCase().includes(term))).map(([label]) => label));
-  return labels.size ? `<small class="inventory-match">${htmlMessage("匹配字段：{0}", [...labels].map(label => translateMessage(label)).join(", "))}</small>` : "";
+  return labels.size ? `<small class="inventory-match">${htmlMessage("Matching fields: {0}", [...labels].map(label => translateMessage(label)).join(", "))}</small>` : "";
 }
 
 function bindInventoryControls(section, records, rowRenderer) {
@@ -373,9 +373,9 @@ function bindInventoryControls(section, records, rowRenderer) {
     const empty = view.querySelector("[data-inventory-empty]");
     empty.hidden = selected.length > 0;
     empty.innerHTML = records.length
-      ? `<strong>${htmlMessage("没有匹配项")}</strong><p>${htmlMessage("请调整搜索词、筛选条件，或点击清除全部。")}</p>`
+      ? `<strong>${htmlMessage("No matches")}</strong><p>${htmlMessage("Adjust the search or filters, or clear all.")}</p>`
       : `<strong>${htmlMessage(config.emptyTitle)}</strong><p>${htmlMessage(config.emptyHint)}</p>`;
-    view.querySelector("#inventory-count").textContent = translateMessage("显示 {0} / {1} 条", selected.length, records.length);
+    view.querySelector("#inventory-count").textContent = translateMessage("Showing {0} / {1}", selected.length, records.length);
     const filterCount = config.filters.filter(([field]) => options[field] !== null).length;
     const filterCountElement = form.querySelector("[data-inventory-filter-count]");
     filterCountElement.textContent = filterCount || "";
@@ -384,17 +384,17 @@ function bindInventoryControls(section, records, rowRenderer) {
     chips.innerHTML = renderInventoryActiveFilters(section, records, options);
     chips.hidden = !chips.innerHTML;
     const directionButton = form.querySelector("[data-toggle-direction]");
-    const directionLabel = options.direction === "desc" ? translateMessage("降序") : translateMessage("升序");
+    const directionLabel = options.direction === "desc" ? translateMessage("Descending") : translateMessage("Ascending");
     directionButton.textContent = options.direction === "desc" ? "↓" : "↑";
-    directionButton.setAttribute("aria-label", translateMessage("切换为{0}", options.direction === "desc" ? translateMessage("升序") : translateMessage("降序")));
-    directionButton.title = translateMessage("当前{0}", directionLabel);
+    directionButton.setAttribute("aria-label", translateMessage("Switch to {0}", options.direction === "desc" ? translateMessage("Ascending") : translateMessage("Descending")));
+    directionButton.title = translateMessage("Currently {0}", directionLabel);
     table.querySelectorAll("[data-sort-field]").forEach((button) => {
       const active = button.dataset.sortField === options.sort;
       const header = button.closest("th");
       const indicator = button.querySelector("[data-sort-indicator]");
       header.setAttribute("aria-sort", active ? (options.direction === "desc" ? "descending" : "ascending") : "none");
       indicator.textContent = active ? (options.direction === "desc" ? "↓" : "↑") : "↕";
-      button.setAttribute("aria-label", translateMessage("{0}排序{1}", button.dataset.sortLabel, active ? translateMessage("，当前{0}", directionLabel) : ""));
+      button.setAttribute("aria-label", translateMessage("Sort {0}{1}", button.dataset.sortLabel, active ? translateMessage(", currently {0}", directionLabel) : ""));
     });
     if (section === "applications") bindApplicationActions();
   };
@@ -492,12 +492,12 @@ async function renderServers() {
   if (state.section !== "servers" || requestID !== state.inventoryRequest) return;
   view.innerHTML = `
     <div class="view-heading">
-      <div><h2>${htmlMessage("服务器清单")}</h2><p>${htmlMessage("输入即搜索，可组合筛选并调整排序。")}</p></div>${renderViewSwitcher("servers")}
+      <div><h2>${htmlMessage("Server inventory")}</h2><p>${htmlMessage("Type to search, combine filters, and change sorting.")}</p></div>${renderViewSwitcher("servers")}
     </div>
     ${renderInventoryControls("servers", records)}
     <div class="table-frame inventory-display" data-display="${state.views.servers}">
       <table>
-        <thead><tr>${inventorySortHeader("servers", "name_en", translateMessage("服务器"), translateMessage("服务器英文名称"))}${inventorySortHeader("servers", "status", translateMessage("状态"))}<th>${htmlMessage("首选连接")}</th><th>${htmlMessage("IP 地址")}</th><th>${htmlMessage("用途")}</th>${inventorySortHeader("servers", "type", translateMessage("类型"))}${inventorySortHeader("servers", "operating_system", translateMessage("系统"))}<th><span class="sr-only">${htmlMessage("操作")}</span></th></tr></thead>
+        <thead><tr>${inventorySortHeader("servers", "name_en", translateMessage("Servers"), translateMessage("Server English name"))}${inventorySortHeader("servers", "status", translateMessage("Status"))}<th>${htmlMessage("Primary connection")}</th><th>${htmlMessage("IP address")}</th><th>${htmlMessage("Purpose")}</th>${inventorySortHeader("servers", "type", translateMessage("Type"))}${inventorySortHeader("servers", "operating_system", translateMessage("System"))}<th><span class="sr-only">${htmlMessage("Actions")}</span></th></tr></thead>
         <tbody id="server-rows" data-inventory-rows></tbody>
       </table>
       <div class="empty-state" data-inventory-empty hidden></div>
@@ -528,31 +528,31 @@ function serverRow(server, terms = []) {
   const methods = (server.access_methods || []).filter((method) => method.enabled !== false).map((method) => `${method.protocol}${method.port ? `:${method.port}` : ""}`).join(" · ");
   const primary = (server.access_methods || []).find((method) => method.enabled !== false && method.primary);
   const primaryCommand = primary ? connectionCommand(primary, server) : "";
-  const primaryAuthMode = primary?.protocol === "SSH" ? translateMessage(sshAuthModeLabels[primary.auth_mode] || "认证方式未指定") : "";
+  const primaryAuthMode = primary?.protocol === "SSH" ? translateMessage(sshAuthModeLabels[primary.auth_mode] || "Authentication method not specified") : "";
   return `<tr>
-    <td data-label="${htmlMessage("服务器")}"><strong>${inventoryHighlight(server.name_en, terms)}</strong>${server.name_zh ? `<small>${inventoryHighlight(server.name_zh, terms)}</small>` : ""}<small class="mono">${inventoryHighlight(server.id, terms)}</small>${inventoryMatchHint("servers", server, terms, [server.name_en, server.name_zh, server.id])}</td>
-    <td data-label="${htmlMessage("状态")}">${statusChip(server.status)}${resourceBadges(server, terms)}</td>
-    <td data-label="${htmlMessage("首选连接")}" class="connection-cell"><span class="mono connection-summary">${inventoryHighlight(primaryCommand || translateMessage("未设置首选连接"), terms)}</span>${primary ? `<small>${escapeHTML(primary.protocol)}${primaryAuthMode ? ` · ${escapeHTML(primaryAuthMode)}` : ""}${methods ? ` · ${escapeHTML(methods)}` : ""}</small>` : ""}${primaryCommand && isSSHKeyOnly(primary) ? `<small>${htmlMessage(sshKeyPathHint)}</small>` : ""}</td>
-    <td data-label="${htmlMessage("IP 地址")}" class="mono">${inventoryHighlight(address, terms)}</td>
-    <td data-label="${htmlMessage("用途")}">${inventoryHighlight(server.purpose || "—", terms)}</td>
-    <td data-label="${htmlMessage("类型")}">${inventoryHighlight(inventoryValueLabel("type", server.type) || translateMessage("未标记类型"), terms)}</td>
-    <td data-label="${htmlMessage("系统")}">${inventoryHighlight(server.operating_system || "—", terms)}<small>${inventoryHighlight(server.os_version || "", terms)}</small></td>
-    <td data-label="${htmlMessage("操作")}" class="table-actions"><button class="text-button" type="button" data-server-applications="${escapeHTML(server.id)}">${htmlMessage("应用 ({0})", server.application_count || 0)}</button>${primaryCommand ? `<button class="text-button" type="button" data-copy-text="${escapeHTML(primaryCommand)}" aria-label="${htmlMessage("复制首选连接信息")}">${htmlMessage("复制连接")}</button>` : ""}<button class="text-button" type="button" data-edit-server="${escapeHTML(server.id)}">${htmlMessage("详情 / 编辑")}</button><button class="text-button text-danger" type="button" data-delete-server="${escapeHTML(server.id)}">${htmlMessage("删除")}</button></td>
+    <td data-label="${htmlMessage("Servers")}"><strong>${inventoryHighlight(server.name_en, terms)}</strong>${server.name_zh ? `<small>${inventoryHighlight(server.name_zh, terms)}</small>` : ""}<small class="mono">${inventoryHighlight(server.id, terms)}</small>${inventoryMatchHint("servers", server, terms, [server.name_en, server.name_zh, server.id])}</td>
+    <td data-label="${htmlMessage("Status")}">${statusChip(server.status)}${resourceBadges(server, terms)}</td>
+    <td data-label="${htmlMessage("Primary connection")}" class="connection-cell"><span class="mono connection-summary">${inventoryHighlight(primaryCommand || translateMessage("No primary connection"), terms)}</span>${primary ? `<small>${escapeHTML(primary.protocol)}${primaryAuthMode ? ` · ${escapeHTML(primaryAuthMode)}` : ""}${methods ? ` · ${escapeHTML(methods)}` : ""}</small>` : ""}${primaryCommand && isSSHKeyOnly(primary) ? `<small>${htmlMessage(sshKeyPathHint)}</small>` : ""}</td>
+    <td data-label="${htmlMessage("IP address")}" class="mono">${inventoryHighlight(address, terms)}</td>
+    <td data-label="${htmlMessage("Purpose")}">${inventoryHighlight(server.purpose || "—", terms)}</td>
+    <td data-label="${htmlMessage("Type")}">${inventoryHighlight(inventoryValueLabel("type", server.type) || translateMessage("Type not set"), terms)}</td>
+    <td data-label="${htmlMessage("System")}">${inventoryHighlight(server.operating_system || "—", terms)}<small>${inventoryHighlight(server.os_version || "", terms)}</small></td>
+    <td data-label="${htmlMessage("Actions")}" class="table-actions"><button class="text-button" type="button" data-server-applications="${escapeHTML(server.id)}">${htmlMessage("Applications ({0})", server.application_count || 0)}</button>${primaryCommand ? `<button class="text-button" type="button" data-copy-text="${escapeHTML(primaryCommand)}" aria-label="${htmlMessage("Copy primary connection details")}">${htmlMessage("Copy connection")}</button>` : ""}<button class="text-button" type="button" data-edit-server="${escapeHTML(server.id)}">${htmlMessage("Details / edit")}</button><button class="text-button text-danger" type="button" data-delete-server="${escapeHTML(server.id)}">${htmlMessage("Delete")}</button></td>
   </tr>`;
 }
 
 function resourceBadges(record, terms) {
   const labels = [record.environment, ...(record.tags || [])].filter(Boolean);
-  return `<div class="resource-badges">${labels.map(label => `<span class="resource-badge">${inventoryHighlight(label, terms)}</span>`).join("")}${record.writer_active ? `<span class="resource-badge">${htmlMessage("编辑中")}</span>` : ""}</div>`;
+  return `<div class="resource-badges">${labels.map(label => `<span class="resource-badge">${inventoryHighlight(label, terms)}</span>`).join("")}${record.writer_active ? `<span class="resource-badge">${htmlMessage("Being edited")}</span>` : ""}</div>`;
 }
 
 const sshAuthModeLabels = {
-  password: "仅密码",
-  key: "仅密钥",
-  password_and_key: "密码 + 密钥",
+  password: "Password only",
+  key: "Key only",
+  password_and_key: "Password + key",
 };
 
-const sshKeyPathHint = "请将 <私钥路径> 替换为本机私钥文件的路径。";
+const sshKeyPathHint = "Replace <private-key-path> with the path to your local private key file.";
 
 function isSSHKeyOnly(method) {
   return method?.protocol === "SSH" && method.auth_mode === "key";
@@ -560,40 +560,41 @@ function isSSHKeyOnly(method) {
 
 function statusChip(status) {
   const active = status === "在用" || status === "运行中";
-  return `<span class="status-chip${active ? " status-active" : ""}">${escapeHTML(status ? inventoryValueLabel("status", status) : translateMessage("未标记"))}</span>`;
+  return `<span class="status-chip${active ? " status-active" : ""}">${escapeHTML(status ? inventoryValueLabel("status", status) : translateMessage("Not set"))}</span>`;
 }
 
 function inventoryValueLabel(field, value) {
-  const choices = field === "status" ? ["在用", "运行中", "维护中", "已停用", "已销毁", "未知"]
+  const choices = field === "status" ? [...serverFieldGroups[0].fields.find(([name]) => name === "status")[3], ["运行中", "Running"]]
     : field === "type" ? serverFieldGroups[0].fields.find(([name]) => name === "type")[3] : [];
-  return choices.includes(value) ? translateMessage(value) : value;
+  const choice = choices.find(([stored]) => stored === value);
+  return choice ? translateMessage(choice[1]) : value;
 }
 
 const serverFieldGroups = [
-  { title: "基本信息", fields: [
-    ["name_en", "服务器名称（英文）", "required"], ["name_zh", "服务器名称（中文）", "required"],
-    ["status", "状态", "select", ["在用", "维护中", "已停用", "已销毁", "未知"]],
-    ["type", "类型", "select", ["云服务器", "物理服务器", "虚拟机", "网络设备", "个人电脑", "其他"]],
-    ["purpose", "用途", "textarea"], ["environment", "环境"], ["tags", "标签", "tags"], ["primary_ip_type", "主要 IP 类型", "select", [["ipv4", "公网 IPv4"], ["ipv6", "公网 IPv6"], ["private", "内网 IP"]]],
+  { title: "Basic information", fields: [
+    ["name_en", "Server name (English)", "required"], ["name_zh", "Server name (Chinese)", "required"],
+    ["status", "Status", "select", [["在用", "Active"], ["维护中", "Maintenance"], ["已停用", "Disabled"], ["已销毁", "Decommissioned"], ["未知", "Unknown"]]],
+    ["type", "Type", "select", [["云服务器", "Cloud server"], ["物理服务器", "Physical server"], ["虚拟机", "Virtual machine"], ["网络设备", "Network device"], ["个人电脑", "Personal computer"], ["其他", "Other"]]],
+    ["purpose", "Purpose", "textarea"], ["environment", "Environment"], ["tags", "Tags", "tags"], ["primary_ip_type", "Primary IP type", "select", [["ipv4", "Public IPv4"], ["ipv6", "Public IPv6"], ["private", "Private IP"]]],
   ] },
-  { title: "地址与位置", fields: [
-    ["public_ipv4", "公网 IPv4"], ["public_ipv6", "公网 IPv6"], ["private_ip", "内网 IP"],
-    ["provider", "服务商"], ["region", "地区 / 机房"], ["rack_position", "机柜位置"],
-    ["owner", "负责人"], ["host_server_id", "宿主服务器", "server-select"],
+  { title: "Address and location", fields: [
+    ["public_ipv4", "Public IPv4"], ["public_ipv6", "Public IPv6"], ["private_ip", "Private IP"],
+    ["provider", "Provider"], ["region", "Region / facility"], ["rack_position", "Rack position"],
+    ["owner", "Owner"], ["host_server_id", "Host server", "server-select"],
   ] },
-  { title: "资产信息", fields: [
-    ["serial_number", "序列号"], ["mac_address", "MAC 地址"],
-    ["purchase_warranty_info", "采购与保修信息", "textarea"],
+  { title: "Asset information", fields: [
+    ["serial_number", "Serial number"], ["mac_address", "MAC address"],
+    ["purchase_warranty_info", "Purchase and warranty information", "textarea"],
   ] },
-  { title: "系统与资源", fields: [
-    ["operating_system", "操作系统"], ["os_version", "系统版本"],
-    ["cpu_model", "CPU 型号"], ["cpu", "CPU 核心数"],
-    ["memory_mb", "内存（MB）"], ["disk_gb", "磁盘（GB）"],
+  { title: "System and resources", fields: [
+    ["operating_system", "Operating system"], ["os_version", "System version"],
+    ["cpu_model", "CPU model"], ["cpu", "CPU cores"],
+    ["memory_mb", "Memory (MB)"], ["disk_gb", "Disk (GB)"],
   ] },
-  { title: "运维补充", fields: [
-    ["backup_location", "备份位置", "local-path"], ["last_verified", "最后核验日期", "date"],
-    ["notes", "备注", "textarea"],
-    ["private_notes", "私密备注", "textarea"],
+  { title: "Operations notes", fields: [
+    ["backup_location", "Backup location", "local-path"], ["last_verified", "Last verified", "date"],
+    ["notes", "Notes", "textarea"],
+    ["private_notes", "Private notes", "textarea"],
   ] },
 ];
 
@@ -606,7 +607,7 @@ function fieldControl(field, record = {}, servers = []) {
   const value = type === "tags" ? (record.tags || []).join(", ") : normalizeFieldValue(name, record[name] || "");
   const required = type === "required" || name === "primary_ip_type" ? "required" : "";
   if (type === "server-select") {
-    const options = [`<option value="">${htmlMessage("无")}</option>`, ...servers.filter((server) => server.id !== record.id).map((server) => {
+    const options = [`<option value="">${htmlMessage("None")}</option>`, ...servers.filter((server) => server.id !== record.id).map((server) => {
       const displayName = [server.name_en, server.name_zh].filter(Boolean).join(" · ");
       return `<option value="${escapeHTML(server.id)}" ${server.id === value ? "selected" : ""}>${escapeHTML(displayName)} · ${escapeHTML(server.id)}</option>`;
     })].join("");
@@ -616,16 +617,16 @@ function fieldControl(field, record = {}, servers = []) {
   const options = new Map(choices.map((option) => Array.isArray(option) ? [option[0], translateMessage(option[1])] : [option, translateMessage(option)]));
   if (value && !options.has(value)) options.set(value, value);
   const control = type === "local-path"
-    ? `<div class="local-path-control"><input name="${name}" type="text" value="${escapeHTML(value)}" autocomplete="off"><button class="button button-secondary" type="button" data-pick-path="folder" data-path-target="${name}">${htmlMessage("选择文件夹")}</button></div><small class="form-note">${htmlMessage("相对路径以程序所在目录为基准。跨盘路径保留绝对路径。")}</small>`
+    ? `<div class="local-path-control"><input name="${name}" type="text" value="${escapeHTML(value)}" autocomplete="off"><button class="button button-secondary" type="button" data-pick-path="folder" data-path-target="${name}">${htmlMessage("Choose folder")}</button></div><small class="form-note">${htmlMessage("Relative paths use the executable directory. Paths on another drive remain absolute.")}</small>`
     : type === "select"
-      ? `<select name="${name}" ${required}>${options.has("") ? "" : `<option value="" hidden ${value ? "" : "selected"}>${htmlMessage("请选择")}</option>`}${[...options].map(([option, label]) => `<option value="${escapeHTML(option)}" ${value === option ? "selected" : ""}>${escapeHTML(label)}</option>`).join("")}</select>`
+      ? `<select name="${name}" ${required}>${options.has("") ? "" : `<option value="" hidden ${value ? "" : "selected"}>${htmlMessage("Select")}</option>`}${[...options].map(([option, label]) => `<option value="${escapeHTML(option)}" ${value === option ? "selected" : ""}>${escapeHTML(label)}</option>`).join("")}</select>`
     : type === "textarea"
     ? `<textarea name="${name}" rows="3">${escapeHTML(value)}</textarea>`
     : type === "password"
-    ? `<div class="secret-control"><input name="${name}" type="password" value="${escapeHTML(value)}" ${required} autocomplete="off"><button class="secret-action" type="button" data-secret-action="toggle" data-secret-name="${name}">${htmlMessage("显示")}</button><button class="secret-action" type="button" data-secret-action="copy" data-secret-name="${name}">${htmlMessage("复制")}</button></div>`
+    ? `<div class="secret-control"><input name="${name}" type="password" value="${escapeHTML(value)}" ${required} autocomplete="off"><button class="secret-action" type="button" data-secret-action="toggle" data-secret-name="${name}">${htmlMessage("Show")}</button><button class="secret-action" type="button" data-secret-action="copy" data-secret-name="${name}">${htmlMessage("Copy")}</button></div>`
     : `<input name="${name}" type="${inputType}" value="${escapeHTML(type === "date" ? value.slice(0, 10) : value)}" ${required} autocomplete="off">`;
   const visibilityAttribute = visibility ? ` data-field-visibility="${visibility}"` : "";
-  const privacyHint = name === "private_notes" ? `<small class="form-note">${htmlMessage("仅在本地 GUI 保存和查看，永不通过 MCP 或 CLI 提供给 Agent。")}</small>` : "";
+  const privacyHint = name === "private_notes" ? `<small class="form-note">${htmlMessage("Saved and visible only in the local GUI. It is never provided to the agent through MCP or CLI.")}</small>` : "";
   return `<label class="form-field ${["wide", "textarea", "local-path"].includes(type) ? "field-wide" : ""}"${visibilityAttribute}><span>${escapeHTML(translateMessage(label))}</span>${control}${privacyHint}</label>`;
 }
 
@@ -661,11 +662,11 @@ async function loadResourceEditor(kind, id, force) {
   } catch (error) {
     if (writer) await releaseWriter(writer).catch(releaseError => notify(releaseError.message, true));
     if (error.status === 409 && !writer) {
-      openModal(translateMessage("条目已锁定"), "locked-record-form", `
-        <p>${htmlMessage("该条目已在其他编辑窗口中打开。程序异常退出后，锁定会保留。")}</p>
-        <div class="modal-actions"><button class="button button-secondary" type="button" data-close>${htmlMessage("取消")}</button><button class="button button-primary" type="button" data-takeover>${htmlMessage("解除锁定并编辑")}</button></div>`);
+      openModal(translateMessage("Record locked"), "locked-record-form", `
+        <p>${htmlMessage("This record is open in another editor. Locks remain after an unexpected exit.")}</p>
+        <div class="modal-actions"><button class="button button-secondary" type="button" data-close>${htmlMessage("Cancel")}</button><button class="button button-primary" type="button" data-takeover>${htmlMessage("Unlock and edit")}</button></div>`);
       modalContent.querySelector("[data-takeover]").addEventListener("click", () => {
-        if (!window.confirm(translateMessage("解除锁定后，原编辑窗口将无法保存，未保存内容可能丢失。确认解除锁定并编辑吗？"))) return;
+        if (!window.confirm(translateMessage("Unlocking prevents the previous editor from saving and may lose unsaved changes. Unlock and edit?"))) return;
         closeModal();
         const edit = kind === "servers" ? editServer : editApplication;
         edit(id, true);
@@ -682,17 +683,17 @@ let referenceIndex = 0;
 function referenceRow(reference = {}) {
   const index = referenceIndex++;
   return `<div class="reference-row" data-reference>
-    <label class="form-field"><span>${htmlMessage("资料名称")}</span><input name="reference-label-${index}" data-reference-label value="${escapeHTML(reference.label || "")}" maxlength="240"></label>
-    <label class="form-field"><span>${htmlMessage("类型")}</span><select name="reference-kind-${index}" data-reference-kind><option value="file"${reference.kind !== "folder" ? " selected" : ""}>${htmlMessage("文件")}</option><option value="folder"${reference.kind === "folder" ? " selected" : ""}>${htmlMessage("文件夹")}</option></select></label>
-    <label class="form-field field-wide"><span>${htmlMessage("路径")}</span><div class="local-path-control"><input name="reference-path-${index}" data-reference-path value="${escapeHTML(reference.path || "")}" required><button type="button" class="button button-secondary" data-pick-reference>${htmlMessage("选择路径")}</button></div></label>
-    <label class="reference-sharing"><input type="checkbox" name="reference-shared-${index}" data-reference-shared${reference.share_with_mcp ? " checked" : ""}>${htmlMessage("向 MCP 公开此路径")}</label>
-    <button class="text-button text-danger" type="button" data-remove-reference>${htmlMessage("移除")}</button>
+    <label class="form-field"><span>${htmlMessage("Reference label")}</span><input name="reference-label-${index}" data-reference-label value="${escapeHTML(reference.label || "")}" maxlength="240"></label>
+    <label class="form-field"><span>${htmlMessage("Type")}</span><select name="reference-kind-${index}" data-reference-kind><option value="file"${reference.kind !== "folder" ? " selected" : ""}>${htmlMessage("File")}</option><option value="folder"${reference.kind === "folder" ? " selected" : ""}>${htmlMessage("Folder")}</option></select></label>
+    <label class="form-field field-wide"><span>${htmlMessage("Path")}</span><div class="local-path-control"><input name="reference-path-${index}" data-reference-path value="${escapeHTML(reference.path || "")}" required><button type="button" class="button button-secondary" data-pick-reference>${htmlMessage("Choose path")}</button></div></label>
+    <label class="reference-sharing"><input type="checkbox" name="reference-shared-${index}" data-reference-shared${reference.share_with_mcp ? " checked" : ""}>${htmlMessage("Share this path with MCP")}</label>
+    <button class="text-button text-danger" type="button" data-remove-reference>${htmlMessage("Remove")}</button>
   </div>`;
 }
 
 function referenceEditor(references = []) {
-  return `<section class="form-section reference-editor"><div class="section-heading"><h3>${htmlMessage("本地资料引用")}</h3><button class="button button-secondary" type="button" data-add-reference>${htmlMessage("新增引用")}</button></div>
-    <p class="form-note">${htmlMessage("仅保存文件或文件夹路径。默认仅 GUI 可见。公开给 MCP 后，Agent 可读取路径，文件内容需通过另行授权的工具访问。")}</p>
+  return `<section class="form-section reference-editor"><div class="section-heading"><h3>${htmlMessage("Local references")}</h3><button class="button button-secondary" type="button" data-add-reference>${htmlMessage("Add reference")}</button></div>
+    <p class="form-note">${htmlMessage("Save a file or folder path. References are GUI-only by default. Shared paths are visible to MCP. File contents require separately authorized tools.")}</p>
     <div data-reference-list>${(references || []).map(referenceRow).join("")}</div></section>`;
 }
 
@@ -752,7 +753,7 @@ function handleFormKeydown(event) {
 }
 
 function normalizeFieldValue(name, value) {
-  if (value === "请选择") return "";
+  if (value === "Select") return "";
   return value;
 }
 
@@ -762,24 +763,24 @@ async function editServer(id = "", force = false) {
   const { record, servers, writer } = editing;
   const [basicFields, networkFields, assetFields, systemFields, operationsFields] = serverFieldGroups.map((group) =>
     renderFieldGroup(group.title, group.fields.map((field) => fieldControl(field, record, servers)).join("")));
-  openModal(id ? translateMessage("编辑服务器") : translateMessage("新增服务器"), "server-form", `
+  openModal(id ? translateMessage("Edit server") : translateMessage("Add server"), "server-form", `
     ${basicFields}${networkFields}<p class="form-note primary-address-preview" data-primary-address-preview></p>
     <section class="access-method-editor" aria-labelledby="access-method-heading">
-      <div class="section-heading"><div><h3 id="access-method-heading">${htmlMessage("访问方式")}</h3><p>${htmlMessage("一台服务器可以保存多个 SSH、RDP、VNC、WinRM 或 Web Console 连接。凭据会保存到本机 SQLite。")}</p></div><button class="button button-secondary" id="add-access-method" type="button">${htmlMessage("新增访问方式")}</button></div>
+      <div class="section-heading"><div><h3 id="access-method-heading">${htmlMessage("Access method")}</h3><p>${htmlMessage("A server can store multiple SSH, RDP, VNC, WinRM, or Web Console connections. Credentials are stored in local SQLite.")}</p></div><button class="button button-secondary" id="add-access-method" type="button">${htmlMessage("Add access method")}</button></div>
       <div id="access-method-list">${(record.access_methods || []).map((method, index) => accessMethodCard(method, index)).join("")}</div>
     </section>
     ${systemFields}${assetFields}${operationsFields}${referenceEditor(record.references)}
-    <p class="form-note">${htmlMessage("多行文本支持 Enter 换行。点击保存或按 Ctrl / Cmd + Enter 保存。")}</p>
-    <p class="form-note">${htmlMessage("服务器 ID 和关联记录 ID 由程序生成且不可修改。凭据保存在本机 SQLite 中，读取账号和密码需要桌面程序生成的临时授权码。")}</p>
+    <p class="form-note">${htmlMessage("Press Enter for a new line in multiline fields. Click Save or press Ctrl / Cmd + Enter to save.")}</p>
+    <p class="form-note">${htmlMessage("Server and linked-record IDs are generated by the program and cannot be changed. Credentials are stored in local SQLite and require a temporary code generated by the desktop app.")}</p>
     <p class="form-error" role="alert" hidden></p>
-    <div class="modal-actions"><button class="button button-secondary" type="button" data-close>${htmlMessage("取消")}</button><button class="button button-primary" type="submit">${htmlMessage("保存服务器")}</button></div>`);
+    <div class="modal-actions"><button class="button button-secondary" type="button" data-close>${htmlMessage("Cancel")}</button><button class="button button-primary" type="submit">${htmlMessage("Save server")}</button></div>`);
   const form = document.querySelector("#server-form");
   modalState.writer = writer;
   bindResourceEditor(form);
   const updatePrimaryAddressPreview = () => {
     const address = primaryServerAddress(serverAddressFields(form));
     form.querySelector("[data-primary-address-preview]").textContent = address
-      ? translateMessage("主要连接地址：{0}", address) : translateMessage("请填写与主要 IP 类型对应的有效地址，访问方式可自动使用此地址。");
+      ? translateMessage("Primary connection address: {0}", address) : translateMessage("Enter a valid address for the selected primary IP type. Access methods can use this address automatically.");
   };
   form.addEventListener("input", updatePrimaryAddressPreview);
   form.addEventListener("change", updatePrimaryAddressPreview);
@@ -792,7 +793,7 @@ async function editServer(id = "", force = false) {
     const errorMessage = form.querySelector('[role="alert"]');
     errorMessage.hidden = true;
     saveButton.disabled = true;
-    saveButton.textContent = translateMessage("保存中…");
+    saveButton.textContent = translateMessage("Saving…");
     try {
       const values = new FormData(form);
       const payload = Object.fromEntries(serverFieldGroups.flatMap((group) =>
@@ -804,7 +805,7 @@ async function editServer(id = "", force = false) {
       });
       closeModal();
       await state.releasingWriter;
-      notify(translateMessage("服务器已保存"));
+      notify(translateMessage("Server saved"));
       await refreshSummary();
       await renderSection();
     } catch (error) {
@@ -813,7 +814,7 @@ async function editServer(id = "", force = false) {
       errorMessage.scrollIntoView({ block: "nearest" });
     } finally {
       saveButton.disabled = false;
-      saveButton.textContent = translateMessage("保存服务器");
+      saveButton.textContent = translateMessage("Save server");
     }
   });
 }
@@ -825,8 +826,8 @@ function keyField(name, label, content = "", rows, filename) {
     <div class="key-field-header">
       <label for="${name}">${htmlMessage(label)}</label>
       <div class="key-field-actions">
-        <button class="text-button" type="button" data-import-key aria-label="${htmlMessage("导入{0}", label)}">${htmlMessage("导入")}</button>
-        <button class="text-button" type="button" data-export-key="${filename}" aria-label="${htmlMessage("导出{0}", label)}" ${content.trim() ? "" : "disabled"}>${htmlMessage("导出")}</button>
+        <button class="text-button" type="button" data-import-key aria-label="${htmlMessage("Import {0}", label)}">${htmlMessage("Import")}</button>
+        <button class="text-button" type="button" data-export-key="${filename}" aria-label="${htmlMessage("Export {0}", label)}" ${content.trim() ? "" : "disabled"}>${htmlMessage("Export")}</button>
         <input type="file" hidden>
       </div>
     </div>
@@ -839,28 +840,28 @@ function accessMethodCard(method = {}, index) {
   const selectedProtocol = method.protocol || "SSH";
   const selectedAuthMode = method.auth_mode || "password";
   const selectedAddressMode = method.address_mode || (method.host ? "custom" : "primary");
-  const summary = `${translateMessage(selectedProtocol)}${selectedProtocol === "SSH" ? ` · ${translateMessage(sshAuthModeLabels[selectedAuthMode] || "认证方式未指定")}` : ""}${method.primary ? translateMessage(" · 首选") : ""}`;
+  const summary = `${translateMessage(selectedProtocol)}${selectedProtocol === "SSH" ? ` · ${translateMessage(sshAuthModeLabels[selectedAuthMode] || "Authentication method not specified")}` : ""}${method.primary ? translateMessage(" · Primary") : ""}`;
   return `<article class="access-method-card" data-access-method data-id="${value("id")}">
-    <div class="access-method-bar"><button class="access-method-summary" type="button" data-toggle-access aria-expanded="false">${escapeHTML(translateMessage("访问方式 {0} · {1}", index + 1, summary))}<span class="private-badge" data-private-badge ${method.is_private ? "" : "hidden"}>${htmlMessage("私有 · MCP 不可见")}</span></button>
-      <div class="access-method-actions"><button class="text-button" type="button" data-copy-connection>${htmlMessage("复制连接")}</button><button class="text-button" type="button" data-copy-input="access_${index}_username">${htmlMessage("复制账号")}</button><button class="text-button" type="button" data-copy-input="access_${index}_password">${htmlMessage("复制密码")}</button><button class="text-button text-danger" type="button" data-remove-access>${htmlMessage("删除")}</button></div>
+    <div class="access-method-bar"><button class="access-method-summary" type="button" data-toggle-access aria-expanded="false">${escapeHTML(translateMessage("Access method {0} · {1}", index + 1, summary))}<span class="private-badge" data-private-badge ${method.is_private ? "" : "hidden"}>${htmlMessage("Private · hidden from MCP")}</span></button>
+      <div class="access-method-actions"><button class="text-button" type="button" data-copy-connection>${htmlMessage("Copy connection")}</button><button class="text-button" type="button" data-copy-input="access_${index}_username">${htmlMessage("Copy username")}</button><button class="text-button" type="button" data-copy-input="access_${index}_password">${htmlMessage("Copy password")}</button><button class="text-button text-danger" type="button" data-remove-access>${htmlMessage("Delete")}</button></div>
     </div>
     <div class="access-method-content" hidden>
     <div class="form-grid">
-      <label class="form-field"><span>${htmlMessage("协议")}</span><select name="access_${index}_protocol">${accessProtocols.map((protocol) => `<option value="${escapeHTML(protocol)}" ${selectedProtocol === protocol ? "selected" : ""}>${escapeHTML(protocol)}</option>`).join("")}</select></label>
-      <label class="form-field ${selectedProtocol === "SSH" ? "" : "is-hidden"}" data-ssh-auth-field><span>${htmlMessage("SSH 认证方式")}</span><select name="access_${index}_auth_mode"><option value="password" ${selectedAuthMode === "password" ? "selected" : ""}>${htmlMessage("仅密码")}</option><option value="key" ${selectedAuthMode === "key" ? "selected" : ""}>${htmlMessage("仅密钥")}</option><option value="password_and_key" ${selectedAuthMode === "password_and_key" ? "selected" : ""}>${htmlMessage("密码 + 密钥")}</option></select></label>
-      <label class="form-field"><span>${htmlMessage("地址来源")}</span><select name="access_${index}_address_mode"><option value="primary" ${selectedAddressMode === "primary" ? "selected" : ""}>${htmlMessage("使用服务器主要 IP")}</option><option value="custom" ${selectedAddressMode === "custom" ? "selected" : ""}>${htmlMessage("自定义地址")}</option></select></label>
-      <label class="form-field" data-custom-address><span>${htmlMessage("自定义地址")}</span><input name="access_${index}_host" value="${value("host")}" autocomplete="off"></label>
-      <label class="form-field"><span>${htmlMessage("端口")}</span><input name="access_${index}_port" value="${value("port")}" autocomplete="off"></label>
-      <label class="form-field"><span>${htmlMessage("用户名")}</span><input name="access_${index}_username" value="${value("username")}" autocomplete="off"></label>
-      <label class="form-field"><span>${htmlMessage("密码")}</span><div class="secret-control"><input name="access_${index}_password" type="password" value="${value("password")}" autocomplete="off"><button class="secret-action" type="button" data-secret-action="toggle" data-secret-name="access_${index}_password">${htmlMessage("显示")}</button><button class="secret-action" type="button" data-secret-action="copy" data-secret-name="access_${index}_password">${htmlMessage("复制")}</button></div></label>
-      <label class="form-field"><span>${htmlMessage("域 / 工作组")}</span><input name="access_${index}_domain" value="${value("domain")}" autocomplete="off"></label>
-      <label class="form-field"><span>${htmlMessage("启用")}</span><input name="access_${index}_enabled" type="checkbox" ${method.enabled !== false ? "checked" : ""}></label>
-      <label class="form-field"><span>${htmlMessage("首选方式")}</span><input name="access_${index}_primary" type="checkbox" ${method.primary ? "checked" : ""}></label>
-      <label class="form-field field-wide private-access-option"><span><input name="access_${index}_is_private" type="checkbox" ${method.is_private ? "checked" : ""}> ${htmlMessage("私有访问方式")}</span><small class="form-note">${htmlMessage("整条访问方式永不提供给 Agent，包括地址、账号、密码、密钥和备注。临时授权也不会放行。")}</small></label>
-      ${keyField(`access_${index}_public_key`, translateMessage("公钥"), method.public_key ?? "", 2, "public_key.pub")}
-      ${keyField(`access_${index}_private_key`, translateMessage("私钥"), method.private_key ?? "", 3, "private_key")}
-      <label class="form-field"><span>${htmlMessage("私钥口令")}</span><div class="secret-control"><input name="access_${index}_key_passphrase" type="password" value="${value("key_passphrase")}" autocomplete="off"><button class="secret-action" type="button" data-secret-action="toggle" data-secret-name="access_${index}_key_passphrase">${htmlMessage("显示")}</button><button class="secret-action" type="button" data-secret-action="copy" data-secret-name="access_${index}_key_passphrase">${htmlMessage("复制")}</button></div></label>
-      <label class="form-field field-wide"><span>${htmlMessage("备注")}</span><textarea name="access_${index}_notes" rows="2">${value("notes")}</textarea></label>
+      <label class="form-field"><span>${htmlMessage("Protocol")}</span><select name="access_${index}_protocol">${accessProtocols.map((protocol) => `<option value="${escapeHTML(protocol)}" ${selectedProtocol === protocol ? "selected" : ""}>${escapeHTML(protocol)}</option>`).join("")}</select></label>
+      <label class="form-field ${selectedProtocol === "SSH" ? "" : "is-hidden"}" data-ssh-auth-field><span>${htmlMessage("SSH authentication")}</span><select name="access_${index}_auth_mode"><option value="password" ${selectedAuthMode === "password" ? "selected" : ""}>${htmlMessage("Password only")}</option><option value="key" ${selectedAuthMode === "key" ? "selected" : ""}>${htmlMessage("Key only")}</option><option value="password_and_key" ${selectedAuthMode === "password_and_key" ? "selected" : ""}>${htmlMessage("Password + key")}</option></select></label>
+      <label class="form-field"><span>${htmlMessage("Address source")}</span><select name="access_${index}_address_mode"><option value="primary" ${selectedAddressMode === "primary" ? "selected" : ""}>${htmlMessage("Use server primary IP")}</option><option value="custom" ${selectedAddressMode === "custom" ? "selected" : ""}>${htmlMessage("Custom address")}</option></select></label>
+      <label class="form-field" data-custom-address><span>${htmlMessage("Custom address")}</span><input name="access_${index}_host" value="${value("host")}" autocomplete="off"></label>
+      <label class="form-field"><span>${htmlMessage("Port")}</span><input name="access_${index}_port" value="${value("port")}" autocomplete="off"></label>
+      <label class="form-field"><span>${htmlMessage("Username")}</span><input name="access_${index}_username" value="${value("username")}" autocomplete="off"></label>
+      <label class="form-field"><span>${htmlMessage("Password")}</span><div class="secret-control"><input name="access_${index}_password" type="password" value="${value("password")}" autocomplete="off"><button class="secret-action" type="button" data-secret-action="toggle" data-secret-name="access_${index}_password">${htmlMessage("Show")}</button><button class="secret-action" type="button" data-secret-action="copy" data-secret-name="access_${index}_password">${htmlMessage("Copy")}</button></div></label>
+      <label class="form-field"><span>${htmlMessage("Domain / workgroup")}</span><input name="access_${index}_domain" value="${value("domain")}" autocomplete="off"></label>
+      <label class="form-field"><span>${htmlMessage("Enabled")}</span><input name="access_${index}_enabled" type="checkbox" ${method.enabled !== false ? "checked" : ""}></label>
+      <label class="form-field"><span>${htmlMessage("Primary method")}</span><input name="access_${index}_primary" type="checkbox" ${method.primary ? "checked" : ""}></label>
+      <label class="form-field field-wide private-access-option"><span><input name="access_${index}_is_private" type="checkbox" ${method.is_private ? "checked" : ""}> ${htmlMessage("Private access method")}</span><small class="form-note">${htmlMessage("This access method is never provided to the agent, including its address, username, password, keys, and notes. Temporary authorization cannot expose it.")}</small></label>
+      ${keyField(`access_${index}_public_key`, translateMessage("Public key"), method.public_key ?? "", 2, "public_key.pub")}
+      ${keyField(`access_${index}_private_key`, translateMessage("Private key"), method.private_key ?? "", 3, "private_key")}
+      <label class="form-field"><span>${htmlMessage("Key passphrase")}</span><div class="secret-control"><input name="access_${index}_key_passphrase" type="password" value="${value("key_passphrase")}" autocomplete="off"><button class="secret-action" type="button" data-secret-action="toggle" data-secret-name="access_${index}_key_passphrase">${htmlMessage("Show")}</button><button class="secret-action" type="button" data-secret-action="copy" data-secret-name="access_${index}_key_passphrase">${htmlMessage("Copy")}</button></div></label>
+      <label class="form-field field-wide"><span>${htmlMessage("Notes")}</span><textarea name="access_${index}_notes" rows="2">${value("notes")}</textarea></label>
       <p class="form-note field-wide" data-address-preview></p>
     </div>
     </div>
@@ -891,7 +892,7 @@ function connectionCommand(method = {}, server = {}) {
   const bareHost = host.replace(/^\[(.*)\]$/, "$1");
   const endpointHost = bareHost.includes(":") ? `[${bareHost}]` : bareHost;
   switch (method.protocol) {
-    case "SSH": return `ssh${isSSHKeyOnly(method) ? translateMessage(" -i \"<私钥路径>\"") : ""}${port ? ` -p ${port}` : ""} ${username ? `${username}@` : ""}${bareHost}`;
+    case "SSH": return `ssh${isSSHKeyOnly(method) ? translateMessage(" -i \"<private-key-path>\"") : ""}${port ? ` -p ${port}` : ""} ${username ? `${username}@` : ""}${bareHost}`;
     case "RDP": return `mstsc /v:${endpointHost}${port ? `:${port}` : ""}`;
     case "VNC": return `vnc://${endpointHost}${port ? `:${port}` : ""}`;
     case "WinRM": return `Enter-PSSession -ComputerName ${bareHost}${port ? ` -Port ${port}` : ""}`;
@@ -944,7 +945,7 @@ function updateAccessAddressPreview(card) {
   const primary = card.querySelector('[name$="_address_mode"]').value === "primary";
   card.querySelector("[data-custom-address]").classList.toggle("is-hidden", primary);
   const host = primary ? primaryServerAddress(serverAddressFields(card.closest("form"))) : card.querySelector('[name$="_host"]').value.trim();
-  card.querySelector("[data-address-preview]").textContent = host ? translateMessage("当前连接地址 {0}", host) : primary ? translateMessage("请在所选主要 IP 字段填写有效的单个 IP 地址。") : translateMessage("请填写自定义地址。");
+  card.querySelector("[data-address-preview]").textContent = host ? translateMessage("Current connection address {0}", host) : primary ? translateMessage("Enter one valid IP address in the selected primary IP field.") : translateMessage("Enter a custom address.");
 }
 
 function collectAccessMethods(form) {
@@ -982,13 +983,13 @@ function bindAccessMethodActions(card) {
     const server = serverAddressFields(card.closest("form"));
     const method = Object.fromEntries(["protocol", "auth_mode", "address_mode", "host", "port", "username"].map((field) => [field, value(field)]));
     const command = connectionCommand(method, server);
-    if (command) copyText(command, isSSHKeyOnly(method) ? translateMessage("已复制。{0}", translateMessage(sshKeyPathHint)) : undefined);
-    else notify(translateMessage("请先补全有效的连接地址"), true);
+    if (command) copyText(command, isSSHKeyOnly(method) ? translateMessage("Copied. {0}", translateMessage(sshKeyPathHint)) : undefined);
+    else notify(translateMessage("Complete a valid connection address first"), true);
   });
   card.querySelectorAll("[data-copy-input]").forEach((button) => button.addEventListener("click", () => {
     const input = card.querySelector(`[name="${CSS.escape(button.dataset.copyInput)}"]`);
     if (input?.value) copyText(input.value);
-    else notify(translateMessage("当前没有可复制的内容"), true);
+    else notify(translateMessage("There is nothing to copy"), true);
   }));
 }
 
@@ -1008,14 +1009,14 @@ function bindKeyField(field) {
     try {
       const content = await file.text();
       if (!content.trim()) {
-        notify(translateMessage("所选文件没有可导入的内容"), true);
+        notify(translateMessage("The selected file has no importable content"), true);
         return;
       }
       if (!field.isConnected || !modal.open || key.value !== previousValue) return;
       key.value = content;
       key.dispatchEvent(new Event("input", { bubbles: true }));
     } catch {
-      notify(translateMessage("无法读取密钥文件"), true);
+      notify(translateMessage("Unable to read the key file"), true);
     } finally {
       importButton.disabled = false;
     }
@@ -1031,7 +1032,7 @@ async function exportKey(content, filename) {
       const writer = await file.createWritable();
       await writer.write(content);
       await writer.close();
-      notify(translateMessage("密钥文件已导出"));
+      notify(translateMessage("Key file exported"));
       return;
     }
     const url = URL.createObjectURL(new Blob([content], { type: "application/octet-stream" }));
@@ -1041,7 +1042,7 @@ async function exportKey(content, filename) {
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   } catch (error) {
-    if (error.name !== "AbortError") notify(translateMessage("无法保存密钥文件"), true);
+    if (error.name !== "AbortError") notify(translateMessage("Unable to save the key file"), true);
   }
 }
 
@@ -1057,23 +1058,23 @@ function bindSSHAuthVisibility(card) {
   });
 }
 
-async function copyText(value, successMessage = translateMessage("已复制到剪贴板")) {
+async function copyText(value, successMessage = translateMessage("Copied to clipboard")) {
   if (!value) {
-    notify(translateMessage("当前没有可复制的内容"), true);
+    notify(translateMessage("There is nothing to copy"), true);
     return;
   }
   try {
     await navigator.clipboard.writeText(value);
     notify(successMessage);
   } catch {
-    notify(translateMessage("复制失败，请检查桌面应用的剪贴板权限"), true);
+    notify(translateMessage("Copy failed. Check desktop clipboard permissions."), true);
   }
 }
 
 async function deleteServer(id) {
-  if (!window.confirm(translateMessage("删除服务器前会自动创建备份。确认删除这台服务器吗？"))) return;
+  if (!window.confirm(translateMessage("A backup is created before deletion. Delete this server?"))) return;
   await request(`/api/servers/${encodeURIComponent(id)}`, { method: "DELETE" });
-  notify(translateMessage("服务器已删除，删除前备份已创建"));
+  notify(translateMessage("Server deleted. A pre-delete backup was created."));
   await refreshSummary();
   await renderSection();
 }
@@ -1083,10 +1084,10 @@ async function renderApplications() {
   const applications = await request("/api/applications");
   if (state.section !== "applications" || requestID !== state.inventoryRequest) return;
   view.innerHTML = `
-    <div class="view-heading"><div><h2>${htmlMessage("应用清单")}</h2><p>${htmlMessage("输入即搜索，可按状态、所属服务器和部署方式组合筛选。")}</p></div>${renderViewSwitcher("applications")}</div>
+    <div class="view-heading"><div><h2>${htmlMessage("Application inventory")}</h2><p>${htmlMessage("Type to search, then filter by status, server, or deployment mode.")}</p></div>${renderViewSwitcher("applications")}</div>
     ${renderInventoryControls("applications", applications)}
     <div class="table-frame inventory-display" data-display="${state.views.applications}">
-      <table><thead><tr>${inventorySortHeader("applications", "name", translateMessage("应用"))}${inventorySortHeader("applications", "status", translateMessage("状态"))}<th>${htmlMessage("访问地址")}</th>${inventorySortHeader("applications", "server_name_en", translateMessage("所属服务器"), translateMessage("服务器英文名称"))}<th>${htmlMessage("用途")}</th>${inventorySortHeader("applications", "deployment_mode", translateMessage("部署方式"))}<th><span class="sr-only">${htmlMessage("操作")}</span></th></tr></thead>
+      <table><thead><tr>${inventorySortHeader("applications", "name", translateMessage("Applications"))}${inventorySortHeader("applications", "status", translateMessage("Status"))}<th>${htmlMessage("Access address")}</th>${inventorySortHeader("applications", "server_name_en", translateMessage("Server"), translateMessage("Server English name"))}<th>${htmlMessage("Purpose")}</th>${inventorySortHeader("applications", "deployment_mode", translateMessage("Deployment mode"))}<th><span class="sr-only">${htmlMessage("Actions")}</span></th></tr></thead>
       <tbody id="application-rows" data-inventory-rows></tbody></table>
       <div class="empty-state" data-inventory-empty hidden></div>
     </div>`;
@@ -1096,13 +1097,13 @@ async function renderApplications() {
 
 function applicationRow(application, terms = []) {
   return `<tr>
-    <td data-label="${htmlMessage("应用")}"><strong>${inventoryHighlight(application.name, terms)}</strong><small class="mono">${inventoryHighlight(application.id, terms)}</small>${inventoryMatchHint("applications", application, terms, [application.name, application.id])}</td>
-    <td data-label="${htmlMessage("状态")}">${statusChip(application.status)}${resourceBadges(application, terms)}</td>
-    <td data-label="${htmlMessage("访问地址")}" class="mono">${inventoryHighlight(application.url || application.port || "—", terms)}</td>
-    <td data-label="${htmlMessage("所属服务器")}">${application.server_id ? `<button class="text-button row-link" type="button" data-open-server="${escapeHTML(application.server_id)}"><strong>${inventoryHighlight(application.server_name_en, terms)}</strong>${application.server_name_zh ? `<small>${inventoryHighlight(application.server_name_zh, terms)}</small>` : ""}</button>` : translateMessage("未关联")}</td>
-    <td data-label="${htmlMessage("用途")}">${inventoryHighlight(application.purpose || "—", terms)}</td>
-    <td data-label="${htmlMessage("部署方式")}">${inventoryHighlight(application.deployment_mode || "—", terms)}</td>
-    <td data-label="${htmlMessage("操作")}" class="table-actions"><button class="text-button" type="button" data-edit-application="${escapeHTML(application.id)}">${htmlMessage("详情 / 编辑")}</button><button class="text-button text-danger" type="button" data-delete-application="${escapeHTML(application.id)}">${htmlMessage("删除")}</button></td>
+    <td data-label="${htmlMessage("Applications")}"><strong>${inventoryHighlight(application.name, terms)}</strong><small class="mono">${inventoryHighlight(application.id, terms)}</small>${inventoryMatchHint("applications", application, terms, [application.name, application.id])}</td>
+    <td data-label="${htmlMessage("Status")}">${statusChip(application.status)}${resourceBadges(application, terms)}</td>
+    <td data-label="${htmlMessage("Access address")}" class="mono">${inventoryHighlight(application.url || application.port || "—", terms)}</td>
+    <td data-label="${htmlMessage("Server")}">${application.server_id ? `<button class="text-button row-link" type="button" data-open-server="${escapeHTML(application.server_id)}"><strong>${inventoryHighlight(application.server_name_en, terms)}</strong>${application.server_name_zh ? `<small>${inventoryHighlight(application.server_name_zh, terms)}</small>` : ""}</button>` : translateMessage("Unlinked")}</td>
+    <td data-label="${htmlMessage("Purpose")}">${inventoryHighlight(application.purpose || "—", terms)}</td>
+    <td data-label="${htmlMessage("Deployment mode")}">${inventoryHighlight(application.deployment_mode || "—", terms)}</td>
+    <td data-label="${htmlMessage("Actions")}" class="table-actions"><button class="text-button" type="button" data-edit-application="${escapeHTML(application.id)}">${htmlMessage("Details / edit")}</button><button class="text-button text-danger" type="button" data-delete-application="${escapeHTML(application.id)}">${htmlMessage("Delete")}</button></td>
   </tr>`;
 }
 
@@ -1113,27 +1114,27 @@ function bindApplicationActions() {
 }
 
 const applicationFieldGroups = [
-  { title: "基本信息", fields: [
-    ["name", "应用名称", "required"], ["status", "状态"], ["environment", "环境"], ["tags", "标签", "tags"], ["server_id", "所属服务器", "server-select"], ["url", "域名 / 访问地址"], ["port", "对外端口"], ["purpose", "用途", "textarea"],
+  { title: "Basic information", fields: [
+    ["name", "Application name", "required"], ["status", "Status"], ["environment", "Environment"], ["tags", "Tags", "tags"], ["server_id", "Server", "server-select"], ["url", "Domain / access URL"], ["port", "Public port"], ["purpose", "Purpose", "textarea"],
   ] },
-  { title: "管理员凭据", fields: [
-    ["admin_username", "应用管理员账号"], ["admin_secret", "应用管理员密码", "password"],
+  { title: "Administrator credentials", fields: [
+    ["admin_username", "Application admin username"], ["admin_secret", "Application admin password", "password"],
   ] },
-  { title: "部署信息", fields: [
-    ["deployment_mode", "部署方式"], ["platform", "平台 / 镜像版本"], ["data_directory", "数据目录"],
-    ["config_directory", "配置目录"], ["dependencies", "数据库 / 关键依赖", "textarea"],
+  { title: "Deployment information", fields: [
+    ["deployment_mode", "Deployment mode"], ["platform", "Platform / image version"], ["data_directory", "Data directory"],
+    ["config_directory", "Configuration directory"], ["dependencies", "Database / key dependencies", "textarea"],
   ] },
-  { title: "运维补充", fields: [
-    ["backup_method", "备份方式", "textarea"], ["backup_location", "备份位置", "local-path"], ["auto_update", "自动更新"], ["runbook", "部署脚本 / 运行手册", "textarea"],
-    ["last_verified", "最后核验日期", "date"], ["notes", "备注", "textarea"],
-    ["private_notes", "私密备注", "textarea"],
+  { title: "Operations notes", fields: [
+    ["backup_method", "Backup method", "textarea"], ["backup_location", "Backup location", "local-path"], ["auto_update", "Automatic updates"], ["runbook", "Deployment script / runbook", "textarea"],
+    ["last_verified", "Last verified", "date"], ["notes", "Notes", "textarea"],
+    ["private_notes", "Private notes", "textarea"],
   ] },
 ];
 
 async function applicationFieldControl(field, record, servers) {
   const [name, label, type = "text"] = field;
   if (type === "server-select") {
-    const options = [`<option value="">${htmlMessage("未关联")}</option>`, ...servers.map((server) => {
+    const options = [`<option value="">${htmlMessage("Unlinked")}</option>`, ...servers.map((server) => {
       const displayName = [server.name_en, server.name_zh].filter(Boolean).join(" · ");
       const address = primaryServerAddress(server);
       return `<option value="${escapeHTML(server.id)}" ${server.id === record.server_id ? "selected" : ""}>${escapeHTML(displayName)}${address ? ` · ${escapeHTML(address)}` : ""} · ${escapeHTML(server.id)}</option>`;
@@ -1151,12 +1152,12 @@ async function editApplication(id = "", force = false) {
     const fields = await Promise.all(group.fields.map((field) => applicationFieldControl(field, record, servers)));
     return renderFieldGroup(group.title, fields.join(""));
   }));
-  openModal(id ? translateMessage("编辑应用") : translateMessage("新增应用"), "application-form", `
+  openModal(id ? translateMessage("Edit application") : translateMessage("Add application"), "application-form", `
     ${controls.join("")}${referenceEditor(record.references)}
-    <p class="form-note">${htmlMessage("多行文本支持 Enter 换行。点击保存或按 Ctrl / Cmd + Enter 保存。")}</p>
-    <p class="form-note">${htmlMessage("应用账号信息会保存在本机 SQLite 中。MCP 的普通搜索只返回应用元数据，读取账号和密码需要桌面程序生成的临时授权码。")}</p>
+    <p class="form-note">${htmlMessage("Press Enter for a new line in multiline fields. Click Save or press Ctrl / Cmd + Enter to save.")}</p>
+    <p class="form-note">${htmlMessage("Application credentials are stored in local SQLite. Normal MCP search returns application metadata. Reading usernames and passwords requires a temporary code generated by the desktop app.")}</p>
     <p class="form-error" role="alert" tabindex="-1" hidden></p>
-    <div class="modal-actions"><button class="button button-secondary" type="button" data-close>${htmlMessage("取消")}</button><button class="button button-primary" type="submit">${htmlMessage("保存应用")}</button></div>`);
+    <div class="modal-actions"><button class="button button-secondary" type="button" data-close>${htmlMessage("Cancel")}</button><button class="button button-primary" type="submit">${htmlMessage("Save application")}</button></div>`);
   const form = document.querySelector("#application-form");
   modalState.writer = writer;
   bindResourceEditor(form);
@@ -1167,7 +1168,7 @@ async function editApplication(id = "", force = false) {
     const errorMessage = form.querySelector('[role="alert"]');
     errorMessage.hidden = true;
     saveButton.disabled = true;
-    saveButton.textContent = translateMessage("保存中…");
+    saveButton.textContent = translateMessage("Saving…");
     try {
       const values = new FormData(form);
       const payload = Object.fromEntries(applicationFieldGroups.flatMap(group => group.fields.map(([name]) => [name, values.get(name)])));
@@ -1177,7 +1178,7 @@ async function editApplication(id = "", force = false) {
       });
       closeModal();
       await state.releasingWriter;
-      notify(translateMessage("应用已保存"));
+      notify(translateMessage("Application saved"));
       await refreshSummary();
       await renderSection();
     } catch (error) {
@@ -1186,15 +1187,15 @@ async function editApplication(id = "", force = false) {
       errorMessage.focus();
     } finally {
       saveButton.disabled = false;
-      saveButton.textContent = translateMessage("保存应用");
+      saveButton.textContent = translateMessage("Save application");
     }
   });
 }
 
 async function deleteApplication(id) {
-  if (!window.confirm(translateMessage("删除应用记录吗？删除前会自动创建备份。"))) return;
+  if (!window.confirm(translateMessage("Delete this application record? A backup is created first."))) return;
   await request(`/api/applications/${encodeURIComponent(id)}`, { method: "DELETE" });
-  notify(translateMessage("应用已删除，删除前备份已创建"));
+  notify(translateMessage("Application deleted. A pre-delete backup was created."));
   await refreshSummary();
   await renderSection();
 }
@@ -1209,7 +1210,7 @@ async function renderWorkspaces() {
   if (state.section !== "workspaces") return;
   view.innerHTML = `
     <section class="recovery-note workspace-panel">
-      <h2>${htmlMessage("当前工作区")} · ${escapeHTML(workspaceDisplayName(data.current))}</h2>
+      <h2>${htmlMessage("Current workspace")} · ${escapeHTML(workspaceDisplayName(data.current))}</h2>
       ${data.current.description ? `<p class="workspace-purpose">${escapeHTML(data.current.description)}</p>` : ""}
       <p class="mono">${escapeHTML(data.current.data_dir)}</p>
       <p>${htmlMessage("Switch workspaces in this window. Each MCP process keeps its own fixed inventory.")}</p>
@@ -1227,7 +1228,7 @@ async function renderWorkspaces() {
       </details>
     </section>
     <section class="recovery-note workspace-panel">
-      <h3>${htmlMessage("已登记工作区")}</h3>
+      <h3>${htmlMessage("Registered workspaces")}</h3>
       <div class="workspace-records">${data.workspaces.map(workspace => `
         <article class="workspace-record"><div><strong>${escapeHTML(workspaceDisplayName(workspace))}</strong>${workspace.is_default && workspace.id ? ` <small>${htmlMessage("Default workspace")}</small>` : ""}
           ${workspace.description ? `<p class="workspace-purpose">${escapeHTML(workspace.description)}</p>` : ""}
@@ -1236,28 +1237,28 @@ async function renderWorkspaces() {
           <p class="mono">${escapeHTML(workspace.data_dir)}</p><small class="mono">${escapeHTML(workspace.mcp_name)}</small></div>
           <div class="workspace-actions"><button class="button button-secondary" type="button" data-edit-workspace="${escapeHTML(workspace.key)}">${htmlMessage("Edit workspace")}</button>
           ${workspace.is_default ? "" : `<button class="button button-secondary" type="button" data-remove-workspace="${escapeHTML(workspace.key)}">${htmlMessage("Remove registration")}</button>`}
-          <button class="button button-secondary" type="button" data-switch-workspace="${escapeHTML(workspace.key)}" ${workspace.key === data.current.key ? "disabled" : ""}>${htmlMessage(workspace.key === data.current.key ? "当前工作区" : "Switch workspace")}</button></div>
+          <button class="button button-secondary" type="button" data-switch-workspace="${escapeHTML(workspace.key)}" ${workspace.key === data.current.key ? "disabled" : ""}>${htmlMessage(workspace.key === data.current.key ? "Current workspace" : "Switch workspace")}</button></div>
         </article>`).join("")}</div>
     </section>
     <details class="recovery-note workspace-panel workspace-editor" id="workspace-editor">
-      <summary>${htmlMessage("登记或更新工作区")}</summary>
+      <summary>${htmlMessage("Register or update a workspace")}</summary>
       <p>${htmlMessage("Register an existing inventory directory. Removing a registration keeps its inventory files.")}</p>
       <p>${htmlMessage("Create a workspace in an empty or new directory. Then switch to it from the registered list.")}</p>
       <form id="workspace-form" class="workspace-form">
         <input type="hidden" name="key" value="${escapeHTML(data.current.key === "unregistered" ? "" : data.current.key)}">
         <label class="form-field"><span>${htmlMessage("Workspace ID")}</span><input name="id" ${data.current.is_default ? "" : "required"} maxlength="48" pattern="[a-z0-9][a-z0-9_-]{0,47}" value="${escapeHTML(data.current.id)}" autocomplete="off" spellcheck="false"></label>
         <p>${htmlMessage("Use lowercase letters, digits, hyphens or underscores. The default workspace ID may be empty.")}</p>
-        <label class="form-field"><span>${htmlMessage("数据目录")}</span><input name="data_dir" required ${data.current.is_default ? "readonly" : ""} value="${escapeHTML(data.current.data_dir)}" autocomplete="off" spellcheck="false"></label>
+        <label class="form-field"><span>${htmlMessage("Data directory")}</span><input name="data_dir" required ${data.current.is_default ? "readonly" : ""} value="${escapeHTML(data.current.data_dir)}" autocomplete="off" spellcheck="false"></label>
         <p class="form-error" id="workspace-error" role="alert" tabindex="-1" hidden></p>
-        <div class="workspace-actions"><button class="button button-primary" type="submit">${htmlMessage("保存工作区")}</button><button class="button button-secondary" type="button" id="new-workspace">${htmlMessage("Register existing workspace")}</button><button class="button button-secondary" type="button" id="create-workspace">${htmlMessage("Create new workspace")}</button></div>
+        <div class="workspace-actions"><button class="button button-primary" type="submit">${htmlMessage("Save workspace")}</button><button class="button button-secondary" type="button" id="new-workspace">${htmlMessage("Register existing workspace")}</button><button class="button button-secondary" type="button" id="create-workspace">${htmlMessage("Create new workspace")}</button></div>
       </form>
     </details>
     <section class="recovery-note workspace-panel">
-      <h3>${htmlMessage("当前工作区的 Codex MCP 配置")}</h3>
-      <p>${htmlMessage(data.codex_config ? "将以下配置合并到 Codex 的 config.toml。每个工作区使用独立名称和固定数据目录。保存配置后重启 MCP 客户端。" : "Register this directory with an ID to generate its MCP configuration.")}</p>
+      <h3>${htmlMessage("Codex MCP configuration for this workspace")}</h3>
+      <p>${htmlMessage(data.codex_config ? "Merge this configuration into Codex config.toml. Each workspace uses a distinct binding name and a fixed data directory. Restart the MCP client after saving the configuration." : "Register this directory with an ID to generate its MCP configuration.")}</p>
       <pre class="workspace-config" id="workspace-codex-config">${escapeHTML(data.codex_config)}</pre>
-      <button class="button button-secondary" id="copy-workspace-config" type="button" ${data.codex_config ? "" : "hidden"}>${htmlMessage("复制配置")}</button>
-      <p>${htmlMessage("项目规则可以指定使用的 MCP 名称。归属不明确时，Agent 应先确认工作区。")}</p>
+      <button class="button button-secondary" id="copy-workspace-config" type="button" ${data.codex_config ? "" : "hidden"}>${htmlMessage("Copy configuration")}</button>
+      <p>${htmlMessage("Project rules can specify the MCP binding to use. The agent should confirm the workspace when ownership is unclear.")}</p>
     </section>`;
   const form = document.querySelector("#workspace-form");
   let createMode = false;
@@ -1294,7 +1295,7 @@ async function renderWorkspaces() {
       await request(key ? `/api/workspaces/${encodeURIComponent(key)}` : createMode ? "/api/workspaces/create" : "/api/workspaces", {
         method: key ? "PUT" : "POST", headers: { "If-Match": data.config_revision }, body: JSON.stringify(payload),
       });
-      notify(translateMessage("工作区已保存"));
+      notify(translateMessage("Workspace saved"));
       window.location.hash = "workspaces";
       window.location.reload();
     } catch (error) {
@@ -1309,7 +1310,7 @@ async function renderWorkspaces() {
     const workspace = data.workspaces.find(workspace => workspace.key === button.dataset.editWorkspace);
     createMode = false;
     document.querySelector("#workspace-editor").open = true;
-    form.querySelector('[type="submit"]').textContent = translateMessage("保存工作区");
+    form.querySelector('[type="submit"]').textContent = translateMessage("Save workspace");
     form.elements.namedItem("key").value = workspace.key;
     form.elements.namedItem("id").value = workspace.id;
     form.elements.namedItem("id").required = !workspace.is_default;
@@ -1357,21 +1358,21 @@ async function renderBackups() {
   const backups = await request("/api/backups");
   if (state.section !== "backups") return;
   view.innerHTML = `
-    <div class="view-heading"><div><h2>${htmlMessage("SQLite 备份")}</h2><p>${htmlMessage("每日保留最近 14 份；删除记录前会另建手动备份。")}</p></div></div>
-    <div class="table-frame"><table><thead><tr><th>${htmlMessage("文件")}</th><th>${htmlMessage("类型")}</th><th>${htmlMessage("创建时间")}</th><th>${htmlMessage("大小")}</th><th><span class="sr-only">${htmlMessage("操作")}</span></th></tr></thead>
+    <div class="view-heading"><div><h2>${htmlMessage("SQLite backups")}</h2><p>${htmlMessage("Keep the latest 14 daily backups. A manual backup is created before deleting records.")}</p></div></div>
+    <div class="table-frame"><table><thead><tr><th>${htmlMessage("File")}</th><th>${htmlMessage("Type")}</th><th>${htmlMessage("Created")}</th><th>${htmlMessage("Size")}</th><th><span class="sr-only">${htmlMessage("Actions")}</span></th></tr></thead>
       <tbody>${backups.map(backupRow).join("")}</tbody></table>
-      ${backups.length ? "" : `<div class="empty-state"><strong>${htmlMessage("暂无备份")}</strong><p>${htmlMessage("启动本机台账后会创建每日备份。")}</p></div>`}
+      ${backups.length ? "" : `<div class="empty-state"><strong>${htmlMessage("No backups")}</strong><p>${htmlMessage("A daily backup is created after the local inventory starts.")}</p></div>`}
     </div>
-    <div class="recovery-note"><h3>${htmlMessage("恢复说明")}</h3><p>${htmlMessage("备份包含台账中的密码，并以明文保存。请将下载的备份复制到另一块磁盘或受控存储位置。")}</p><p>${htmlMessage("恢复时先关闭台账程序，再运行项目 README 中的")} <code>-restore</code> ${htmlMessage("命令。恢复前会校验数据库，当前文件会保留为")} <code>.pre-restore</code>。</p></div>
-    <div class="recovery-note"><h3>${htmlMessage("WebView2 存储")}</h3><div id="webview2-storage"><p>${htmlMessage("正在统计占用…")}</p></div></div>`;
+    <div class="recovery-note"><h3>${htmlMessage("Recovery instructions")}</h3><p>${htmlMessage("Backups contain inventory passwords and are stored as plain text. Copy downloaded backups to another disk or a controlled storage location.")}</p><p>${htmlMessage("Before recovery, close the inventory app and run the README command")} <code>-restore</code> ${htmlMessage(". The database is checked before recovery. The current file is retained as")} <code>.pre-restore</code>。</p></div>
+    <div class="recovery-note"><h3>${htmlMessage("WebView2 storage")}</h3><div id="webview2-storage"><p>${htmlMessage("Calculating usage…")}</p></div></div>`;
   const storagePanel = document.querySelector("#webview2-storage");
   try {
     const storage = await request("/api/webview2/storage");
-    storagePanel.innerHTML = `<p>${htmlMessage("当前占用 {0} MiB，包含固定用户数据目录和历史遗留目录。", (storage.bytes / (1024 * 1024)).toFixed(1))}</p>
+    storagePanel.innerHTML = `<p>${htmlMessage("Current usage is {0} MiB, including the fixed user-data directory and legacy directories.", (storage.bytes / (1024 * 1024)).toFixed(1))}</p>
       <p class="mono">${escapeHTML(storage.directory)}</p>
-      <p>${htmlMessage("每次启动复用")} <code>profile/</code>${htmlMessage("。总占用超过 500 MiB 时提示，提醒至少间隔 30 天。")}</p>
-      <p>${htmlMessage("清理前请关闭所有使用此数据目录的桌面窗口，等待相关 WebView2 进程退出。可先将历史的“进程 ID-随机数”子目录移至受控备份位置，再重新打开程序验证。")}</p>
-      <p>${htmlMessage("重建")} <code>profile/</code> ${htmlMessage("会重置浏览器缓存、配置和本地存储。操作范围应限定为上方 WebView2 目录。")}</p>`;
+      <p>${htmlMessage("Each launch reuses")} <code>profile/</code>${htmlMessage(". Usage above 500 MiB triggers a reminder, at least 30 days apart.")}</p>
+      <p>${htmlMessage("Before cleanup, close desktop windows using this directory and wait for their WebView2 processes to exit. Move legacy process-ID folders to a controlled backup location, then reopen the app to verify.")}</p>
+      <p>${htmlMessage("Rebuilding")} <code>profile/</code> ${htmlMessage("resets browser cache, configuration, and local storage. Limit cleanup to the WebView2 directory above.")}</p>`;
   } catch (error) {
     storagePanel.innerHTML = `<p class="form-error">${escapeHTML(error.message)}</p>`;
   }
@@ -1389,35 +1390,35 @@ async function renderAIAuthorization() {
     ...applications.map(resource => ({ resource, name: "application_ids", values: authorizationSearchValues(resource, "application_ids", applications) })),
   ];
   view.innerHTML = `
-    <div class="view-heading"><div><h2>${htmlMessage("MCP 凭据临时授权")}</h2><p>${htmlMessage("勾选允许读取凭据的资源，再将生成的授权码提供给当前 Agent。")}</p></div></div>
+    <div class="view-heading"><div><h2>${htmlMessage("Temporary MCP credential authorization")}</h2><p>${htmlMessage("Select resources whose credentials may be read, then provide the generated code to the current agent.")}</p></div></div>
     <form id="mcp-authorization-form" class="authorization-form">
       <div class="authorization-layout">
         <section class="authorization-picker" data-display="${state.views.ai_authorization}" aria-labelledby="scope-title">
-          <div class="panel-heading"><div><h3 id="scope-title">${htmlMessage("选择授权资源")}</h3><p>${htmlMessage("普通列表和搜索默认可用，凭据按所选资源授权。")}</p></div><span class="selection-count" id="authorization-selection-count" role="status">${htmlMessage("已选 0 项")}</span></div>
+          <div class="panel-heading"><div><h3 id="scope-title">${htmlMessage("Select authorization resources")}</h3><p>${htmlMessage("Normal lists and search are available by default. Credentials are authorized per selected resource.")}</p></div><span class="selection-count" id="authorization-selection-count" role="status">${htmlMessage("0 selected")}</span></div>
           <div class="authorization-toolbar">
-            <label class="authorization-search"><span class="sr-only">${htmlMessage("查找资源")}</span><input type="search" id="authorization-search" placeholder="${htmlMessage("名称、用途、IP、位置或关联应用")}" autocomplete="off"></label>
+            <label class="authorization-search"><span class="sr-only">${htmlMessage("Find resources")}</span><input type="search" id="authorization-search" placeholder="${htmlMessage("Name, purpose, IP, location or linked application")}" autocomplete="off"></label>
             ${renderViewSwitcher("ai_authorization")}
           </div>
-          <section class="authorization-resource-group" aria-labelledby="authorization-servers-title"><div class="authorization-group-heading"><h4 id="authorization-servers-title">${htmlMessage("服务器")} <span id="authorization-server-count">${htmlMessage("显示 {0} / {1} 条", servers.length, servers.length)}</span></h4><div class="authorization-selection-actions"><button class="text-button" type="button" data-select-servers="all">${htmlMessage("全选匹配项")}</button><button class="text-button" type="button" data-select-servers="invert">${htmlMessage("反选匹配项")}</button></div></div><div class="authorization-options">${servers.length ? servers.map((server) => authorizationOption(server, "server_ids")).join("") : `<p class="scope-empty">${htmlMessage("暂无服务器，可在服务器页面新增。")}</p>`}</div></section>
-          <section class="authorization-resource-group" aria-labelledby="authorization-applications-title"><div class="authorization-group-heading"><h4 id="authorization-applications-title">${htmlMessage("应用")} <span id="authorization-application-count">${htmlMessage("显示 {0} / {1} 条", applications.length, applications.length)}</span></h4></div><div class="authorization-options">${applications.length ? applications.map((application) => authorizationOption(application, "application_ids")).join("") : `<p class="scope-empty">${htmlMessage("暂无应用，可在应用页面新增。")}</p>`}</div></section>
-          <p class="authorization-no-match" id="authorization-no-match" hidden>${htmlMessage("没有匹配的资源，请调整搜索词。")}</p>
+          <section class="authorization-resource-group" aria-labelledby="authorization-servers-title"><div class="authorization-group-heading"><h4 id="authorization-servers-title">${htmlMessage("Servers")} <span id="authorization-server-count">${htmlMessage("Showing {0} / {1}", servers.length, servers.length)}</span></h4><div class="authorization-selection-actions"><button class="text-button" type="button" data-select-servers="all">${htmlMessage("Select all matches")}</button><button class="text-button" type="button" data-select-servers="invert">${htmlMessage("Invert matching selection")}</button></div></div><div class="authorization-options">${servers.length ? servers.map((server) => authorizationOption(server, "server_ids")).join("") : `<p class="scope-empty">${htmlMessage("No servers. Add one from the Servers page.")}</p>`}</div></section>
+          <section class="authorization-resource-group" aria-labelledby="authorization-applications-title"><div class="authorization-group-heading"><h4 id="authorization-applications-title">${htmlMessage("Applications")} <span id="authorization-application-count">${htmlMessage("Showing {0} / {1}", applications.length, applications.length)}</span></h4></div><div class="authorization-options">${applications.length ? applications.map((application) => authorizationOption(application, "application_ids")).join("") : `<p class="scope-empty">${htmlMessage("No applications. Add one from the Applications page.")}</p>`}</div></section>
+          <p class="authorization-no-match" id="authorization-no-match" hidden>${htmlMessage("No matching resources. Adjust the search terms.")}</p>
         </section>
         <section class="authorization-review" aria-labelledby="authorization-review-title">
           <span class="review-icon" aria-hidden="true"><svg class="icon"><use href="#icon-key"/></svg></span>
-          <h3 id="authorization-review-title">${htmlMessage("生成临时授权")}</h3>
-          <p>${htmlMessage("Agent 可使用授权码读取所选资源的账号、密码及密钥等凭据。私有访问方式和私密备注始终不会提供给 Agent。")}</p>
-          <dl class="authorization-facts"><dt>${htmlMessage("已选范围")}</dt><dd id="authorization-scope-summary">${htmlMessage("尚未选择资源")}</dd><dt>${htmlMessage("访问控制")}</dt><dd>${htmlMessage("随时可以撤销")}</dd></dl>
-          <details class="authorization-selected"><summary>${htmlMessage("查看已选资源")}</summary><ul id="authorization-selected-list"></ul></details>
-          <label class="form-field"><span>${htmlMessage("授权有效期（从生成时开始）")}</span><select name="duration" id="authorization-duration"><option value="15" selected>${htmlMessage("15 分钟")}</option><option value="60">${htmlMessage("1 小时")}</option><option value="360">${htmlMessage("6 小时")}</option><option value="720">${htmlMessage("12 小时")}</option><option value="custom">${htmlMessage("自定义分钟")}</option></select></label>
-          <label class="form-field" id="authorization-custom-duration" hidden><span>${htmlMessage("自定义分钟（10–720 的整数）")}</span><input type="number" name="duration_minutes" min="10" max="720" step="1" value="15" disabled></label>
-          <label class="form-field"><span>${htmlMessage("授权用途（选填）")}</span><input name="label" placeholder="${htmlMessage("例如，排查应用连接问题")}" maxlength="80" autocomplete="off"></label>
+          <h3 id="authorization-review-title">${htmlMessage("Generate temporary authorization")}</h3>
+          <p>${htmlMessage("The agent can use the code to read usernames, passwords, keys, and other credentials for selected resources. Private access methods and notes are never provided.")}</p>
+          <dl class="authorization-facts"><dt>${htmlMessage("Selected scope")}</dt><dd id="authorization-scope-summary">${htmlMessage("No resources selected")}</dd><dt>${htmlMessage("Access control")}</dt><dd>${htmlMessage("Can be revoked at any time")}</dd></dl>
+          <details class="authorization-selected"><summary>${htmlMessage("Review selected resources")}</summary><ul id="authorization-selected-list"></ul></details>
+          <label class="form-field"><span>${htmlMessage("Authorization duration, starting when generated")}</span><select name="duration" id="authorization-duration"><option value="15" selected>${htmlMessage("15 minutes")}</option><option value="60">${htmlMessage("1 hour")}</option><option value="360">${htmlMessage("6 hours")}</option><option value="720">${htmlMessage("12 hours")}</option><option value="custom">${htmlMessage("Custom minutes")}</option></select></label>
+          <label class="form-field" id="authorization-custom-duration" hidden><span>${htmlMessage("Custom minutes (integer from 10 to 720)")}</span><input type="number" name="duration_minutes" min="10" max="720" step="1" value="15" disabled></label>
+          <label class="form-field"><span>${htmlMessage("Authorization purpose (optional)")}</span><input name="label" placeholder="${htmlMessage("For example, troubleshoot an application connection")}" maxlength="80" autocomplete="off"></label>
           <p id="mcp-authorization-error" class="form-error" role="alert" tabindex="-1" hidden></p>
-          <button class="button button-primary" id="generate-authorization" type="submit" ${state.authorizationPending ? "disabled" : ""}>${state.authorizationPending ? translateMessage("正在生成…") : translateMessage("生成授权码")}</button>
-          <div id="mcp-authorization-result" class="authorization-result" role="status"><p>${htmlMessage("生成后可在当前有效授权列表中查看和复制。授权码仅保存在本机程序内存中，直到到期或撤销。")}</p></div>
+          <button class="button button-primary" id="generate-authorization" type="submit" ${state.authorizationPending ? "disabled" : ""}>${state.authorizationPending ? translateMessage("Generating…") : translateMessage("Generate code")}</button>
+          <div id="mcp-authorization-result" class="authorization-result" role="status"><p>${htmlMessage("After generation, view and copy the code in the active authorization list. The code stays only in local program memory until expiry or revocation.")}</p></div>
         </section>
       </div>
     </form>
-    <section class="authorization-history" aria-labelledby="authorization-history-title"><div class="panel-heading"><div><h3 id="authorization-history-title">${htmlMessage("当前有效授权")}</h3><p>${htmlMessage("撤销后，Agent 将无法继续使用对应授权码读取凭据。")}</p></div></div><div id="mcp-authorization-list">${authorizations.length ? authorizations.map(authorizationRow).join("") : `<p class="scope-empty">${htmlMessage("暂无有效授权。生成后可在这里查看范围与到期时间。")}</p>`}</div></section>`;
+    <section class="authorization-history" aria-labelledby="authorization-history-title"><div class="panel-heading"><div><h3 id="authorization-history-title">${htmlMessage("Current active authorizations")}</h3><p>${htmlMessage("After revocation, the agent cannot use that code to read credentials.")}</p></div></div><div id="mcp-authorization-list">${authorizations.length ? authorizations.map(authorizationRow).join("") : `<p class="scope-empty">${htmlMessage("No active authorizations. After generation, view scopes and expiry here.")}</p>`}</div></section>`;
   bindViewSwitcher("ai_authorization", view.querySelector(".authorization-picker"));
   const form = document.querySelector("#mcp-authorization-form");
   form.addEventListener("submit", (event) => {
@@ -1468,14 +1469,14 @@ async function renderAIAuthorization() {
 function authorizationOption(resource, name) {
   const displayName = (name === "server_ids" ? resource.name_en : resource.name) || resource.id;
   const address = name === "server_ids" ? primaryServerAddress(resource) : "";
-  return `<label class="authorization-option"><input type="checkbox" name="${name}" value="${escapeHTML(resource.id)}"><span class="authorization-resource"><span class="authorization-resource-identity"><strong>${escapeHTML(displayName)}</strong><small class="mono">ID ${escapeHTML(resource.id)}</small></span>${address ? `<small class="authorization-resource-address">${htmlMessage("主要 IP {0}", address)}</small>` : ""}${resource.purpose ? `<small class="authorization-resource-purpose">${htmlMessage("用途")} · ${escapeHTML(resource.purpose)}</small>` : ""}<small data-authorization-match hidden></small></span></label>`;
+  return `<label class="authorization-option"><input type="checkbox" name="${name}" value="${escapeHTML(resource.id)}"><span class="authorization-resource"><span class="authorization-resource-identity"><strong>${escapeHTML(displayName)}</strong><small class="mono">ID ${escapeHTML(resource.id)}</small></span>${address ? `<small class="authorization-resource-address">${htmlMessage("Primary IP {0}", address)}</small>` : ""}${resource.purpose ? `<small class="authorization-resource-purpose">${htmlMessage("Purpose")} · ${escapeHTML(resource.purpose)}</small>` : ""}<small data-authorization-match hidden></small></span></label>`;
 }
 
 function authorizationSearchValues(resource, name, applications) {
   const values = inventorySearchValues(name === "server_ids" ? "servers" : "applications", resource);
   if (name === "server_ids") {
     for (const application of applications.filter(application => application.server_id === resource.id)) {
-      values.push(["关联应用", inventorySearchValues("applications", application).map(([, value]) => value).join(" ")]);
+      values.push(["Linked application", inventorySearchValues("applications", application).map(([, value]) => value).join(" ")]);
     }
   }
   return values;
@@ -1489,8 +1490,8 @@ function updateAuthorizationSelection() {
   const form = document.querySelector("#mcp-authorization-form");
   const servers = form.querySelectorAll('[name="server_ids"]:checked').length;
   const applications = form.querySelectorAll('[name="application_ids"]:checked').length;
-  document.querySelector("#authorization-selection-count").textContent = translateMessage("已选 {0} 项", servers + applications);
-  document.querySelector("#authorization-scope-summary").textContent = servers + applications ? translateMessage("{0} 台服务器 · {1} 个应用", servers, applications) : translateMessage("尚未选择资源");
+  document.querySelector("#authorization-selection-count").textContent = translateMessage("{0} selected", servers + applications);
+  document.querySelector("#authorization-scope-summary").textContent = servers + applications ? translateMessage("{0} servers · {1} applications", servers, applications) : translateMessage("No resources selected");
   document.querySelector("#mcp-authorization-error").hidden = true;
   document.querySelector("#authorization-selected-list").innerHTML = [...form.querySelectorAll('.authorization-option input:checked')].map(checkbox => {
     const option = checkbox.closest(".authorization-option");
@@ -1507,14 +1508,14 @@ function filterAuthorizationOptions(event) {
     option.hidden = !entry || !authorizationMatches(entry.values, terms);
     const hint = option.querySelector("[data-authorization-match]");
     const labels = entry ? [...new Set(entry.values.filter(([, value]) => terms.some(term => value.toLowerCase().includes(term))).map(([label]) => translateMessage(label)))] : [];
-    hint.textContent = translateMessage("匹配字段：{0}", labels.join(", "));
+    hint.textContent = translateMessage("Matching fields: {0}", labels.join(", "));
     hint.hidden = !terms.length || !labels.length;
     if (!option.hidden) counts[checkbox.name] += 1;
   });
   document.querySelector("#authorization-no-match").hidden = !terms.length || counts.server_ids + counts.application_ids > 0;
   for (const [name, selector] of [["server_ids", "#authorization-server-count"], ["application_ids", "#authorization-application-count"]]) {
     const total = state.authorizationResources.filter(entry => entry.name === name).length;
-    document.querySelector(selector).textContent = translateMessage("显示 {0} / {1} 条", counts[name], total);
+    document.querySelector(selector).textContent = translateMessage("Showing {0} / {1}", counts[name], total);
   }
 }
 
@@ -1528,13 +1529,13 @@ async function createMCPAuthorization() {
   const duration = formData.get("duration");
   const durationMinutes = Number(duration === "custom" ? formData.get("duration_minutes") : duration);
   if (!Number.isInteger(durationMinutes) || durationMinutes < 10 || durationMinutes > 720) {
-    errorMessage.textContent = translateMessage("授权时长须为 10–720 的整数分钟");
+    errorMessage.textContent = translateMessage("Authorization duration must be an integer from 10 to 720 minutes.");
     errorMessage.hidden = false;
     errorMessage.focus();
     return;
   }
   if (!serverIDs.length && !applicationIDs.length) {
-    errorMessage.textContent = translateMessage("请至少选择一台服务器或一个应用");
+    errorMessage.textContent = translateMessage("Select at least one server or application.");
     errorMessage.hidden = false;
     errorMessage.focus();
     return;
@@ -1543,17 +1544,17 @@ async function createMCPAuthorization() {
   state.authorizationPending = true;
   const submitButton = form.querySelector('[type="submit"]');
   submitButton.disabled = true;
-  submitButton.textContent = translateMessage("正在生成…");
+  submitButton.textContent = translateMessage("Generating…");
   try {
     const result = await request("/api/mcp/authorization", { method: "POST", body: JSON.stringify({ label: formData.get("label"), server_ids: serverIDs, application_ids: applicationIDs, duration_minutes: durationMinutes }) });
     if (!form.isConnected) {
-      notify(translateMessage("授权已生成，可在 AI 授权的有效授权列表中查看和复制。"));
+      notify(translateMessage("Authorization generated. View and copy it in the active AI authorization list."));
       return;
     }
     const resultPanel = document.querySelector("#mcp-authorization-result");
     resultPanel.dataset.authorizationId = result.id;
     resultPanel.dataset.expiresAt = result.expires_at;
-    resultPanel.innerHTML = `<h3>${htmlMessage("授权码已生成")}</h3><p>${htmlMessage("本次授权包含 {0} 台服务器、{1} 个应用。", serverIDs.length, applicationIDs.length)}</p><code class="mono authorization-code">${escapeHTML(result.code)}</code><p>${htmlMessage("到期时间 {0}。请将此码提供给当前 Agent。", formatDate(result.expires_at))}</p><p class="authorization-countdown" data-authorization-countdown="${escapeHTML(result.expires_at)}">${authorizationCountdownText(result.expires_at)}</p><button type="button" class="button button-secondary" id="copy-authorization"><svg class="icon" aria-hidden="true"><use href="#icon-copy"/></svg>${htmlMessage("复制授权码")}</button>`;
+    resultPanel.innerHTML = `<h3>${htmlMessage("Authorization code generated")}</h3><p>${htmlMessage("This authorization includes {0} servers and {1} applications.", serverIDs.length, applicationIDs.length)}</p><code class="mono authorization-code">${escapeHTML(result.code)}</code><p>${htmlMessage("Expires {0}. Provide this code to the current agent.", formatDate(result.expires_at))}</p><p class="authorization-countdown" data-authorization-countdown="${escapeHTML(result.expires_at)}">${authorizationCountdownText(result.expires_at)}</p><button type="button" class="button button-secondary" id="copy-authorization"><svg class="icon" aria-hidden="true"><use href="#icon-copy"/></svg>${htmlMessage("Copy authorization code")}</button>`;
     resultPanel.querySelector("#copy-authorization").addEventListener("click", () => copyText(result.code));
     scheduleAuthorizationExpiry([{ expires_at: result.expires_at }]);
     await refreshAuthorizationList(form);
@@ -1564,12 +1565,12 @@ async function createMCPAuthorization() {
   } finally {
     state.authorizationPending = false;
     submitButton.disabled = false;
-    submitButton.textContent = translateMessage("生成授权码");
+    submitButton.textContent = translateMessage("Generate code");
     if (state.section === "ai-authorization") {
       const currentButton = document.querySelector("#generate-authorization");
       if (currentButton) {
         currentButton.disabled = false;
-        currentButton.textContent = translateMessage("生成授权码");
+        currentButton.textContent = translateMessage("Generate code");
       }
     }
   }
@@ -1579,10 +1580,10 @@ async function refreshAuthorizationList(form) {
   try {
     const current = await request("/api/mcp/authorizations");
     if (!form?.isConnected) return;
-    document.querySelector("#mcp-authorization-list").innerHTML = current.length ? current.map(authorizationRow).join("") : `<p class="scope-empty">${htmlMessage("暂无有效授权。")}</p>`;
+    document.querySelector("#mcp-authorization-list").innerHTML = current.length ? current.map(authorizationRow).join("") : `<p class="scope-empty">${htmlMessage("No active authorizations.")}</p>`;
     scheduleAuthorizationExpiry(current);
   } catch (error) {
-    if (form?.isConnected) notify(translateMessage("授权列表刷新失败，{0}", error.message), true);
+    if (form?.isConnected) notify(translateMessage("Failed to refresh the authorization list, {0}", error.message), true);
   }
 }
 
@@ -1596,7 +1597,7 @@ function scheduleAuthorizationExpiry(authorizations) {
     if (state.section !== "ai-authorization") return;
     const result = document.querySelector("#mcp-authorization-result");
     if (result.dataset.expiresAt && new Date(result.dataset.expiresAt).valueOf() <= Date.now()) {
-      result.innerHTML = `<p>${htmlMessage("授权码已过期。可重新选择资源并生成授权。")}</p>`;
+      result.innerHTML = `<p>${htmlMessage("The authorization code expired. Select resources and generate a new authorization.")}</p>`;
       delete result.dataset.expiresAt;
     }
     refreshAuthorizationList(document.querySelector("#mcp-authorization-form"));
@@ -1614,8 +1615,8 @@ function formatAuthorizationCountdown(expiresAt, now = Date.now()) {
 function authorizationCountdownText(expiresAt, now = Date.now()) {
   const expiry = new Date(expiresAt).valueOf();
   return !Number.isFinite(expiry) || expiry <= now
-    ? translateMessage("已到期")
-    : translateMessage("剩余 {0}", formatAuthorizationCountdown(expiresAt, now));
+    ? translateMessage("Expired")
+    : translateMessage("Remaining {0}", formatAuthorizationCountdown(expiresAt, now));
 }
 
 function updateAuthorizationCountdowns() {
@@ -1637,11 +1638,11 @@ function authorizationRow(authorization) {
   const servers = scopes.filter(scope => scope.kind === "server").length;
   const applications = scopes.filter(scope => scope.kind === "application").length;
   return `<article class="authorization-row">
-    <div class="authorization-grant-heading"><div><h4>${escapeHTML(authorization.label || translateMessage("未命名授权"))}</h4><p>${htmlMessage("{0} 台服务器 · {1} 个应用", servers, applications)}</p></div><span class="authorization-countdown" data-authorization-countdown="${escapeHTML(authorization.expires_at)}">${authorizationCountdownText(authorization.expires_at)}</span></div>
+    <div class="authorization-grant-heading"><div><h4>${escapeHTML(authorization.label || translateMessage("Unnamed authorization"))}</h4><p>${htmlMessage("{0} servers · {1} applications", servers, applications)}</p></div><span class="authorization-countdown" data-authorization-countdown="${escapeHTML(authorization.expires_at)}">${authorizationCountdownText(authorization.expires_at)}</span></div>
     <p>${htmlMessage("Expires at {0}", formatDate(authorization.expires_at))}</p>
-    <details class="authorization-scope-details"><summary>${htmlMessage("查看已选资源")}</summary><ul>${scopes.map(scope => `<li><span>${htmlMessage(scope.kind === "server" ? "服务器" : "应用")}</span><div><strong>${escapeHTML(scope.name)}</strong><small class="mono">${escapeHTML(scope.id)}</small></div></li>`).join("") || `<li>${htmlMessage("范围已删除")}</li>`}</ul></details>
-    <div class="authorization-grant-footer"><div class="authorization-grant-code">${authorization.code ? `<code class="mono authorization-code">${escapeHTML(authorization.code)}</code><button class="text-button" type="button" data-copy-authorization="${escapeHTML(authorization.code)}">${htmlMessage("复制授权码")}</button>` : `<small>${htmlMessage("The code is available only in the GUI process that created it.")}</small>`}</div>
-    <div><button class="text-button text-danger" type="button" data-revoke-authorization>${htmlMessage("撤销")}</button><div class="authorization-revoke-actions" hidden><button class="text-button" type="button" data-cancel-revoke>${htmlMessage("取消")}</button><button class="text-button text-danger" type="button" data-confirm-revoke="${escapeHTML(authorization.id)}">${htmlMessage("确认撤销")}</button></div></div></div>
+    <details class="authorization-scope-details"><summary>${htmlMessage("Review selected resources")}</summary><ul>${scopes.map(scope => `<li><span>${htmlMessage(scope.kind === "server" ? "Servers" : "Applications")}</span><div><strong>${escapeHTML(scope.name)}</strong><small class="mono">${escapeHTML(scope.id)}</small></div></li>`).join("") || `<li>${htmlMessage("Scope deleted")}</li>`}</ul></details>
+    <div class="authorization-grant-footer"><div class="authorization-grant-code">${authorization.code ? `<code class="mono authorization-code">${escapeHTML(authorization.code)}</code><button class="text-button" type="button" data-copy-authorization="${escapeHTML(authorization.code)}">${htmlMessage("Copy authorization code")}</button>` : `<small>${htmlMessage("The code is available only in the GUI process that created it.")}</small>`}</div>
+    <div><button class="text-button text-danger" type="button" data-revoke-authorization>${htmlMessage("Revoke")}</button><div class="authorization-revoke-actions" hidden><button class="text-button" type="button" data-cancel-revoke>${htmlMessage("Cancel")}</button><button class="text-button text-danger" type="button" data-confirm-revoke="${escapeHTML(authorization.id)}">${htmlMessage("Confirm revoke")}</button></div></div></div>
   </article>`;
 }
 
@@ -1650,11 +1651,11 @@ async function revokeMCPAuthorization(button) {
   button.disabled = true;
   try {
     await request(`/api/mcp/authorizations/${encodeURIComponent(id)}`, { method: "DELETE" });
-    notify(translateMessage("授权已撤销"));
+    notify(translateMessage("Authorization revoked"));
     const form = document.querySelector("#mcp-authorization-form");
     const result = document.querySelector("#mcp-authorization-result");
     if (result?.dataset.authorizationId === id) {
-      result.innerHTML = `<p>${htmlMessage("此授权已撤销。可重新选择资源并生成授权。")}</p>`;
+      result.innerHTML = `<p>${htmlMessage("This authorization was revoked. Select resources and generate a new authorization.")}</p>`;
       delete result.dataset.expiresAt;
       delete result.dataset.authorizationId;
     }
@@ -1667,12 +1668,12 @@ async function revokeMCPAuthorization(button) {
 }
 
 function backupRow(backup) {
-  return `<tr><td><strong class="mono">${escapeHTML(backup.name)}</strong></td><td>${backup.kind === "daily" ? translateMessage("每日") : translateMessage("手动")}</td><td>${escapeHTML(formatDate(backup.created_at))}</td><td>${formatBytes(backup.size)}</td><td><a class="text-button" href="/api/backups/${encodeURIComponent(backup.name)}" download>${htmlMessage("下载")}</a></td></tr>`;
+  return `<tr><td><strong class="mono">${escapeHTML(backup.name)}</strong></td><td>${backup.kind === "daily" ? translateMessage("Daily") : translateMessage("Manual")}</td><td>${escapeHTML(formatDate(backup.created_at))}</td><td>${formatBytes(backup.size)}</td><td><a class="text-button" href="/api/backups/${encodeURIComponent(backup.name)}" download>${htmlMessage("Download")}</a></td></tr>`;
 }
 
 async function createBackup() {
   await request("/api/backups", { method: "POST" });
-  notify(translateMessage("备份已创建并通过完整性检查"));
+  notify(translateMessage("Backup created and passed the integrity check"));
   await refreshSummary();
   await renderBackups();
 }
@@ -1684,15 +1685,15 @@ async function previewImport(event) {
   state.pendingImportToken = preview.token;
   const warnings = preview.warnings.map((warning) => `<li>${escapeHTML(translateError(warning))}</li>`).join("");
   const servers = preview.servers.map((server) => `<tr><td><strong>${escapeHTML(server.name_en)}</strong>${server.name_zh ? `<small>${escapeHTML(server.name_zh)}</small>` : ""}</td><td class="mono">${escapeHTML(server.id)}</td><td>${escapeHTML(server.status)}</td><td>${escapeHTML(server.public_ipv4 || "—")}</td></tr>`).join("");
-  const applications = preview.applications.map((application) => `<tr><td>${escapeHTML(application.name)}</td><td class="mono">${escapeHTML(application.id)}</td><td>${escapeHTML(application.server_id || translateMessage("未关联"))}</td><td>${escapeHTML(application.url || "—")}</td></tr>`).join("");
+  const applications = preview.applications.map((application) => `<tr><td>${escapeHTML(application.name)}</td><td class="mono">${escapeHTML(application.id)}</td><td>${escapeHTML(application.server_id || translateMessage("Unlinked"))}</td><td>${escapeHTML(application.url || "—")}</td></tr>`).join("");
   document.querySelector("#import-result").innerHTML = `
     <div class="import-preview">
-      <div class="preview-heading"><strong>${htmlMessage("预览结果")}</strong><span>${htmlMessage("{0} 台服务器 · {1} 个应用", preview.server_count, preview.application_count)}</span></div>
-      <p class="form-note">${htmlMessage("下表显示工作簿中的来源 ID。确认导入后，新记录会由程序生成 ID，并自动重映射服务器层级和应用关联。")}</p>
+      <div class="preview-heading"><strong>${htmlMessage("Preview")}</strong><span>${htmlMessage("{0} servers · {1} applications", preview.server_count, preview.application_count)}</span></div>
+      <p class="form-note">${htmlMessage("The table shows source IDs from the workbook. After confirmation, the program generates IDs and remaps server hierarchy and application links.")}</p>
       ${warnings ? `<ul class="warning-list">${warnings}</ul>` : ""}
-      <details><summary>${htmlMessage("服务器（{0}）", preview.server_count)}</summary><div class="preview-table"><table><thead><tr><th>${htmlMessage("名称")}</th><th>${htmlMessage("来源 ID")}</th><th>${htmlMessage("状态")}</th><th>${htmlMessage("公网 IPv4")}</th></tr></thead><tbody>${servers}</tbody></table></div></details>
-      <details><summary>${htmlMessage("应用（{0}）", preview.application_count)}</summary><div class="preview-table"><table><thead><tr><th>${htmlMessage("名称")}</th><th>${htmlMessage("来源 ID")}</th><th>${htmlMessage("来源服务器 ID")}</th><th>${htmlMessage("访问地址")}</th></tr></thead><tbody>${applications}</tbody></table></div></details>
-      <div class="modal-actions"><button class="button button-secondary" id="cancel-import" type="button">${htmlMessage("取消预览")}</button><button class="button button-primary" id="commit-import" type="button">${htmlMessage("确认导入")}</button></div>
+      <details><summary>${htmlMessage("Servers ({0})", preview.server_count)}</summary><div class="preview-table"><table><thead><tr><th>${htmlMessage("Name")}</th><th>${htmlMessage("Source ID")}</th><th>${htmlMessage("Status")}</th><th>${htmlMessage("Public IPv4")}</th></tr></thead><tbody>${servers}</tbody></table></div></details>
+      <details><summary>${htmlMessage("Applications ({0})", preview.application_count)}</summary><div class="preview-table"><table><thead><tr><th>${htmlMessage("Name")}</th><th>${htmlMessage("Source ID")}</th><th>${htmlMessage("Source server ID")}</th><th>${htmlMessage("Access address")}</th></tr></thead><tbody>${applications}</tbody></table></div></details>
+      <div class="modal-actions"><button class="button button-secondary" id="cancel-import" type="button">${htmlMessage("Cancel preview")}</button><button class="button button-primary" id="commit-import" type="button">${htmlMessage("Confirm import")}</button></div>
     </div>`;
   document.querySelector("#cancel-import").addEventListener("click", () => {
     state.pendingImportToken = "";
@@ -1707,14 +1708,14 @@ async function commitImport() {
     method: "POST", body: JSON.stringify({ token: state.pendingImportToken }),
   });
   state.pendingImportToken = "";
-  document.querySelector("#import-result").innerHTML = `<div class="success-panel"><strong>${htmlMessage("导入完成")}</strong><p>${htmlMessage("新增 {0} 台服务器、{1} 个应用，跳过 {2} 条记录。", result.servers_added, result.applications_added, result.skipped)}</p></div>`;
-  notify(translateMessage("工作簿数据已导入"));
+  document.querySelector("#import-result").innerHTML = `<div class="success-panel"><strong>${htmlMessage("Import complete")}</strong><p>${htmlMessage("Added {0} servers and {1} applications. Skipped {2} records.", result.servers_added, result.applications_added, result.skipped)}</p></div>`;
+  notify(translateMessage("Workbook data imported"));
   await refreshSummary();
 }
 
 function openModal(title, formID, body) {
   modalState.opener = document.activeElement;
-  modalContent.innerHTML = `<form id="${formID}" class="record-form"><div class="modal-heading"><div><p class="eyebrow">${htmlMessage("INFRASTRUCTURE INVENTORY")}</p><h2 id="modal-title">${escapeHTML(translateMessage(title))}</h2><p class="modal-unsaved" data-modal-unsaved hidden>${htmlMessage("未保存")}</p></div><div class="modal-heading-actions"><button class="button button-secondary modal-expand" type="button" data-expand-modal aria-pressed="false">${htmlMessage("展开")}</button><button class="icon-button" type="button" data-close aria-label="${htmlMessage("关闭")}">×</button></div></div>${body}</form>`;
+  modalContent.innerHTML = `<form id="${formID}" class="record-form"><div class="modal-heading"><div><p class="eyebrow">${htmlMessage("INFRASTRUCTURE INVENTORY")}</p><h2 id="modal-title">${escapeHTML(translateMessage(title))}</h2><p class="modal-unsaved" data-modal-unsaved hidden>${htmlMessage("Unsaved")}</p></div><div class="modal-heading-actions"><button class="button button-secondary modal-expand" type="button" data-expand-modal aria-pressed="false">${htmlMessage("Expand")}</button><button class="icon-button" type="button" data-close aria-label="${htmlMessage("Close")}">×</button></div></div>${body}</form>`;
   bindModalForm(modalContent.querySelector("form"));
   modal.showModal();
   modalContent.querySelectorAll("[data-close]").forEach((button) => button.addEventListener("click", requestModalClose));
@@ -1753,8 +1754,8 @@ function bindModalForm(form) {
 function toggleModalSize(event) {
   const expanded = modal.classList.toggle("is-expanded");
   event.currentTarget.ariaPressed = String(expanded);
-  event.currentTarget.textContent = expanded ? translateMessage("还原") : translateMessage("展开");
-  event.currentTarget.title = expanded ? translateMessage("还原编辑窗口大小") : translateMessage("展开编辑窗口");
+  event.currentTarget.textContent = expanded ? translateMessage("Restore") : translateMessage("Expand");
+  event.currentTarget.title = expanded ? translateMessage("Restore edit window size") : translateMessage("Expand edit window");
 }
 
 function closeDiscardDialog() {
@@ -1784,7 +1785,7 @@ function requestModalClose() {
     discardDialog.querySelector("[data-keep-editing]")?.focus();
     return;
   }
-  if (window.confirm(translateMessage("放弃未保存的更改吗？已填写的内容将会丢失。"))) discardChanges();
+  if (window.confirm(translateMessage("Discard unsaved changes? Your entered changes will be lost."))) discardChanges();
 }
 
 function bindSecretControls(container) {
@@ -1795,11 +1796,11 @@ function bindSecretControls(container) {
       if (button.dataset.secretAction === "toggle") {
         const visible = input.type === "text";
         input.type = visible ? "password" : "text";
-        button.textContent = visible ? translateMessage("显示") : translateMessage("隐藏");
+        button.textContent = visible ? translateMessage("Show") : translateMessage("Hide");
         return;
       }
       if (!input.value) {
-        notify(translateMessage("当前没有可复制的内容"), true);
+        notify(translateMessage("There is nothing to copy"), true);
         return;
       }
       try {
@@ -1814,12 +1815,12 @@ function bindSecretControls(container) {
         const copied = document.execCommand("copy");
         temporary.remove();
         if (!copied) {
-          notify(translateMessage("复制失败，请手动选择并复制"), true);
+          notify(translateMessage("Copy failed. Select and copy the text manually."), true);
           return;
         }
       }
       const originalText = button.textContent;
-      button.textContent = translateMessage("已复制");
+      button.textContent = translateMessage("Copied");
       window.setTimeout(() => { button.textContent = originalText; }, 1400);
     });
   });

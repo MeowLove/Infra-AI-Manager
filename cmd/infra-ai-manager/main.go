@@ -28,7 +28,7 @@ func main() {
 	case restorePath != "":
 		err = restoreDatabase(dataDir, restorePath)
 		if err == nil {
-			fmt.Println(desktopMessage("数据库恢复完成。原数据库文件已保留为 .pre-restore 文件。"))
+			fmt.Println(desktopMessage("Database restored. Previous database files were retained as .pre-restore files."))
 		}
 	case checkMode:
 		err = checkDataDirectory(dataDir)
@@ -50,13 +50,13 @@ func parseGUIArgs(arguments []string) (dataDir, listenAddress string, check bool
 		case "-data-dir":
 			index++
 			if index >= len(arguments) {
-				return "", "", false, "", errors.New("-data-dir 需要目录")
+				return "", "", false, "", errors.New("-data-dir requires a directory")
 			}
 			dataDir = arguments[index]
 		case "-listen":
 			index++
 			if index >= len(arguments) {
-				return "", "", false, "", errors.New("-listen 需要地址")
+				return "", "", false, "", errors.New("-listen requires an address")
 			}
 			listenAddress = arguments[index]
 		case "-check":
@@ -64,17 +64,17 @@ func parseGUIArgs(arguments []string) (dataDir, listenAddress string, check bool
 		case "-restore":
 			index++
 			if index >= len(arguments) {
-				return "", "", false, "", errors.New("-restore 需要备份路径")
+				return "", "", false, "", errors.New("-restore requires a backup path")
 			}
 			restore = arguments[index]
 		case "-h", "--help", "-help":
-			return "", "", false, "", errors.New("用法：infra-ai-manager.exe [-data-dir 目录] [-listen 127.0.0.1:0] [-check] [-restore 备份文件]")
+			return "", "", false, "", errors.New("Usage: infra-ai-manager.exe [-data-dir directory] [-listen 127.0.0.1:0] [-check] [-restore backup-file]")
 		default:
-			return "", "", false, "", fmt.Errorf("未知参数 %q", arguments[index])
+			return "", "", false, "", fmt.Errorf("Unknown argument %q", arguments[index])
 		}
 	}
 	if modes := boolCount(check, restore != ""); modes > 1 {
-		return "", "", false, "", errors.New("-check 和 -restore 只能选择一个")
+		return "", "", false, "", errors.New("Choose either -check or -restore")
 	}
 	return dataDir, listenAddress, check, restore, nil
 }
@@ -137,7 +137,7 @@ func runDesktopApp(dataDir, listenAddress string) error {
 	}
 	store, err := OpenStore(dataDir)
 	if err != nil {
-		return fmt.Errorf("打开台账失败。可用 -check 检查数据库，或用 -restore 从备份恢复: %w", err)
+		return fmt.Errorf("Failed to open the inventory. Use -check to check the database or -restore to restore a backup: %w", err)
 	}
 	application := newAppHandler(store).(*appServer)
 	application.defaultDataDir, err = canonicalWorkspaceDir(DefaultDataDir())
@@ -152,7 +152,7 @@ func runDesktopApp(dataDir, listenAddress string) error {
 		return err
 	}
 	if err := store.cleanupExpiredMCPAuthorizations(context.Background(), time.Now()); err != nil {
-		log.Print(desktopMessage(fmt.Sprintf("清理过期授权失败: %v", err)))
+		log.Print(desktopMessage(fmt.Sprintf("Failed to clean up expired authorizations: %v", err)))
 	}
 	profileDir, err := prepareWebView2Profile(store.DataDir)
 	if err != nil {
@@ -160,11 +160,11 @@ func runDesktopApp(dataDir, listenAddress string) error {
 	}
 
 	if _, err := store.CreateBackup(context.Background(), "daily"); err != nil {
-		log.Print(desktopMessage(fmt.Sprintf("每日备份未创建: %v", err)))
+		log.Print(desktopMessage(fmt.Sprintf("Daily backup was not created: %v", err)))
 	}
 	listener, err := net.Listen("tcp", listenAddress)
 	if err != nil {
-		return fmt.Errorf("启动本地网页服务失败: %w", err)
+		return fmt.Errorf("Failed to start the local web service: %w", err)
 	}
 	address := listener.Addr().String()
 	server := &http.Server{
@@ -184,7 +184,7 @@ func runDesktopApp(dataDir, listenAddress string) error {
 	}()
 	view := newDesktopWindow(profileDir)
 	if view == nil {
-		return errors.New("无法启动 Edge WebView2。请确认 Microsoft Edge WebView2 Runtime 已安装")
+		return errors.New("Failed to start Edge WebView2. Check that Microsoft Edge WebView2 Runtime is installed")
 	}
 	view.Navigate(url)
 	view.SetTitle("Infra AI Manager · " + workspaceWindowName(workspace.workspaceIdentity))
@@ -226,7 +226,7 @@ func runDesktopApp(dataDir, listenAddress string) error {
 	defer cancel()
 	defer func() { _ = application.store.releaseSessionWriters(context.Background(), application.writerSession) }()
 	if err := server.Shutdown(shutdownContext); err != nil {
-		return fmt.Errorf("关闭本地服务: %w", err)
+		return fmt.Errorf("Shut down the local service: %w", err)
 	}
 
 	return nil
@@ -235,11 +235,11 @@ func runDesktopApp(dataDir, listenAddress string) error {
 func validateLoopbackAddress(address string) error {
 	host, _, err := net.SplitHostPort(address)
 	if err != nil {
-		return fmt.Errorf("监听地址格式无效: %w", err)
+		return fmt.Errorf("Invalid listen address: %w", err)
 	}
 	ip := net.ParseIP(strings.Trim(host, "[]"))
 	if ip == nil || !ip.IsLoopback() {
-		return errors.New("网页服务只允许绑定到 127.0.0.1 或 ::1")
+		return errors.New("The web service can only bind to 127.0.0.1 or ::1")
 	}
 	return nil
 }
@@ -255,11 +255,10 @@ func maintainWorkspaces(ctx context.Context, application *appServer) {
 		case <-ticker.C:
 			application.runtimeMu.RLock()
 			if err := application.store.cleanupExpiredMCPAuthorizations(ctx, time.Now()); err != nil {
-				log.Print(desktopMessage(fmt.Sprintf("清理过期授权失败: %v", err)))
+				log.Print(desktopMessage(fmt.Sprintf("Failed to clean up expired authorizations: %v", err)))
 			}
 			if !time.Now().Before(nextBackup) {
 				if _, err := application.store.CreateBackup(ctx, "daily"); err != nil {
-					log.Print(desktopMessage(fmt.Sprintf("每日备份未创建: %v", err)))
 				}
 				nextBackup = time.Now().Add(30 * time.Minute)
 			}

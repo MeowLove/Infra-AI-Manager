@@ -1,8 +1,8 @@
 "use strict";
 
 const localeOptions = [
-  { code: "zh-Hans", label: "中文", intl: "zh-CN" },
   { code: "en", label: "English", intl: "en-US" },
+  { code: "zh-Hans", label: "中文", intl: "zh-CN" },
   { code: "ru", label: "Русский", intl: "ru-RU" },
 ];
 function normalizeLocale(code) {
@@ -92,9 +92,9 @@ function localizeValidation(control) {
   if (!control.validity || typeof control.setCustomValidity !== "function") return;
   control.setCustomValidity("");
   if (control.validity.valid) return;
-  const message = control.validity.valueMissing ? translateMessage("必填字段不能为空")
+  const message = control.validity.valueMissing ? translateMessage("Complete this required field.")
     : control.type === "number" && control.min && control.max
-      ? translateMessage("请输入 {0} 到 {1} 之间的整数", control.min, control.max)
-      : translateMessage("字段值格式无效");
+      ? translateMessage("Enter an integer from {0} to {1}.", control.min, control.max)
+      : translateMessage("Enter a valid value.");
   control.setCustomValidity(message);
 }
