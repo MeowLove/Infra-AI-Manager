@@ -46,7 +46,7 @@ test("frontend translation calls and static accessibility labels have catalog en
 
 test("application-owned GUI and native error messages have translations", () => {
   const { catalog } = runtime();
-  const files = ["api.go", "main.go", "models.go", "workspace.go", "workspace_gui.go", "workspace_store.go", "store.go", "restore.go", "webview2_storage.go", "import_store.go", "xlsx.go", "resource_api.go", "resource_details.go", "record_locks.go", "schema_migration.go", "path_picker_windows.go"];
+  const files = ["api.go", "main.go", "models.go", "workspace.go", "workspace_gui.go", "workspace_store.go", "store.go", "restore.go", "webview2_storage.go", "import_store.go", "xlsx.go", "resource_api.go", "resource_details.go", "record_locks.go", "path_picker_windows.go"];
   const internalMessages = new Set(["load embedded web assets: {0}", "expected application/json", "request contains trailing data", "missing archive entry", "{0}"]);
   for (const file of files) {
     const source = fs.readFileSync(path.join(__dirname, "..", file), "utf8");
@@ -100,8 +100,36 @@ test("workspace descriptions preserve user text that matches a translation key",
   });
   vm.runInContext(`const localeCatalog = ${catalog};\n${i18n}\n${app}\nstate.section = "workspaces";`, context);
   await context.renderWorkspaces();
-  assert.match(view.innerHTML, /<p>服务器<\/p>/);
-  assert.doesNotMatch(view.innerHTML, /<p>Servers<\/p>/);
+  assert.match(view.innerHTML, /<p class="workspace-purpose">服务器<\/p>/);
+  assert.doesNotMatch(view.innerHTML, /<p class="workspace-purpose">Servers<\/p>/);
+});
+
+test("workspace headers retain authored descriptions and clear them when switching to an empty description", async () => {
+  const elements = new Map();
+  const element = selector => {
+    if (!elements.has(selector)) elements.set(selector, { addEventListener() {}, classList: { add() {}, remove() {} } });
+    return elements.get(selector);
+  };
+  const workspace = { id: "company", key: "extra:company", description: "服务器 <company>", data_dir: "C:\\demo" };
+  const context = vm.createContext({
+    document: { querySelector: element, querySelectorAll() { return []; } },
+    Headers,
+    fetch: async () => ({ ok: true, json: async () => ({ language: "en", workspace }) }),
+  });
+  const catalog = fs.readFileSync(path.join(__dirname, "../web/locales.json"), "utf8");
+  const i18n = fs.readFileSync(path.join(__dirname, "../web/i18n.js"), "utf8");
+  const app = fs.readFileSync(path.join(__dirname, "../web/app.js"), "utf8").replace("startApplication();", "");
+  vm.runInContext(`const localeCatalog = ${catalog};\n${i18n}\n${app}`, context);
+  await context.refreshSummary();
+  assert.equal(element("#workspace-context-name").textContent, "company");
+  assert.equal(element("#workspace-context-description").textContent, workspace.description);
+  assert.equal(element("#workspace-context-description").hidden, false);
+  assert.equal(context.document.title, "Infra AI Manager · company · 服务器 <company>");
+  workspace.description = "";
+  await context.refreshSummary();
+  assert.equal(element("#workspace-context-description").textContent, "");
+  assert.equal(element("#workspace-context-description").hidden, true);
+  assert.equal(context.document.title, "Infra AI Manager · company");
 });
 
 test("startup reminders load after the configured language", () => {

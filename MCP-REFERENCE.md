@@ -6,7 +6,7 @@ result.content[0].text.
 
 ## Workspace configuration in v3.3.0
 
-Workspace IDs and directory registrations are read from executable-adjacent `config.json`. Descriptions are read from `workspace_metadata` in SQLite schema 20. Open schema 18 or 19 inventories in the v3.3.0 GUI to create a verified backup and complete migration before starting MCP. Each MCP process resolves its identity at startup and keeps its explicit inventory target. Restart the MCP client after configuration changes.
+Workspace IDs and directory registrations are read from executable-adjacent `config.json`. Descriptions are read from `workspace_metadata` in SQLite schema 20. This release requires schema 20. Initialize new inventories in the GUI before starting MCP. Each MCP process resolves its identity at startup and keeps its explicit inventory target. Restart the MCP client after configuration changes.
 
 The GUI generates the following TOML structure. The description is also supplied to the Agent through initialization instructions and `get_workspace`.
 

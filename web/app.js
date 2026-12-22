@@ -92,9 +92,16 @@ async function refreshSummary() {
     state.summary = summary;
     Object.assign(state.views, summary.views || {});
     if (summary.workspace) {
-      document.querySelector("#workspace-name").textContent = workspaceDisplayName(summary.workspace);
-      document.querySelector("#workspace-switcher").title = [summary.workspace.description, summary.workspace.data_dir].filter(Boolean).join("\n");
-      document.title = `Infra AI Manager · ${workspaceDisplayName(summary.workspace)}`;
+      const workspace = summary.workspace;
+      const name = workspaceDisplayName(workspace);
+      document.querySelector("#workspace-name").textContent = name;
+      document.querySelector("#workspace-context-name").textContent = name;
+      const description = document.querySelector("#workspace-context-description");
+      description.textContent = workspace.description || "";
+      description.hidden = !workspace.description;
+      document.querySelector("#workspace-switcher").title = [workspace.description, workspace.data_dir].filter(Boolean).join("\n");
+      document.querySelector("#workspace-context").title = workspace.data_dir;
+      document.title = ["Infra AI Manager", name, workspace.description].filter(Boolean).join(" · ");
     }
     document.querySelector("#app-version").textContent = summary.version || "";
     document.querySelector("#server-count").textContent = summary.servers;
@@ -452,7 +459,7 @@ function bindInventoryControls(section, records, rowRenderer) {
 
 function renderViewSwitcher(section) {
   return `<div class="view-switcher" role="group" aria-label="${htmlMessage("Display mode")}">
-    ${["list", "cards"].map(mode => `<button class="button button-secondary" type="button" data-display-mode="${mode}" aria-pressed="${state.views[section] === mode}">${htmlMessage(mode === "list" ? "List view" : "Card view")}</button>`).join("")}
+    ${["list", "cards"].map(mode => `<button class="button button-secondary" type="button" data-display-mode="${mode}" aria-pressed="${state.views[section] === mode}"><svg class="icon" aria-hidden="true"><use href="#icon-${mode === "list" ? "list" : "app"}"/></svg>${htmlMessage(mode === "list" ? "List view" : "Card view")}</button>`).join("")}
   </div>`;
 }
 
@@ -1203,7 +1210,7 @@ async function renderWorkspaces() {
   view.innerHTML = `
     <section class="recovery-note workspace-panel">
       <h2>${htmlMessage("当前工作区")} · ${escapeHTML(workspaceDisplayName(data.current))}</h2>
-      <p>${escapeHTML(data.current.description)}</p>
+      ${data.current.description ? `<p class="workspace-purpose">${escapeHTML(data.current.description)}</p>` : ""}
       <p class="mono">${escapeHTML(data.current.data_dir)}</p>
       <p>${htmlMessage("Switch workspaces in this window. Each MCP process keeps its own fixed inventory.")}</p>
       <p>${htmlMessage("The default workspace uses data/ beside the executable.")}</p>
@@ -1223,7 +1230,7 @@ async function renderWorkspaces() {
       <h3>${htmlMessage("已登记工作区")}</h3>
       <div class="workspace-records">${data.workspaces.map(workspace => `
         <article class="workspace-record"><div><strong>${escapeHTML(workspaceDisplayName(workspace))}</strong>${workspace.is_default && workspace.id ? ` <small>${htmlMessage("Default workspace")}</small>` : ""}
-          <p>${escapeHTML(workspace.description)}</p>
+          ${workspace.description ? `<p class="workspace-purpose">${escapeHTML(workspace.description)}</p>` : ""}
           ${workspace.needs_initialization ? `<p>${htmlMessage("This default workspace will be initialized when selected.")}</p>` : ""}
           ${workspace.error ? `<p class="form-error">${escapeHTML(translateError(workspace.error))}</p>` : ""}
           <p class="mono">${escapeHTML(workspace.data_dir)}</p><small class="mono">${escapeHTML(workspace.mcp_name)}</small></div>
@@ -1387,10 +1394,12 @@ async function renderAIAuthorization() {
       <div class="authorization-layout">
         <section class="authorization-picker" data-display="${state.views.ai_authorization}" aria-labelledby="scope-title">
           <div class="panel-heading"><div><h3 id="scope-title">${htmlMessage("选择授权资源")}</h3><p>${htmlMessage("普通列表和搜索默认可用，凭据按所选资源授权。")}</p></div><span class="selection-count" id="authorization-selection-count" role="status">${htmlMessage("已选 0 项")}</span></div>
-          <div class="authorization-view-toolbar">${renderViewSwitcher("ai_authorization")}</div>
-          <label class="authorization-search"><span>${htmlMessage("查找资源")}</span><input type="search" id="authorization-search" placeholder="${htmlMessage("名称、用途、IP、位置或关联应用")}" autocomplete="off"></label>
-          <fieldset><legend>${htmlMessage("服务器")} <span id="authorization-server-count">${htmlMessage("显示 {0} / {1} 条", servers.length, servers.length)}</span><span class="authorization-selection-actions"><button class="text-button" type="button" data-select-servers="all">${htmlMessage("全选匹配项")}</button><button class="text-button" type="button" data-select-servers="invert">${htmlMessage("反选匹配项")}</button></span></legend><div class="authorization-options">${servers.length ? servers.map((server) => authorizationOption(server, "server_ids")).join("") : `<p class="scope-empty">${htmlMessage("暂无服务器，可在服务器页面新增。")}</p>`}</div></fieldset>
-          <fieldset><legend>${htmlMessage("应用")} <span id="authorization-application-count">${htmlMessage("显示 {0} / {1} 条", applications.length, applications.length)}</span></legend><div class="authorization-options">${applications.length ? applications.map((application) => authorizationOption(application, "application_ids")).join("") : `<p class="scope-empty">${htmlMessage("暂无应用，可在应用页面新增。")}</p>`}</div></fieldset>
+          <div class="authorization-toolbar">
+            <label class="authorization-search"><span class="sr-only">${htmlMessage("查找资源")}</span><input type="search" id="authorization-search" placeholder="${htmlMessage("名称、用途、IP、位置或关联应用")}" autocomplete="off"></label>
+            ${renderViewSwitcher("ai_authorization")}
+          </div>
+          <section class="authorization-resource-group" aria-labelledby="authorization-servers-title"><div class="authorization-group-heading"><h4 id="authorization-servers-title">${htmlMessage("服务器")} <span id="authorization-server-count">${htmlMessage("显示 {0} / {1} 条", servers.length, servers.length)}</span></h4><div class="authorization-selection-actions"><button class="text-button" type="button" data-select-servers="all">${htmlMessage("全选匹配项")}</button><button class="text-button" type="button" data-select-servers="invert">${htmlMessage("反选匹配项")}</button></div></div><div class="authorization-options">${servers.length ? servers.map((server) => authorizationOption(server, "server_ids")).join("") : `<p class="scope-empty">${htmlMessage("暂无服务器，可在服务器页面新增。")}</p>`}</div></section>
+          <section class="authorization-resource-group" aria-labelledby="authorization-applications-title"><div class="authorization-group-heading"><h4 id="authorization-applications-title">${htmlMessage("应用")} <span id="authorization-application-count">${htmlMessage("显示 {0} / {1} 条", applications.length, applications.length)}</span></h4></div><div class="authorization-options">${applications.length ? applications.map((application) => authorizationOption(application, "application_ids")).join("") : `<p class="scope-empty">${htmlMessage("暂无应用，可在应用页面新增。")}</p>`}</div></section>
           <p class="authorization-no-match" id="authorization-no-match" hidden>${htmlMessage("没有匹配的资源，请调整搜索词。")}</p>
         </section>
         <section class="authorization-review" aria-labelledby="authorization-review-title">
@@ -1457,9 +1466,9 @@ async function renderAIAuthorization() {
 }
 
 function authorizationOption(resource, name) {
-  const displayName = resource.name || resource.name_en || resource.id;
+  const displayName = (name === "server_ids" ? resource.name_en : resource.name) || resource.id;
   const address = name === "server_ids" ? primaryServerAddress(resource) : "";
-  return `<label class="authorization-option"><input type="checkbox" name="${name}" value="${escapeHTML(resource.id)}"><span><strong>${escapeHTML(displayName)}</strong>${address ? `<small>${htmlMessage("主要 IP {0}", address)}</small>` : ""}${resource.purpose ? `<small>${htmlMessage("用途")} · ${escapeHTML(resource.purpose)}</small>` : ""}<small class="mono">ID ${escapeHTML(resource.id)}</small><small data-authorization-match hidden></small></span></label>`;
+  return `<label class="authorization-option"><input type="checkbox" name="${name}" value="${escapeHTML(resource.id)}"><span class="authorization-resource"><span class="authorization-resource-identity"><strong>${escapeHTML(displayName)}</strong><small class="mono">ID ${escapeHTML(resource.id)}</small></span>${address ? `<small class="authorization-resource-address">${htmlMessage("主要 IP {0}", address)}</small>` : ""}${resource.purpose ? `<small class="authorization-resource-purpose">${htmlMessage("用途")} · ${escapeHTML(resource.purpose)}</small>` : ""}<small data-authorization-match hidden></small></span></label>`;
 }
 
 function authorizationSearchValues(resource, name, applications) {
@@ -1829,6 +1838,7 @@ function releaseModalWriter() {
 
 document.querySelectorAll(".nav-item").forEach((button) => button.addEventListener("click", () => setSection(button.dataset.section)));
 document.querySelector("#workspace-switcher").addEventListener("click", () => setSection("workspaces"));
+document.querySelector("#workspace-context").addEventListener("click", () => setSection("workspaces"));
 document.querySelector("#primary-action").addEventListener("click", () => {
   if (state.section === "servers") editServer();
   if (state.section === "applications") editApplication();

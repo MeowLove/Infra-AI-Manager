@@ -89,10 +89,6 @@ func OpenStore(dataDir string) (*Store, error) {
 }
 
 func OpenReadOnlyStore(dataDir string) (*Store, error) {
-	return openReadOnlyStore(dataDir, false)
-}
-
-func openReadOnlyStore(dataDir string, allowLegacySchema bool) (*Store, error) {
 	if strings.TrimSpace(dataDir) == "" {
 		dataDir = DefaultDataDir()
 	}
@@ -130,11 +126,8 @@ func openReadOnlyStore(dataDir string, allowLegacySchema bool) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("read SQLite schema version: %w", err)
 	}
-	if version != schemaVersion && !(allowLegacySchema && (version == 18 || version == 19)) {
+	if version != schemaVersion {
 		db.Close()
-		if version == 18 || version == 19 {
-			return nil, errors.New("Open this workspace in the v3.3.0 GUI to upgrade schema 18 or 19 to 20 before starting MCP")
-		}
 		return nil, fmt.Errorf("database schema version %d is unsupported; initialize a new database with the GUI", version)
 	}
 	if err := integrityCheck(ctx, db); err != nil {
@@ -206,9 +199,6 @@ func (s *Store) ensureSchema(ctx context.Context) error {
 	}
 	if version == schemaVersion {
 		return nil
-	}
-	if version == 18 || version == 19 {
-		return s.migrateInventorySchema(ctx)
 	}
 	if version != 0 {
 		return fmt.Errorf("database schema version %d is unsupported; use an empty data directory", version)
@@ -1057,7 +1047,7 @@ func checkSQLiteFile(ctx context.Context, path string) error {
 	if err := db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil {
 		return err
 	}
-	if version < 0 || version > schemaVersion {
+	if version != schemaVersion {
 		return fmt.Errorf("backup schema version %d is unsupported", version)
 	}
 	return nil

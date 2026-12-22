@@ -74,7 +74,7 @@ func TestRecordWriterAPIAndPortablePicker(t *testing.T) {
 	}
 }
 
-func TestMetadataImportAndSchema19Upgrade(t *testing.T) {
+func TestMetadataImport(t *testing.T) {
 	ctx := context.Background()
 	store, _ := openTestStore(t)
 	refs, err := parseImportedReferences(`[{"label":"fixture","kind":"file","path":"./fixture.txt"}]`)
@@ -98,31 +98,6 @@ func TestMetadataImportAndSchema19Upgrade(t *testing.T) {
 	apps, err := store.ListApplications(ctx, "import", "")
 	if err != nil || len(apps) != 1 || apps[0].BackupLocation != ".\\backup" || len(apps[0].References) != 1 || apps[0].ServerID != servers[0].ID {
 		t.Fatal("application import lost metadata or association", err)
-	}
-	if err := store.SaveWorkspaceDescription(ctx, "Schema 19 fixture", ""); err != nil {
-		t.Fatal(err)
-	}
-	_, err = store.DB.Exec("DROP TABLE record_edit_locks; DROP TABLE resource_references; DROP TABLE resource_tags; ALTER TABLE servers DROP COLUMN environment; ALTER TABLE applications DROP COLUMN environment; ALTER TABLE applications DROP COLUMN backup_location; PRAGMA user_version = 19")
-	if err != nil {
-		t.Fatal(err)
-	}
-	store.DB.Close()
-	migrated, err := OpenStore(store.DataDir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer migrated.DB.Close()
-	description, err := migrated.WorkspaceDescription(ctx)
-	if err != nil || description != "Schema 19 fixture" {
-		t.Fatal("migration lost workspace description", err)
-	}
-	preserved, err := migrated.GetServer(ctx, servers[0].ID)
-	if err != nil || preserved.Purpose != "line 1\nline 2" || preserved.Environment != "" || len(preserved.Tags) != 0 {
-		t.Fatal("migration lost inventory or did not initialize metadata", err)
-	}
-	backups, err := migrated.ListBackups()
-	if err != nil || len(backups) < 2 {
-		t.Fatal("schema 19 pre-migration backup missing", err)
 	}
 }
 

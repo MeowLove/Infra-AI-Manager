@@ -18,6 +18,7 @@
       <symbol id="icon-backup" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2"/></symbol>
       <symbol id="icon-key" viewBox="0 0 24 24"><circle cx="8" cy="8" r="5"/><path d="m11.5 11.5 9 9M16 16l3-3M19 19l2-2"/></symbol>
       <symbol id="icon-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></symbol>
+      <symbol id="icon-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
     </svg>
     <div class="app-shell">
       <aside class="sidebar" aria-label="主导航" data-i18n-aria-label="主导航">
@@ -54,7 +55,11 @@
 
       <main class="main-shell">
         <header class="topbar">
-          <div>
+          <button class="workspace-context" id="workspace-context" type="button" aria-label="当前工作区" data-i18n-aria-label="当前工作区">
+            <span class="workspace-context-heading"><span data-i18n="当前工作区">当前工作区</span><strong id="workspace-context-name">—</strong></span>
+            <span class="workspace-context-description" id="workspace-context-description" hidden></span>
+          </button>
+          <div class="page-heading">
             <p class="eyebrow"><span data-i18n="基础设施工作台">基础设施工作台</span></p>
             <h1 id="page-title"><span data-i18n="服务器">服务器</span></h1>
             <p class="page-description" id="page-description"><span data-i18n="集中管理服务器、连接方式与部署信息。">集中管理服务器、连接方式与部署信息。</span></p>

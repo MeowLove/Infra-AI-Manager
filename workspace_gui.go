@@ -53,7 +53,7 @@ func (a *appServer) workspaceRecords(config applicationConfig) ([]workspaceRecor
 	}
 	for index := range workspaces {
 		workspace := &workspaces[index]
-		store, err := openReadOnlyStore(workspace.DataDir, true)
+		store, err := OpenReadOnlyStore(workspace.DataDir)
 		if err != nil {
 			if workspace.IsDefault && errors.Is(err, os.ErrNotExist) {
 				workspace.NeedsInitialization = true
@@ -62,11 +62,7 @@ func (a *appServer) workspaceRecords(config applicationConfig) ([]workspaceRecor
 			workspace.Error = err.Error()
 			continue
 		}
-		var version int
-		err = store.DB.QueryRow("PRAGMA user_version").Scan(&version)
-		if err == nil && version >= 19 {
-			workspace.Description, err = store.WorkspaceDescription(context.Background())
-		}
+		workspace.Description, err = store.WorkspaceDescription(context.Background())
 		store.DB.Close()
 		if err != nil {
 			workspace.Error = err.Error()
@@ -185,7 +181,7 @@ func prepareWorkspaceStore(directory string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	check, err := openReadOnlyStore(directory, true)
+	check, err := OpenReadOnlyStore(directory)
 	if err != nil {
 		return nil, err
 	}
@@ -232,10 +228,6 @@ func (a *appServer) updateWorkspaceTitle() {
 		return
 	}
 	if workspace, err := a.currentWorkspace(); err == nil {
-		if workspace.Key == "unregistered" {
-			a.workspaceChanged(desktopMessage("Unregistered workspace"))
-			return
-		}
 		a.workspaceChanged(workspaceWindowName(workspace.workspaceIdentity))
 	}
 }
@@ -289,6 +281,7 @@ func (a *appServer) handleWorkspaceDescription(w http.ResponseWriter, r *http.Re
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	a.updateWorkspaceTitle()
 	w.WriteHeader(http.StatusNoContent)
 }
 

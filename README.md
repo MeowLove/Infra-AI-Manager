@@ -28,7 +28,7 @@ The screenshots below show the main desktop views.
 
 ![Infra AI Manager backup and recovery](img/Demo-Backup-Recovery.jpg)
 
-## Install or upgrade
+## Installation
 
 | File | Use |
 | --- | --- |
@@ -37,7 +37,7 @@ The screenshots below show the main desktop views.
 
 **First install.** Extract the Windows package to a writable local folder. Keep both executables together and start the desktop app. It creates `data/servers.sqlite` beside the executable.
 
-To upgrade an inventory using SQLite schema 18 or 19, save a backup from **Backups/Restore**, close the desktop app, and stop the MCP processes that use the inventory. Replace both executables in place and retain your data directories and `config.json`. Open each workspace in the v3.3.0 GUI to upgrade it to schema 20, confirm the inventory loads, then restart the MCP client. The GUI creates and verifies a backup of the original schema before the transactional migration. MCP requires schema 20 and opens the inventory read-only.
+This release uses SQLite schema 20. The GUI initializes new databases with this schema. Opening, registering, checking or restoring an existing database requires schema 20. MCP opens schema 20 inventories read-only. Schema 18 and 19 require a new workspace for this release.
 
 **Custom startup directory.** Both executables support `-data-dir`. The default GUI workspace always uses `data/` beside the executable. The GUI argument selects the workspace opened initially. A registered directory uses its configured ID. An unregistered directory opens as a temporary workspace and can be registered on the workspace page. The fixed default entry remains available. MCP uses its own `-data-dir` to bind one inventory independently of GUI switches.
 
@@ -54,6 +54,8 @@ The GUI supports English, Simplified Chinese, and Russian. English is the initia
 ### Workspaces
 
 Select the workspace entry in the sidebar to view registrations, switch inventories, and generate MCP configuration. Registration and description editors start collapsed. The fixed default directory is read-only in the GUI and its ID may be empty. Additional registrations require a unique ID and an absolute directory. Removing an active registration returns to the default workspace and preserves the removed inventory files. Editing an active directory validates and opens the replacement before completing the switch.
+
+The top workspace control shows the current workspace name and its database description on every page. Select it to open workspace management. The native window title also includes both values and updates after description edits. Descriptions wrap in the page header and workspace list.
 
 Use **Register existing workspace** to open and validate an existing inventory. Use **Create new workspace** to initialize an empty or new directory and register it. Creation keeps the current inventory open. Select **Switch workspace** to enter the new inventory. Creation rejects a nonempty directory. If initialization succeeds but configuration saving fails, the created database remains available for registration on retry. Selecting a missing fixed default initializes it when its directory is empty or new. A GUI startup argument retains its existing ability to initialize the selected directory.
 
@@ -72,7 +74,7 @@ The GUI creates `config.json` beside the executable at first launch. Each additi
 }
 ```
 
-Descriptions are single-line text of up to 240 characters, stored in the workspace's SQLite `workspace_metadata` table and included in database backups. Edit the active workspace description separately from its registration. Schema 20 retains the description and singleton primary key introduced in schema 19. Schema 18 upgrades start with an empty description. GUI and MCP share the database description. Workspace IDs remain local configuration and determine MCP binding names.
+Descriptions are single-line text of up to 240 characters, stored in the workspace's SQLite `workspace_metadata` table and included in database backups. Edit the active workspace description separately from its registration. GUI and MCP share the database description. Workspace IDs remain local configuration and determine MCP binding names.
 
 Each directory retains its own inventory, backups and credential grants. Each switch clears pending import previews and the GUI's copyable authorization-code cache. Existing database grants continue until expiry or revocation. Open MCP processes keep their fixed inventory and authorization state. A GUI session retains its startup WebView2 profile when switching inventories.
 
@@ -199,7 +201,7 @@ The `mcp` build serves JSON-RPC over stdio and supports one-shot CLI queries. Ea
 | WebView2 runtime profile | `<startup-data-dir>/webview2/profile/` | GUI startup directory |
 | English, Chinese and Russian application messages | Embedded `web/locales.json` | Both native and browser GUI |
 
-The default entry always resolves to executable-adjacent `data/`. GUI `-data-dir` selects the initial inventory and profile location. Configuration stores IDs and directory references. SQLite stores workspace descriptions and inventory metadata, with an integrity-checked backup and transactional schema 18/19-to-20 migration before GUI access. A cross-process migration lock serializes upgrades. MCP opens schema 20 read-only and snapshots the configured identity and database description at startup.
+The default entry always resolves to executable-adjacent `data/`. GUI `-data-dir` selects the initial inventory and profile location. Configuration stores IDs and directory references. SQLite stores workspace descriptions and inventory metadata. New workspace initialization is transactional. All existing databases and restore sources must use schema 20. MCP opens schema 20 read-only and snapshots the configured identity and database description at startup.
 
 Schema 20 adds `servers.environment`, `applications.environment` and `applications.backup_location`. `resource_tags` and `resource_references` use foreign keys with cascading deletion for their owning server or application. `record_edit_locks` stores one owner token, GUI session and creation time per locked record. The API derives `writer_active` from this table. SQLite serializes lock ownership changes and inventory writes, so forced takeover prevents stale saves. Lock ownership tokens remain inside the GUI editing protocol.
 
