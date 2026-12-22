@@ -103,7 +103,7 @@ func newAppHandler(store *Store) http.Handler {
 }
 
 func (a *appServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet && strings.HasPrefix(r.URL.Path, "/api/workspaces") {
+	if r.Method != http.MethodGet && (strings.HasPrefix(r.URL.Path, "/api/workspaces") || r.URL.Path == "/api/settings") {
 		a.runtimeMu.Lock()
 		defer a.runtimeMu.Unlock()
 	} else {

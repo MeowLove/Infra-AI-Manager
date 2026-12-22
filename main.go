@@ -28,7 +28,7 @@ func main() {
 	case restorePath != "":
 		err = restoreDatabase(dataDir, restorePath)
 		if err == nil {
-			fmt.Println("数据库恢复完成。原数据库文件已保留为 .pre-restore 文件。")
+			fmt.Println(desktopMessage("数据库恢复完成。原数据库文件已保留为 .pre-restore 文件。"))
 		}
 	case checkMode:
 		err = checkDataDirectory(dataDir)
@@ -90,6 +90,7 @@ func boolCount(values ...bool) int {
 }
 
 func fail(message string, commandLine bool) {
+	message = desktopMessage(message)
 	if commandLine {
 		log.Print(message)
 		os.Exit(1)
@@ -146,7 +147,7 @@ func runDesktopApp(dataDir, listenAddress string) error {
 		return err
 	}
 	if err := store.cleanupExpiredMCPAuthorizations(context.Background(), time.Now()); err != nil {
-		log.Printf("清理过期授权失败: %v", err)
+		log.Print(desktopMessage(fmt.Sprintf("清理过期授权失败: %v", err)))
 	}
 	profileDir, err := prepareWebView2Profile(store.DataDir)
 	if err != nil {
@@ -154,7 +155,7 @@ func runDesktopApp(dataDir, listenAddress string) error {
 	}
 
 	if _, err := store.CreateBackup(context.Background(), "daily"); err != nil {
-		log.Printf("每日备份未创建: %v", err)
+		log.Print(desktopMessage(fmt.Sprintf("每日备份未创建: %v", err)))
 	}
 	listener, err := net.Listen("tcp", listenAddress)
 	if err != nil {
@@ -181,7 +182,7 @@ func runDesktopApp(dataDir, listenAddress string) error {
 		return errors.New("无法启动 Edge WebView2。请确认 Microsoft Edge WebView2 Runtime 已安装")
 	}
 	view.Navigate(url)
-	view.SetTitle("Infra AI Manager · " + workspace.Name)
+	view.SetTitle("Infra AI Manager · " + workspaceWindowName(workspace))
 	application.runtimeMu.Lock()
 	application.workspaceChanged = func(name string) {
 		view.Dispatch(func() { view.SetTitle("Infra AI Manager · " + name) })
@@ -229,11 +230,11 @@ func maintainWorkspaces(ctx context.Context, application *appServer) {
 		case <-ticker.C:
 			application.runtimeMu.RLock()
 			if err := application.store.cleanupExpiredMCPAuthorizations(ctx, time.Now()); err != nil {
-				log.Printf("清理过期授权失败: %v", err)
+				log.Print(desktopMessage(fmt.Sprintf("清理过期授权失败: %v", err)))
 			}
 			if !time.Now().Before(nextBackup) {
 				if _, err := application.store.CreateBackup(ctx, "daily"); err != nil {
-					log.Printf("每日备份未创建: %v", err)
+					log.Print(desktopMessage(fmt.Sprintf("每日备份未创建: %v", err)))
 				}
 				nextBackup = time.Now().Add(30 * time.Minute)
 			}

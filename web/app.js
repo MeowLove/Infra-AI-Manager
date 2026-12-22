@@ -1024,7 +1024,7 @@ async function renderWorkspaces() {
   view.innerHTML = `
     <section class="recovery-note workspace-panel">
       <h2>${htmlMessage("当前工作区")} · ${escapeHTML(workspaceDisplayName(data.current))}</h2>
-      <p>${escapeHTML(translateMessage(data.current.description))}</p>
+      <p>${escapeHTML(data.current.key === "unregistered" ? translateMessage(data.current.description) : data.current.description)}</p>
       <p class="mono">${escapeHTML(data.current.data_dir)}</p>
       <p>${htmlMessage("Switch workspaces in this window. Each MCP process keeps its own fixed inventory.")}</p>
       <p>${htmlMessage(data.data_dir_override ? "The default directory comes from the GUI -data-dir startup argument." : "The default workspace uses data/ beside the executable.")}</p>
@@ -1641,6 +1641,6 @@ document.addEventListener?.("input", event => event.target.setCustomValidity?.("
 async function startApplication() {
   await refreshSummary();
   setSection(window.location.hash === "#workspaces" ? "workspaces" : "servers");
+  checkWebView2StorageReminder();
 }
 startApplication();
-checkWebView2StorageReminder();

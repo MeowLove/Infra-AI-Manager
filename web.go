@@ -7,7 +7,7 @@ import (
 	"io/fs"
 )
 
-//go:embed web/index.html web/i18n.js web/app.js web/styles.css
+//go:embed web/index.html web/locales.json web/i18n.js web/app.js web/styles.css
 var webFiles embed.FS
 
 //go:embed web/logo.png
@@ -34,7 +34,11 @@ func loadWebAssets() (string, string, string, error) {
 	if err != nil {
 		return "", "", "", err
 	}
-	javascript = i18n + "\n" + javascript
+	locales, err := read("locales.json")
+	if err != nil {
+		return "", "", "", err
+	}
+	javascript = "\"use strict\";\nconst localeCatalog = " + locales + ";\n" + i18n + "\n" + javascript
 	stylesheet, err := read("styles.css")
 	if err != nil {
 		return "", "", "", err

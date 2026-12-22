@@ -4,6 +4,21 @@ The MCP process uses JSON-RPC over stdin/stdout. One-shot CLI commands print
 the JSON value directly. MCP tool calls return the same value in
 result.content[0].text.
 
+## Workspace configuration in v3.0.0
+
+Workspace IDs and descriptions are read from executable-adjacent `config.json`. The database uses SQLite schema 18. Each MCP process resolves its identity at startup and keeps its explicit inventory target. Restart the MCP client after configuration changes.
+
+The GUI generates the following TOML structure. The description is also supplied to the Agent through initialization instructions and `get_workspace`.
+
+```toml
+# Infra AI Manager Workspace description: Company infrastructure
+[mcp_servers.infra-ai-manager-company]
+command = "C:\\Infra-AI-Manager\\infra-ai-manager-mcp.exe"
+args = ["-data-dir", "D:\\Infrastructure\\Company"]
+```
+
+The template uses the configured ID as the suffix. An empty default ID uses `[mcp_servers.infra-ai-manager]`. Keep both executables beside the same configuration file so GUI and MCP resolve the same identity. Protocol names, tool names, JSON field names and protocol guidance use English. Workspace descriptions preserve user-authored text.
+
 ## Information tiers
 
 Each MCP process opens one fixed data directory and reads `config.json` beside its executable. `get_workspace` returns its configured `id`, display `name`, `description`, and generated `mcp_name`. Initialization instructions identify the workspace and description. Binding names use `infra-ai-manager` for an empty default ID and `infra-ai-manager-<id>` for a configured ID. The GUI-generated template includes the description as a TOML comment and fixes the inventory with `-data-dir`. GUI switches leave existing MCP processes connected to their original inventories. Restart MCP after editing IDs or descriptions. Confirm the intended workspace before querying when the task or project rules require a particular inventory. Ask the user when ownership is unclear. Each connected MCP can expose its permitted metadata without a credential code. Credential authorization belongs to that inventory database and that MCP process.

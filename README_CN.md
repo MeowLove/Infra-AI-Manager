@@ -2,7 +2,7 @@
 
 [English](README.md) · [产品博客](https://www.cxthhhhh.com/2026/12/21/infra-ai-manager-v2-0-0.html) · [下载发布版](https://github.com/MeowLove/Infra-AI-Manager/releases) · [发布说明](CHANGELOG.md) · [MCP 参考](MCP-REFERENCE.md)
 
-**本文档对应程序版本：v2.5.0**
+**本文档对应程序版本：v3.0.0**
 
 Infra AI Manager 是服务器、应用和连接方式的本地台账。使用 Windows 桌面程序管理记录与备份。可通过独立的 MCP 程序，从 Codex、Claude Desktop 或其他 MCP 客户端查询台账。
 
@@ -51,7 +51,7 @@ Infra AI Manager 是服务器、应用和连接方式的本地台账。使用 Wi
 
 ### 界面语言
 
-GUI 支持英文、简体中文和俄文，首次默认使用英文。顶部语言选择器将 `language` 保存到 EXE 旁的 `config.json`。同一安装目录下的所有工作区共享该设置，下次启动时读取。语言选择独立于 WebView2 Cookie。
+GUI 支持英文、简体中文和俄文，首次默认使用英文。顶部语言选择器将 `language` 保存到 EXE 旁的 `config.json`。同一安装目录下的所有工作区共享该设置，下次启动时读取。语言选择独立于 WebView2 Cookie。浏览器标签、无障碍文本、表单校验、程序错误提示和原生启动提示共用嵌入的 `web/locales.json` 词条表。启动提醒会等待配置语言加载。用户填写的台账内容、工作区 ID 和描述保留原文，系统诊断详情保留来源文本。日期选择器等浏览器自带控件跟随运行时本地化设置。MCP 和 CLI 协议指引使用英文。
 
 ### 工作区
 
@@ -70,7 +70,7 @@ GUI 首次启动时自动在 EXE 旁生成 `config.json`，默认内容如下。
 
 初始化额外台账时，先用 `-data-dir <新目录>` 启动一次 GUI，关闭该窗口，正常启动后登记目录。登记时会读取并校验目标数据库。切换时清空待确认的导入预览和 GUI 中可复制的授权码缓存。数据库中的已有授权继续有效，直到到期或撤销。已启动的 MCP 进程继续使用各自固定的台账和授权状态。
 
-工作区页面会为当前台账生成 Codex MCP 模板，包含明确的 `-data-dir` 和描述注释。默认 ID 为空时，抬头为 `[mcp_servers.infra-ai-manager]`。ID 为 `company` 时，抬头为 `[mcp_servers.infra-ai-manager-company]`。将需要开放的条目合并到 Codex 配置中。受信任的项目也可使用项目级 `.codex/config.toml`。项目只应访问一套台账时，需检查实际启用的服务列表。修改 ID 或目录后重新生成模板，修改配置或描述后重启 MCP 客户端。
+工作区页面会为当前台账生成 Codex MCP 模板，包含明确的 `-data-dir`。描述注释采用 `# Infra AI Manager Workspace description: <描述>`。默认 ID 为空时，抬头为 `[mcp_servers.infra-ai-manager]`。ID 为 `company` 时，抬头为 `[mcp_servers.infra-ai-manager-company]`。将需要开放的条目合并到 Codex 配置中。受信任的项目也可使用项目级 `.codex/config.toml`。项目只应访问一套台账时，需检查实际启用的服务列表。修改 ID 或目录后重新生成模板，修改配置或描述后重启 MCP 客户端。
 
 MCP 初始化信息会说明固定连接的工作区及描述。`get_workspace` 返回 `id`、`name`、`description` 和 `mcp_name`。项目规则可指定使用哪个绑定。任务归属不明确时，Agent 应先确认工作区。每个已连接 MCP 均可在无需凭据授权码的情况下查询元数据。授权码及资源范围属于各自的台账数据库。
 
@@ -163,6 +163,22 @@ args = []
 
 将旧 WebView2 目录移到备份位置前，先关闭正在使用该用户数据目录的桌面窗口，并等待相关 WebView2 进程退出。重建 `profile/` 会重置浏览器缓存、配置和本地存储。清理范围请限定为界面显示的 `webview2` 目录。
 
+## 架构
+
+`gui` 构建将浏览器界面、词条表和本地 HTTP API 嵌入同一个桌面 EXE。WebView2 连接回环监听地址。GUI 同时打开一套可写台账。切换工作区时，先等待当前请求结束、校验目标数据库，再更换 Store，并拒绝旧页面的写入。原生窗口标题跟随工作区和配置语言更新。
+
+`mcp` 构建通过 stdio 提供 JSON-RPC，也支持一次性 CLI 查询。每个进程启动时以只读方式打开一套台账，并在整个生命周期内固定使用该目标。GUI 当前选择作用于当前窗口。每个 MCP 进程独立向所属台账数据库核验临时凭据授权。
+
+| 状态 | 权威存储位置 | 作用范围 |
+| --- | --- | --- |
+| 界面语言、默认工作区 ID/描述、额外工作区登记 | 两个 EXE 旁的 `config.json` | 一套安装 |
+| 台账记录、凭据授权、备份/提醒元数据 | `<data-dir>/servers.sqlite`，结构版本 18 | 一个工作区 |
+| SQLite 快照 | `<data-dir>/backups/` | 一个工作区 |
+| WebView2 运行 profile | `<startup-data-dir>/webview2/profile/` | GUI 启动目录 |
+| 英文、中文和俄文程序提示 | 嵌入的 `web/locales.json` | 原生与浏览器 GUI 共用 |
+
+GUI 正常启动时从 EXE 位置推导默认目录。显式传入 GUI `-data-dir` 时，该参数指定本次会话的默认目录和 profile 位置。EXE 旁的配置继续提供语言、登记和工作区身份。额外登记通过规范化后的目录路径匹配。本版本将工作区 ID 和描述保存在 `config.json`。SQLite 快照包含数据库状态。请将安装配置和备份一起保存，以保留当前工作区身份及目录登记。
+
 ## 构建与打包
 
 Windows 构建需要 Go 1.26 或更新版本和 PowerShell。前端检查需要 Node.js。构建脚本使用固定版本的 `go-winres` 工具，从 `web/logo.png` 生成嵌入 EXE 的 Windows 图标。如果模块缓存中没有该工具，Go 会下载它。
@@ -171,13 +187,16 @@ Windows 构建需要 Go 1.26 或更新版本和 PowerShell。前端检查需要 
 go vet -tags gui ./...
 go vet -tags mcp ./...
 node --check web/app.js
+node --check web/i18n.js
 node --test tests/*.test.cjs
 .\build.ps1
 .\release\infra-ai-manager-mcp.exe version
 .\package-release.ps1
 ```
 
-`build.ps1` 会运行 GUI 和 MCP 构建标签的 Go 测试，并将两个程序生成到 `release/`。`package-release.ps1` 会重新编译程序，检查 MCP 版本是否为 `v2.5.0`，然后生成 ZIP 并输出 SHA-256 校验值。
+`build.ps1` 会运行 GUI 和 MCP 构建标签的 Go 测试，并将两个程序生成到 `release/`。`package-release.ps1` 会重新编译程序，检查 MCP 版本是否为 `v3.0.0`，然后生成 ZIP 并输出 SHA-256 校验值。
+
+前端检查覆盖全部支持语言的词条键名与占位符一致性、直接翻译调用、静态无障碍标签、程序自身的 GUI 错误消息、参数原文保留和表单校验提示。GUI 构建标签的 Go 测试还会验证原生提示与嵌入的浏览器资源共用词条表。
 
 脚本会将以下文件放在 Windows amd64 发布 ZIP 根目录：
 

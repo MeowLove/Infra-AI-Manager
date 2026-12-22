@@ -1,5 +1,21 @@
 # Release notes · 发布说明
 
+## v3.0.0
+
+### English
+
+- **MCP template descriptions.** Description comments now use `# Infra AI Manager Workspace description: <description>`. Workspace IDs and binding names retain their configured values.
+- **Shared GUI localization.** Browser and native desktop messages now use one embedded English, Simplified Chinese and Russian catalog. Added native startup, command-line validation and inventory storage error translations, localized native workspace titles and home accessibility labels, and initialized startup reminders after loading the configured language. User-authored descriptions preserve their original text.
+- **Localization verification.** Added checks for catalog key and placeholder parity, frontend translation calls, static accessibility labels, application-owned GUI errors, native message rendering and validation feedback.
+- **Architecture documentation.** Both READMEs document executable roles, state ownership, configuration, workspace switching, startup directory overrides and localization boundaries. Workspace identities remain in `config.json` and SQLite remains schema 18.
+
+### 简体中文
+
+- **MCP 模板描述。** 描述注释改为 `# Infra AI Manager Workspace description: <描述>`。工作区 ID 与绑定名称继续使用配置值。
+- **GUI 共用本地化。** 浏览器与原生桌面提示共用一份嵌入的英文、简体中文和俄文词条表。补充原生启动、命令行校验及台账存储错误翻译，并本地化原生工作区标题和主页无障碍标签。启动提醒在配置语言加载后初始化。用户填写的描述保留原文。
+- **本地化验证。** 增加词条键名与占位符一致性、前端翻译调用、静态无障碍标签、程序自身 GUI 错误、原生提示渲染及表单校验反馈检查。
+- **架构文档。** 两份 README 补充 EXE 职责、状态归属、配置、工作区切换、启动目录参数及本地化边界。工作区身份继续保存在 `config.json`，SQLite 保持结构版本 18。
+
 ## v2.5.0
 
 ### English

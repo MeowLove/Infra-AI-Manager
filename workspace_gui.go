@@ -86,7 +86,7 @@ func (a *appServer) currentWorkspace() (workspaceRecord, error) {
 func workspaceCodexConfig(workspace workspaceRecord, executable string) string {
 	command, _ := json.Marshal(filepath.Join(filepath.Dir(executable), "infra-ai-manager-mcp.exe"))
 	directory, _ := json.Marshal(workspace.DataDir)
-	return fmt.Sprintf("# Workspace description: %s\n[mcp_servers.%s]\ncommand = %s\nargs = [\"-data-dir\", %s]\n", workspace.Description, workspace.MCPName, command, directory)
+	return fmt.Sprintf("# Infra AI Manager Workspace description: %s\n[mcp_servers.%s]\ncommand = %s\nargs = [\"-data-dir\", %s]\n", workspace.Description, workspace.MCPName, command, directory)
 }
 
 func (a *appServer) handleSettings(w http.ResponseWriter, r *http.Request) {
@@ -107,6 +107,9 @@ func (a *appServer) handleSettings(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
+	}
+	if r.Method == http.MethodPut {
+		a.updateWorkspaceTitle()
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"language": config.Language})
 }
@@ -180,7 +183,11 @@ func (a *appServer) updateWorkspaceTitle() {
 		return
 	}
 	if workspace, err := a.currentWorkspace(); err == nil {
-		a.workspaceChanged(workspace.Name)
+		if workspace.Key == "unregistered" {
+			a.workspaceChanged(desktopMessage("Unregistered workspace"))
+			return
+		}
+		a.workspaceChanged(workspaceWindowName(workspace.workspaceIdentity))
 	}
 }
 

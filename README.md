@@ -2,7 +2,7 @@
 
 [简体中文](README_CN.md) · [Product blog](https://www.cxthhhhh.com/2026/12/21/infra-ai-manager-v2-0-0.html) · [Downloads](https://github.com/MeowLove/Infra-AI-Manager/releases) · [Release notes](CHANGELOG.md) · [MCP reference](MCP-REFERENCE.md)
 
-**Version documented here: v2.5.0**
+**Version documented here: v3.0.0**
 
 Infra AI Manager is a local inventory for servers, applications, and connection methods. Use the Windows desktop app to manage records and backups. Use the separate MCP executable to query the inventory from Codex, Claude Desktop, or another MCP client.
 
@@ -51,7 +51,7 @@ If the GUI startup override points to an already registered inventory, that sess
 
 ### Interface language
 
-The GUI supports English, Simplified Chinese, and Russian. English is the initial default. The language selector saves `language` to `config.json` beside the executable. All workspaces in that installation share the setting. The next launch reads the configured language. The language selection is independent of WebView2 cookies.
+The GUI supports English, Simplified Chinese, and Russian. English is the initial default. The language selector saves `language` to `config.json` beside the executable. All workspaces in that installation share the setting. The next launch reads the configured language. The language selection is independent of WebView2 cookies. Browser labels, accessibility text, validation, application error messages and native startup messages use the shared embedded `web/locales.json` catalog. Startup reminders wait for the configured language to load. User-authored inventory content, workspace IDs and descriptions retain their original text. System diagnostic details retain their source text. Browser-provided controls, including date pickers, follow the runtime localization. MCP and CLI protocol guidance remains in English.
 
 ### Workspaces
 
@@ -70,7 +70,7 @@ The GUI automatically creates `config.json` beside the executable at first launc
 
 To initialize an additional inventory, launch the GUI once with `-data-dir <new-directory>`, close that window, start normally, then register the directory. Workspace registration reads and validates the target database. Each switch clears pending import previews and the GUI's copyable authorization-code cache. Existing database grants continue until expiry or revocation. Open MCP processes keep their own fixed inventory and authorization state.
 
-The workspace page generates a Codex MCP template for the current inventory with an explicit `-data-dir` and a description comment. An empty default ID produces `[mcp_servers.infra-ai-manager]`. ID `company` produces `[mcp_servers.infra-ai-manager-company]`. Merge the desired entries into your Codex configuration. You can use project-scoped `.codex/config.toml` for a trusted project. Review the effective enabled servers when a project should access only one inventory. Regenerate the template after changing an ID or directory, and restart the MCP client after changing configuration or descriptions.
+The workspace page generates a Codex MCP template for the current inventory with an explicit `-data-dir`. Its description comment uses `# Infra AI Manager Workspace description: <description>`. An empty default ID produces `[mcp_servers.infra-ai-manager]`. ID `company` produces `[mcp_servers.infra-ai-manager-company]`. Merge the desired entries into your Codex configuration. You can use project-scoped `.codex/config.toml` for a trusted project. Review the effective enabled servers when a project should access only one inventory. Regenerate the template after changing an ID or directory, and restart the MCP client after changing configuration or descriptions.
 
 MCP initialization identifies its fixed workspace and description. The `get_workspace` tool returns `id`, `name`, `description`, and `mcp_name`. Project rules can specify which binding to use. The Agent should confirm the workspace when task ownership is ambiguous. Inventory metadata is available to each connected MCP without a credential code. Credential codes and resource scopes belong to their inventory database.
 
@@ -163,6 +163,22 @@ The desktop app reuses `<data-dir>/webview2/profile/` across launches. **Backups
 
 Before moving older WebView2 folders to a backup location, close desktop windows using the profile and wait for their WebView2 processes to exit. Rebuilding `profile/` resets browser caches, preferences, and local storage. Keep cleanup within the displayed `webview2` directory.
 
+## Architecture
+
+The `gui` build embeds the browser interface, locale catalog and local HTTP API in one desktop executable. WebView2 connects to a loopback listener. The GUI opens one writable inventory at a time. A workspace switch waits for active requests, validates the target database, changes the store and rejects writes from stale pages. The native window title follows the workspace and configured language.
+
+The `mcp` build serves JSON-RPC over stdio and supports one-shot CLI queries. Each process opens one inventory read-only at startup and keeps that target throughout its lifetime. The GUI's current selection applies to that window. Each MCP process separately verifies its temporary credential authorization against its inventory database.
+
+| State | Canonical location | Scope |
+| --- | --- | --- |
+| Interface language, default workspace ID/description, extra workspace registrations | `config.json` beside both executables | One installation |
+| Inventory records, credential grants, backup/reminder metadata | `<data-dir>/servers.sqlite`, schema 18 | One workspace |
+| SQLite snapshots | `<data-dir>/backups/` | One workspace |
+| WebView2 runtime profile | `<startup-data-dir>/webview2/profile/` | GUI startup directory |
+| English, Chinese and Russian application messages | Embedded `web/locales.json` | Both native and browser GUI |
+
+Normal GUI startup derives the default directory from the executable location. An explicit GUI `-data-dir` supplies that session's default directory and profile location. The executable-adjacent configuration continues to provide language, registrations and workspace identities. Additional registrations are resolved by canonical directory path. This release stores workspace IDs and descriptions in `config.json`. SQLite snapshots contain database state. Keep the installation configuration with your backups to preserve the current workspace identities and directory registrations.
+
 ## Build and package
 
 On Windows, use Go 1.26 or later and PowerShell. Node.js is required for the frontend checks. The build script uses the pinned `go-winres` tool to generate the embedded Windows icon from `web/logo.png`. Go downloads the tool if it is absent from the module cache.
@@ -171,13 +187,16 @@ On Windows, use Go 1.26 or later and PowerShell. Node.js is required for the fro
 go vet -tags gui ./...
 go vet -tags mcp ./...
 node --check web/app.js
+node --check web/i18n.js
 node --test tests/*.test.cjs
 .\build.ps1
 .\release\infra-ai-manager-mcp.exe version
 .\package-release.ps1
 ```
 
-`build.ps1` runs Go tests for both build tags and writes both executables to `release/`. `package-release.ps1` rebuilds the programs, checks that the MCP version is `v2.5.0`, and creates the ZIP plus its SHA-256 output.
+`build.ps1` runs Go tests for both build tags and writes both executables to `release/`. `package-release.ps1` rebuilds the programs, checks that the MCP version is `v3.0.0`, and creates the ZIP plus its SHA-256 output.
+
+Frontend checks verify catalog key and placeholder parity across all supported languages, direct translation calls, static accessibility labels, application-owned GUI error messages, parameter preservation and validation feedback. GUI-tagged Go tests also verify that native messages and embedded browser assets consume the shared catalog.
 
 The script packages only the following files at the archive root:
 

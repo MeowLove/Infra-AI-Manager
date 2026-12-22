@@ -153,7 +153,7 @@ func TestSameWindowWorkspaceSwitchAndMCPIsolation(t *testing.T) {
 		t.Fatal("authorization crossed inventories")
 	}
 	config := workspaceCodexConfig(current, filepath.Join(t.TempDir(), "infra-ai-manager.exe"))
-	if !strings.Contains(config, "# Workspace description: Company test infrastructure") || !strings.Contains(config, "[mcp_servers.infra-ai-manager-company]") {
+	if !strings.Contains(config, "# Infra AI Manager Workspace description: Company test infrastructure") || !strings.Contains(config, "[mcp_servers.infra-ai-manager-company]") {
 		t.Fatal("template missing identity or description")
 	}
 	response = workspaceTestRequest(t, app, http.MethodPost, "/api/workspaces/switch", map[string]string{"key": "default"}, "2")
