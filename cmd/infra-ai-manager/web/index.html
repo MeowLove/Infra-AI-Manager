@@ -19,6 +19,7 @@
       <symbol id="icon-key" viewBox="0 0 24 24"><circle cx="8" cy="8" r="5"/><path d="m11.5 11.5 9 9M16 16l3-3M19 19l2-2"/></symbol>
       <symbol id="icon-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></symbol>
       <symbol id="icon-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+      <symbol id="icon-workspace-switch" viewBox="0 0 24 24"><path d="M4 8h13l-3-3m3 3-3 3M20 16H7l3-3m-3 3 3 3"/></symbol>
     </svg>
     <div class="app-shell">
       <aside class="sidebar" aria-label="Main navigation" data-i18n-aria-label="Main navigation">
@@ -60,9 +61,9 @@
             <h1 id="page-title"><span data-i18n="Servers">Servers</span></h1>
             <p class="page-description" id="page-description"><span data-i18n="Manage servers, access methods, and deployment information.">Manage servers, access methods, and deployment information.</span></p>
           </div>
-          <button class="workspace-context" id="workspace-context" type="button" aria-label="Current workspace" data-i18n-aria-label="Current workspace" aria-describedby="workspace-context-name workspace-context-description">
+          <button class="workspace-context" id="workspace-context" type="button" aria-label="Switch workspace" data-i18n-aria-label="Switch workspace" aria-describedby="workspace-context-name workspace-context-description">
             <span class="workspace-context-content"><strong id="workspace-context-name">—</strong><span class="workspace-context-description" id="workspace-context-description" hidden></span></span>
-            <span class="workspace-context-arrow" aria-hidden="true">⌄</span>
+            <svg class="workspace-context-icon" aria-hidden="true"><use href="#icon-workspace-switch"/></svg>
           </button>
           <div class="topbar-actions">
             <label class="language-switcher"><span class="sr-only"><span data-i18n="Interface language">Interface language</span></span><select id="language-selector" aria-label="Interface language" data-i18n-aria-label="Interface language"></select></label>

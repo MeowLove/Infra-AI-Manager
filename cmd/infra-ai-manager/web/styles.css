@@ -53,7 +53,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .workspace-context strong { min-width: 0; color: var(--color-primary); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .workspace-context-description { min-width: 0; flex: 1; color: var(--color-muted-foreground); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .workspace-context-description::before { content: "· "; }
-.workspace-context-arrow { flex: 0 0 auto; color: var(--color-muted-foreground); line-height: 1; }
+.workspace-context-icon { flex: 0 0 18px; width: 18px; height: 18px; color: var(--color-muted-foreground); stroke: currentColor; stroke-width: 1.8; fill: none; }
+.workspace-context:hover .workspace-context-icon { color: var(--color-primary); }
 .page-heading { min-width: 0; }
 .topbar-actions { display: flex; align-items: center; gap: 10px; }
 .language-switcher select { min-width: 112px; min-height: 44px; }
