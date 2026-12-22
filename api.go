@@ -55,6 +55,9 @@ func newAppHandler(store *Store) http.Handler {
 	mux.HandleFunc("GET /assets/{name}", application.handleAsset)
 	mux.HandleFunc("GET /api/health", application.handleHealth)
 	mux.HandleFunc("GET /api/summary", application.handleSummary)
+	mux.HandleFunc("GET /api/workspaces", application.handleWorkspaces)
+	mux.HandleFunc("POST /api/workspaces", application.handleWorkspaces)
+	mux.HandleFunc("POST /api/workspaces/{id}/open", application.handleOpenWorkspace)
 	mux.HandleFunc("GET /api/webview2/storage", application.handleWebView2Storage)
 	mux.HandleFunc("POST /api/webview2/storage-reminder", application.handleWebView2Storage)
 	mux.HandleFunc("GET /api/servers", application.handleListServers)
@@ -265,9 +268,15 @@ func (a *appServer) handleSummary(w http.ResponseWriter, r *http.Request) {
 	if len(backups) > 0 {
 		latestBackup = &backups[0]
 	}
+	workspace, err := currentWorkspace(a.store.DataDir)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"servers": servers, "applications": applications, "version": appVersion,
 		"data_directory": a.store.DataDir, "latest_backup": latestBackup,
+		"workspace": workspace,
 	})
 }
 

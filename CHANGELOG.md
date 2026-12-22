@@ -1,5 +1,21 @@
 # Release notes · 发布说明
 
+## v2.4.0
+
+### English
+
+- **Authorization search.** Search inventory fields including purpose and all public/private IPs, plus linked application metadata for servers. Results show matching fields and counts. Server bulk actions affect visible matches. Selected resources remain checked across searches and can be reviewed together. Application cards display their names.
+- **File-based workspaces.** Register existing data directories and edit display names from the sidebar workspace entry. Open another workspace in a separate GUI window. Each window and MCP process stays bound to one inventory. Local JSON files store names and directory references.
+- **MCP workspace identity.** `get_workspace` and initialization instructions identify the fixed workspace. The GUI generates a distinct Codex binding with an explicit data directory. Project rules can specify the binding, and Agents are guided to clarify ambiguous workspace ownership.
+- **Compatibility.** SQLite schema 18 is unchanged. Existing data directories work directly. Replace both executables and restart the MCP client. Preserve workspace JSON configuration separately from SQLite backups when moving the installation.
+
+### 简体中文
+
+- **授权搜索。** 支持用途、全部公网及内网 IP 等台账字段，服务器同时搜索关联应用元数据。结果显示匹配字段和数量。服务器批量操作作用于可见匹配项。切换搜索保留已选资源，并可统一核对。应用卡片正确显示名称。
+- **文件式工作区。** 从侧边栏工作区入口登记已有数据目录、修改显示名称，并在独立 GUI 窗口打开其他工作区。每个窗口和 MCP 进程固定连接一套台账。名称和目录引用保存在本地 JSON 文件。
+- **MCP 工作区身份。** `get_workspace` 和初始化指引说明固定连接的工作区。GUI 生成含明确数据目录的独立 Codex 绑定。项目规则可以指定绑定，归属不明确时引导 Agent 先确认。
+- **兼容性。** SQLite 结构保持版本 18，现有数据目录可直接使用。替换两个 EXE 并重启 MCP 客户端。移动安装目录时，需在 SQLite 备份之外单独保留工作区 JSON 配置。
+
 ## v2.3.0
 
 ### English

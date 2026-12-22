@@ -2,7 +2,7 @@
 
 [简体中文](README_CN.md) · [Product blog](https://www.cxthhhhh.com/2026/12/21/infra-ai-manager-v2-0-0.html) · [Downloads](https://github.com/MeowLove/Infra-AI-Manager/releases) · [Release notes](CHANGELOG.md) · [MCP reference](MCP-REFERENCE.md)
 
-**Version documented here: v2.3.0**
+**Version documented here: v2.4.0**
 
 Infra AI Manager is a local inventory for servers, applications, and connection methods. Use the Windows desktop app to manage records and backups. Use the separate MCP executable to query the inventory from Codex, Claude Desktop, or another MCP client.
 
@@ -50,6 +50,16 @@ The screenshots below show the main desktop views.
 ### Interface language
 
 The GUI supports Simplified Chinese, English, and Russian across the main pages, dialogs, forms, authorization views, import previews, confirmations, validation messages, and error messages. Use the language selector in the top bar to switch immediately. The selected language is stored in the WebView2 profile as the `infra-ai-manager-locale` cookie. It is a display preference only and does not change the SQLite schema or inventory data. Add a locale entry to the frontend catalog when extending the GUI with another language.
+
+### Workspaces
+
+Select the workspace name in the sidebar to register an existing inventory directory, edit its display name, or open another workspace in a separate window. Each GUI window and MCP process stays bound to its own data directory. Existing `-data-dir` deployments work directly. To initialize a new inventory, launch the GUI once with `-data-dir <new-directory>`, then register that directory.
+
+The app saves the display name in `<data-dir>/workspace.json` and directory references in `workspaces/` beside the GUI executable. Each data directory retains its own SQLite inventory, backups, credential authorizations, and WebView2 profile. SQLite schema 18 is unchanged. The workspace configuration files are local runtime data. SQLite backups cover the inventory database. Preserve workspace configuration files separately when moving the installation.
+
+The workspace page generates a Codex MCP configuration with a distinct binding name and an explicit `-data-dir`. Merge the entries for the workspaces you want to expose into your Codex configuration. You can use project-scoped `.codex/config.toml` for a trusted project. Review the effective enabled servers when a project should access only one inventory. Restart the MCP client after configuration changes.
+
+MCP initialization identifies its fixed workspace. The `get_workspace` tool returns `id`, `name`, and `mcp_name`. The ID and generated binding name derive from the canonical data directory, so renaming a workspace preserves its binding. Moving the directory changes its generated binding. Regenerate the configuration after moving an inventory. Project rules can specify which binding to use. The Agent should confirm the workspace when task ownership is ambiguous. Inventory metadata is available to each connected MCP without a credential code. Credential codes and resource scopes belong to their inventory database.
 
 ### Inventory
 
@@ -102,7 +112,7 @@ Restart the AI client after saving the configuration. Run `.\infra-ai-manager-mc
 
 ### Authorize credential access
 
-1. Open **AI Authorization** and search by resource name or ID. Server cards show the primary IP. The server list provides **Select all** and **Invert selection**.
+1. Open **AI Authorization** and search by name, ID, purpose, any public/private IP, provider, location, or other fields supported by the inventory lists. Server search also includes linked application metadata. Search is case-insensitive and every space-separated term must match. Cards show resource names and purposes, the server's primary IP, and matching field labels. Each list reports matching and total counts. **Select all matches** and **Invert matching selection** affect the visible servers. Selections persist across searches. Expand **Review selected resources** to check the complete selection, including hidden matches.
 2. Review the selected resources and optionally enter a purpose. Choose **15 minutes** (the default), **1 hour**, **6 hours**, **12 hours**, or **Custom minutes** with an integer from **10 to 720**. Select **Generate authorization code**. Select servers and applications separately to grant their respective credential scopes.
 3. Copy the code from the result or **Active authorizations**. The GUI process keeps the copyable code in memory until expiry, revocation, or exit. Multiple codes can be active. The list shows their scopes and expiry times and lets you revoke each one.
 4. Give the code to the AI client. It calls `unlock_credentials` before `get_server_access` or `get_application_access` for a resource in scope.
@@ -118,7 +128,7 @@ Inventory list and search tools are available without a code and omit credential
 Suggested instruction for your AI client's rules:
 
 ```text
-When a task requires information about managed servers or applications, use the infra-ai-manager MCP if configured. Retrieve credentials only for resources authorized in the desktop app. In each new MCP process, call unlock_credentials with the active code already provided by the user for this task. On AUTHORIZATION_REQUIRED, reuse that code and retry the credential request once. Follow the specific error guidance if a retry fails. Ask the user for a code when none is available or the available code cannot authorize the requested resource. Use separately authorized tools for remote sessions or actions.
+When a task requires information about managed servers or applications, use the configured Infra AI Manager MCP binding specified by the task or project rules. Confirm its identity with get_workspace when needed. Ask the user when workspace ownership is ambiguous. Retrieve credentials only for resources authorized in that workspace's desktop app. In each new MCP process, call unlock_credentials with the active code already provided by the user for this task. On AUTHORIZATION_REQUIRED, reuse that code and retry the credential request once. Follow the specific error guidance if a retry fails. Ask the user for a code when none is available or the available code cannot authorize the requested resource. Use separately authorized tools for remote sessions or actions.
 ```
 
 ## Backups and local data
@@ -154,7 +164,7 @@ node --test tests/*.test.cjs
 .\package-release.ps1
 ```
 
-`build.ps1` runs Go tests for both build tags and writes both executables to `release/`. `package-release.ps1` rebuilds the programs, checks that the MCP version is `v2.3.0`, and creates the ZIP plus its SHA-256 output.
+`build.ps1` runs Go tests for both build tags and writes both executables to `release/`. `package-release.ps1` rebuilds the programs, checks that the MCP version is `v2.4.0`, and creates the ZIP plus its SHA-256 output.
 
 The script packages only the following files at the archive root:
 

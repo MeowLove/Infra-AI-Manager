@@ -374,3 +374,25 @@ button:active:not(:disabled) { filter: brightness(.94); }
 }
 .private-badge[hidden] { display: none; }
 .private-access-option input[type="checkbox"] { width: auto; margin-right: 6px; }
+
+.workspace-switcher { display: grid; width: 100%; gap: 5px; margin-bottom: 18px; padding: 12px; border: 1px solid #506778; border-radius: 8px; background: #ffffff0a; color: #eaf2f8; text-align: left; cursor: pointer; }
+.workspace-switcher > span { font-size: 12px; }
+.workspace-switcher strong { overflow-wrap: anywhere; }
+.workspace-panel { margin-bottom: 18px; }
+.workspace-panel h2, .workspace-panel h3 { margin-top: 0; }
+.workspace-record { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 0; border-bottom: 1px solid var(--color-border); }
+.workspace-record > div:first-child { flex: 1 1 220px; min-width: 0; }
+.workspace-record p, .workspace-panel > .mono { overflow-wrap: anywhere; }
+.workspace-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.workspace-form { display: grid; gap: 14px; }
+.workspace-form .button { justify-self: start; }
+.workspace-config { padding: 16px; white-space: pre-wrap; overflow-wrap: anywhere; border-radius: 8px; background: var(--color-background); }
+.authorization-selected { margin: 16px 0; }
+.authorization-selected summary { cursor: pointer; padding-block: 10px; }
+.authorization-selected ul { padding-left: 20px; max-height: 260px; overflow: auto; overflow-wrap: anywhere; }
+.authorization-selected li { margin-bottom: 10px; }
+.authorization-selected li small { display: block; }
+.authorization-option [data-authorization-match] { color: var(--color-primary); }
+@media (max-width: 680px) {
+  .workspace-switcher { margin-bottom: 10px; padding: 10px 12px; }
+}

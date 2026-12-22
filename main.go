@@ -119,6 +119,10 @@ func runDesktopApp(dataDir, listenAddress string) error {
 		return fmt.Errorf("打开台账失败。可用 -check 检查数据库，或用 -restore 从备份恢复: %w", err)
 	}
 	defer store.DB.Close()
+	workspace, err := readWorkspaceIdentity(store.DataDir)
+	if err != nil {
+		return err
+	}
 	if err := store.cleanupExpiredMCPAuthorizations(context.Background(), time.Now()); err != nil {
 		log.Printf("清理过期授权失败: %v", err)
 	}
@@ -156,6 +160,7 @@ func runDesktopApp(dataDir, listenAddress string) error {
 		return errors.New("无法启动 Edge WebView2。请确认 Microsoft Edge WebView2 Runtime 已安装")
 	}
 	view.Navigate(url)
+	view.SetTitle("Infra AI Manager · " + workspace.Name)
 	go func() {
 		select {
 		case <-ctx.Done():

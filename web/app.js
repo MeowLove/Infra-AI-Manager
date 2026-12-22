@@ -10,6 +10,7 @@ const state = {
   authorizationCountdownTimer: null,
   listOptions: {},
   inventoryRequest: 0,
+  authorizationResources: [],
 };
 
 const modalState = {
@@ -71,6 +72,11 @@ async function refreshSummary() {
   try {
     const summary = await request("/api/summary");
     state.summary = summary;
+    if (summary.workspace) {
+      document.querySelector("#workspace-name").textContent = summary.workspace.name;
+      document.querySelector("#workspace-switcher").title = summary.workspace.data_dir;
+      document.title = `Infra AI Manager · ${summary.workspace.name}`;
+    }
     document.querySelector("#app-version").textContent = summary.version || "";
     document.querySelector("#server-count").textContent = summary.servers;
     document.querySelector("#application-count").textContent = summary.applications;
@@ -106,17 +112,19 @@ function setSection(section) {
     applications: [translateMessage("应用"), translateMessage("新增应用")],
     "ai-authorization": [translateMessage("AI 授权"), translateMessage("生成授权码")],
     backups: [translateMessage("备份/恢复"), translateMessage("立即备份")],
+    workspaces: [translateMessage("工作区"), ""],
   };
   document.querySelector("#page-title").textContent = titles[section][0];
   const primaryAction = document.querySelector("#primary-action");
   primaryAction.textContent = titles[section][1];
-  primaryAction.hidden = section === "ai-authorization";
-  document.querySelector("#summary-strip").hidden = section === "ai-authorization";
+  primaryAction.hidden = section === "ai-authorization" || section === "workspaces";
+  document.querySelector("#summary-strip").hidden = section === "ai-authorization" || section === "workspaces";
   const descriptions = {
     servers: translateMessage("集中管理服务器、连接方式与部署信息。"),
     applications: translateMessage("关联基础设施，整理应用访问与部署信息。"),
     "ai-authorization": translateMessage("选择资源，为当前 Agent 开放短时凭据访问。"),
     backups: translateMessage("保存台账快照，管理数据恢复与本地存储。"),
+    workspaces: translateMessage("登记独立台账目录，打开工作区并配置 MCP。"),
   };
   document.querySelector("#page-description").textContent = descriptions[section];
   renderSection();
@@ -142,6 +150,7 @@ async function checkWebView2StorageReminder() {
 
 async function renderSection() {
   try {
+    if (state.section === "workspaces") await renderWorkspaces();
     if (state.section === "servers") await renderServers();
     if (state.section === "applications") await renderApplications();
     if (state.section === "ai-authorization") await renderAIAuthorization();
@@ -994,6 +1003,81 @@ async function deleteApplication(id) {
   await renderSection();
 }
 
+async function renderWorkspaces() {
+  const data = await request("/api/workspaces");
+  if (state.section !== "workspaces") return;
+  view.innerHTML = `
+    <section class="recovery-note workspace-panel">
+      <h2>${htmlMessage("当前工作区")} · ${escapeHTML(data.current.name)}</h2>
+      <p class="mono">${escapeHTML(data.current.data_dir)}</p>
+      <p>${htmlMessage("每个窗口固定连接一个台账。其他工作区将在独立窗口打开。")}</p>
+    </section>
+    <section class="recovery-note workspace-panel">
+      <h3>${htmlMessage("已登记工作区")}</h3>
+      <div class="workspace-records">${data.workspaces.map(workspace => `
+        <article class="workspace-record"><div><strong>${escapeHTML(workspace.name)}</strong>
+          <p class="mono">${escapeHTML(workspace.data_dir)}</p><small class="mono">${escapeHTML(workspace.mcp_name)}</small></div>
+          <div class="workspace-actions"><button class="button button-secondary" type="button" data-edit-workspace="${escapeHTML(workspace.id)}">${htmlMessage("编辑名称")}</button>
+          <button class="button button-secondary" type="button" data-open-workspace="${escapeHTML(workspace.id)}" ${workspace.id === data.current.id ? "disabled" : ""}>${htmlMessage(workspace.id === data.current.id ? "当前工作区" : "打开工作区")}</button></div>
+        </article>`).join("")}</div>
+    </section>
+    <section class="recovery-note workspace-panel">
+      <h3>${htmlMessage("登记或更新工作区")}</h3>
+      <p>${htmlMessage("选择已有 servers.sqlite 的数据目录。名称和目录登记保存在本地配置文件。")}</p>
+      <form id="workspace-form" class="workspace-form">
+        <label class="form-field"><span>${htmlMessage("工作区名称")}</span><input name="name" required maxlength="80" value="${escapeHTML(data.current.name)}" autocomplete="off"></label>
+        <label class="form-field"><span>${htmlMessage("数据目录")}</span><input name="data_dir" required value="${escapeHTML(data.current.data_dir)}" autocomplete="off" spellcheck="false"></label>
+        <p class="form-error" id="workspace-error" role="alert" tabindex="-1" hidden></p>
+        <button class="button button-primary" type="submit">${htmlMessage("保存工作区")}</button>
+      </form>
+    </section>
+    <section class="recovery-note workspace-panel">
+      <h3>${htmlMessage("当前工作区的 Codex MCP 配置")}</h3>
+      <p>${htmlMessage("将以下配置合并到 Codex 的 config.toml。每个工作区使用独立名称和固定数据目录。保存配置后重启 MCP 客户端。")}</p>
+      <pre class="workspace-config" id="workspace-codex-config">${escapeHTML(data.codex_config)}</pre>
+      <button class="button button-secondary" id="copy-workspace-config" type="button">${htmlMessage("复制配置")}</button>
+      <p>${htmlMessage("项目规则可以指定使用的 MCP 名称。归属不明确时，Agent 应先确认工作区。")}</p>
+    </section>`;
+  const form = document.querySelector("#workspace-form");
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    const button = form.querySelector('[type="submit"]');
+    const errorMessage = document.querySelector("#workspace-error");
+    errorMessage.hidden = true;
+    button.disabled = true;
+    try {
+      await request("/api/workspaces", { method: "POST", body: JSON.stringify(Object.fromEntries(new FormData(form))) });
+      notify(translateMessage("工作区已保存"));
+      await refreshSummary();
+      await renderWorkspaces();
+    } catch (error) {
+      errorMessage.textContent = error.message;
+      errorMessage.hidden = false;
+      errorMessage.focus();
+    } finally {
+      button.disabled = false;
+    }
+  });
+  document.querySelectorAll("[data-edit-workspace]").forEach(button => button.addEventListener("click", () => {
+    const workspace = data.workspaces.find(workspace => workspace.id === button.dataset.editWorkspace);
+    form.elements.namedItem("name").value = workspace.name;
+    form.elements.namedItem("data_dir").value = workspace.data_dir;
+    form.elements.namedItem("name").focus();
+  }));
+  document.querySelectorAll("[data-open-workspace]").forEach(button => button.addEventListener("click", async () => {
+    button.disabled = true;
+    try {
+      await request(`/api/workspaces/${encodeURIComponent(button.dataset.openWorkspace)}/open`, { method: "POST" });
+      notify(translateMessage("工作区已在独立窗口打开"));
+    } catch (error) {
+      notify(error.message, true);
+    } finally {
+      button.disabled = false;
+    }
+  }));
+  document.querySelector("#copy-workspace-config").addEventListener("click", () => copyText(data.codex_config));
+}
+
 async function renderBackups() {
   const backups = await request("/api/backups");
   if (state.section !== "backups") return;
@@ -1025,22 +1109,27 @@ async function renderAIAuthorization() {
     request("/api/mcp/authorizations"),
   ]);
   if (state.section !== "ai-authorization") return;
+  state.authorizationResources = [
+    ...servers.map(resource => ({ resource, name: "server_ids", values: authorizationSearchValues(resource, "server_ids", applications) })),
+    ...applications.map(resource => ({ resource, name: "application_ids", values: authorizationSearchValues(resource, "application_ids", applications) })),
+  ];
   view.innerHTML = `
     <div class="view-heading"><div><h2>${htmlMessage("MCP 凭据临时授权")}</h2><p>${htmlMessage("勾选允许读取凭据的资源，再将生成的授权码提供给当前 Agent。")}</p></div></div>
     <form id="mcp-authorization-form" class="authorization-form">
       <div class="authorization-layout">
         <section class="authorization-picker" aria-labelledby="scope-title">
           <div class="panel-heading"><div><h3 id="scope-title">${htmlMessage("选择授权资源")}</h3><p>${htmlMessage("普通列表和搜索默认可用，凭据按所选资源授权。")}</p></div><span class="selection-count" id="authorization-selection-count" role="status">${htmlMessage("已选 0 项")}</span></div>
-          <label class="authorization-search"><span>${htmlMessage("查找资源")}</span><input type="search" id="authorization-search" placeholder="${htmlMessage("搜索资源名称或 ID")}" autocomplete="off"></label>
-          <fieldset><legend>${htmlMessage("服务器")} <span>${htmlMessage("{0} 台", servers.length)}</span><span class="authorization-selection-actions"><button class="text-button" type="button" data-select-servers="all">${htmlMessage("全选")}</button><button class="text-button" type="button" data-select-servers="invert">${htmlMessage("反选")}</button></span></legend><div class="authorization-options">${servers.length ? servers.map((server) => authorizationOption(server, "server_ids")).join("") : `<p class="scope-empty">${htmlMessage("暂无服务器，可在服务器页面新增。")}</p>`}</div></fieldset>
-          <fieldset><legend>${htmlMessage("应用")} <span>${htmlMessage("{0} 个", applications.length)}</span></legend><div class="authorization-options">${applications.length ? applications.map((application) => authorizationOption(application, "application_ids")).join("") : `<p class="scope-empty">${htmlMessage("暂无应用，可在应用页面新增。")}</p>`}</div></fieldset>
-          <p class="authorization-no-match" id="authorization-no-match" hidden>${htmlMessage("没有匹配的资源，请尝试其他名称或 ID。")}</p>
+          <label class="authorization-search"><span>${htmlMessage("查找资源")}</span><input type="search" id="authorization-search" placeholder="${htmlMessage("名称、用途、IP、位置或关联应用")}" autocomplete="off"></label>
+          <fieldset><legend>${htmlMessage("服务器")} <span id="authorization-server-count">${htmlMessage("显示 {0} / {1} 条", servers.length, servers.length)}</span><span class="authorization-selection-actions"><button class="text-button" type="button" data-select-servers="all">${htmlMessage("全选匹配项")}</button><button class="text-button" type="button" data-select-servers="invert">${htmlMessage("反选匹配项")}</button></span></legend><div class="authorization-options">${servers.length ? servers.map((server) => authorizationOption(server, "server_ids")).join("") : `<p class="scope-empty">${htmlMessage("暂无服务器，可在服务器页面新增。")}</p>`}</div></fieldset>
+          <fieldset><legend>${htmlMessage("应用")} <span id="authorization-application-count">${htmlMessage("显示 {0} / {1} 条", applications.length, applications.length)}</span></legend><div class="authorization-options">${applications.length ? applications.map((application) => authorizationOption(application, "application_ids")).join("") : `<p class="scope-empty">${htmlMessage("暂无应用，可在应用页面新增。")}</p>`}</div></fieldset>
+          <p class="authorization-no-match" id="authorization-no-match" hidden>${htmlMessage("没有匹配的资源，请调整搜索词。")}</p>
         </section>
         <section class="authorization-review" aria-labelledby="authorization-review-title">
           <span class="review-icon" aria-hidden="true"><svg class="icon"><use href="#icon-key"/></svg></span>
           <h3 id="authorization-review-title">${htmlMessage("生成临时授权")}</h3>
           <p>${htmlMessage("Agent 可使用授权码读取所选资源的账号、密码及密钥等凭据。私有访问方式和私密备注始终不会提供给 Agent。")}</p>
           <dl class="authorization-facts"><dt>${htmlMessage("已选范围")}</dt><dd id="authorization-scope-summary">${htmlMessage("尚未选择资源")}</dd><dt>${htmlMessage("访问控制")}</dt><dd>${htmlMessage("随时可以撤销")}</dd></dl>
+          <details class="authorization-selected"><summary>${htmlMessage("查看已选资源")}</summary><ul id="authorization-selected-list"></ul></details>
           <label class="form-field"><span>${htmlMessage("授权有效期（从生成时开始）")}</span><select name="duration" id="authorization-duration"><option value="15" selected>${htmlMessage("15 分钟")}</option><option value="60">${htmlMessage("1 小时")}</option><option value="360">${htmlMessage("6 小时")}</option><option value="720">${htmlMessage("12 小时")}</option><option value="custom">${htmlMessage("自定义分钟")}</option></select></label>
           <label class="form-field" id="authorization-custom-duration" hidden><span>${htmlMessage("自定义分钟（10–720 的整数）")}</span><input type="number" name="duration_minutes" min="10" max="720" step="1" value="15" disabled></label>
           <label class="form-field"><span>${htmlMessage("授权用途（选填）")}</span><input name="label" placeholder="${htmlMessage("例如，排查应用连接问题")}" maxlength="80" autocomplete="off"></label>
@@ -1069,6 +1158,7 @@ async function renderAIAuthorization() {
   document.querySelector("#authorization-search").addEventListener("input", filterAuthorizationOptions);
   document.querySelectorAll("[data-select-servers]").forEach((button) => button.addEventListener("click", () => {
     document.querySelectorAll('.authorization-option input[name="server_ids"]').forEach((checkbox) => {
+      if (checkbox.closest(".authorization-option").hidden) return;
       checkbox.checked = button.dataset.selectServers === "all" || !checkbox.checked;
     });
     updateAuthorizationSelection();
@@ -1097,9 +1187,23 @@ async function renderAIAuthorization() {
 }
 
 function authorizationOption(resource, name) {
-  const displayName = [resource.name_en, resource.name_zh].filter(Boolean).join(" · ");
+  const displayName = resource.name || [resource.name_en, resource.name_zh].filter(Boolean).join(" · ");
   const address = name === "server_ids" ? primaryServerAddress(resource) : "";
-  return `<label class="authorization-option"><input type="checkbox" name="${name}" value="${escapeHTML(resource.id)}"><span><strong>${escapeHTML(displayName)}</strong>${address ? `<small>${htmlMessage("主要 IP {0}", address)}</small>` : ""}<small class="mono">ID ${escapeHTML(resource.id)}</small></span></label>`;
+  return `<label class="authorization-option"><input type="checkbox" name="${name}" value="${escapeHTML(resource.id)}"><span><strong>${escapeHTML(displayName)}</strong>${address ? `<small>${htmlMessage("主要 IP {0}", address)}</small>` : ""}${resource.purpose ? `<small>${htmlMessage("用途")} · ${escapeHTML(resource.purpose)}</small>` : ""}<small class="mono">ID ${escapeHTML(resource.id)}</small><small data-authorization-match hidden></small></span></label>`;
+}
+
+function authorizationSearchValues(resource, name, applications) {
+  const values = inventorySearchValues(name === "server_ids" ? "servers" : "applications", resource);
+  if (name === "server_ids") {
+    for (const application of applications.filter(application => application.server_id === resource.id)) {
+      values.push(["关联应用", inventorySearchValues("applications", application).map(([, value]) => value).join(" ")]);
+    }
+  }
+  return values;
+}
+
+function authorizationMatches(values, terms) {
+  return terms.every(term => values.some(([, value]) => value.toLowerCase().includes(term)));
 }
 
 function updateAuthorizationSelection() {
@@ -1109,16 +1213,30 @@ function updateAuthorizationSelection() {
   document.querySelector("#authorization-selection-count").textContent = translateMessage("已选 {0} 项", servers + applications);
   document.querySelector("#authorization-scope-summary").textContent = servers + applications ? translateMessage("{0} 台服务器 · {1} 个应用", servers, applications) : translateMessage("尚未选择资源");
   document.querySelector("#mcp-authorization-error").hidden = true;
+  document.querySelector("#authorization-selected-list").innerHTML = [...form.querySelectorAll('.authorization-option input:checked')].map(checkbox => {
+    const option = checkbox.closest(".authorization-option");
+    return `<li>${escapeHTML(option.querySelector("strong").textContent)} <small class="mono">${escapeHTML(checkbox.value)}</small></li>`;
+  }).join("");
 }
 
 function filterAuthorizationOptions(event) {
-  const query = event.target.value.trim().toLocaleLowerCase();
-  let matches = 0;
+  const terms = searchTerms(event.target.value);
+  const counts = { server_ids: 0, application_ids: 0 };
   document.querySelectorAll(".authorization-option").forEach((option) => {
-    option.hidden = !option.textContent.toLocaleLowerCase().includes(query);
-    if (!option.hidden) matches += 1;
+    const checkbox = option.querySelector("input");
+    const entry = state.authorizationResources.find(entry => entry.name === checkbox.name && entry.resource.id === checkbox.value);
+    option.hidden = !entry || !authorizationMatches(entry.values, terms);
+    const hint = option.querySelector("[data-authorization-match]");
+    const labels = entry ? [...new Set(entry.values.filter(([, value]) => terms.some(term => value.toLowerCase().includes(term))).map(([label]) => translateMessage(label)))] : [];
+    hint.textContent = translateMessage("匹配字段：{0}", labels.join(", "));
+    hint.hidden = !terms.length || !labels.length;
+    if (!option.hidden) counts[checkbox.name] += 1;
   });
-  document.querySelector("#authorization-no-match").hidden = !query || matches > 0;
+  document.querySelector("#authorization-no-match").hidden = !terms.length || counts.server_ids + counts.application_ids > 0;
+  for (const [name, selector] of [["server_ids", "#authorization-server-count"], ["application_ids", "#authorization-application-count"]]) {
+    const total = state.authorizationResources.filter(entry => entry.name === name).length;
+    document.querySelector(selector).textContent = translateMessage("显示 {0} / {1} 条", counts[name], total);
+  }
 }
 
 async function createMCPAuthorization() {
@@ -1431,6 +1549,7 @@ function closeModal() {
 }
 
 document.querySelectorAll(".nav-item").forEach((button) => button.addEventListener("click", () => setSection(button.dataset.section)));
+document.querySelector("#workspace-switcher").addEventListener("click", () => setSection("workspaces"));
 document.querySelector("#primary-action").addEventListener("click", () => {
   if (state.section === "servers") editServer();
   if (state.section === "applications") editApplication();

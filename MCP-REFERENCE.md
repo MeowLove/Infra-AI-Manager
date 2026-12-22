@@ -6,6 +6,8 @@ result.content[0].text.
 
 ## Information tiers
 
+Each MCP process opens one fixed data directory. `get_workspace` returns its `id`, display `name`, and generated `mcp_name`. Initialization instructions identify that workspace. Configure independent Codex bindings with explicit `-data-dir` arguments for separate inventories. Confirm the intended workspace before querying when the task or project rules require a particular inventory. Ask the user when ownership is unclear. Each connected MCP can expose its permitted metadata without a credential code. Credential authorization belongs to that inventory database and that MCP process.
+
 | Tier | Tool | Returned fields |
 | --- | --- | --- |
 | Server overview | list_servers / CLI list | All basic fields: id, name_en, name_zh, status, type, purpose. Network overview: primary_ip_type, public_ipv4, public_ipv6, private_ip, provider, region. Resources: operating_system, os_version, cpu, memory_mb, disk_gb. Each server also includes linked application summaries with id, name, status, and purpose. |
@@ -26,6 +28,7 @@ These exclusions remain in force after authorization.
 
 | Tool | Input | Behavior |
 | --- | --- | --- |
+| get_workspace | None | Returns the fixed workspace identity. It reads local workspace metadata without modifying SQLite. |
 | list_servers | None | Lists server overview fields and minimal summaries of applications linked to each server. |
 | search_servers | Required query | Case-insensitive substring search over fields returned by server operational detail. Sensitive fields and access methods do not participate in matching. Matching servers include minimal summaries of their linked applications. |
 | list_applications | Optional server_id | Lists application overview fields. |

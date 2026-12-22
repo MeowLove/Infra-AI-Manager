@@ -145,8 +145,8 @@ func TestMCPMetadataHidesCredentialsAndAccessRequiresTemporaryAuthorization(t *t
 	}
 
 	definitions := mcpToolDefinitions()
-	if len(definitions) != 7 {
-		t.Fatalf("MCP tool count = %d, want 7 read and authorization tools", len(definitions))
+	if len(definitions) != 8 {
+		t.Fatalf("MCP tool count = %d, want 8 read and authorization tools", len(definitions))
 	}
 
 	code := "abc123"

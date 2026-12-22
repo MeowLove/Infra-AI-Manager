@@ -210,5 +210,10 @@ func newReadOnlyMCPServer(dataDir string) (*mcpServer, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &mcpServer{store: store}, nil
+	workspace, err := readWorkspaceIdentity(store.DataDir)
+	if err != nil {
+		store.DB.Close()
+		return nil, err
+	}
+	return &mcpServer{store: store, workspace: workspace}, nil
 }

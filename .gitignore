@@ -3,6 +3,8 @@
 /CXT-IAM/
 /data/
 /webview2/
+/workspaces/
+**/workspace.json
 **/data/
 **/backups/
 **/backup/
