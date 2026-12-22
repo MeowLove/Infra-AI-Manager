@@ -8,7 +8,7 @@ if ($Version -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') {
     throw 'Version must use the form v1.2.3.'
 }
 
-$sourceDir = $PSScriptRoot
+$sourceDir = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $releaseDir = Join-Path $sourceDir 'release'
 $desktopExe = Join-Path $releaseDir 'infra-ai-manager.exe'
 $mcpExe = Join-Path $releaseDir 'infra-ai-manager-mcp.exe'
@@ -22,7 +22,11 @@ $files = @(
     'README.md',
     'README_CN.md',
     'CHANGELOG.md',
-    'MCP-REFERENCE.md',
+    'docs/MCP-REFERENCE.md',
+    'docs/img/Demo-Servers.jpg',
+    'docs/img/Demo-Application.jpg',
+    'docs/img/Demo-AI-Authorization.jpg',
+    'docs/img/Demo-Backup-Recovery.jpg',
     'LICENSE'
 )
 
@@ -36,7 +40,7 @@ try {
     if ($LASTEXITCODE -ne 0 -or $targetArchitecture -ne 'amd64') {
         throw 'The Windows release package requires the amd64 Go architecture.'
     }
-    & (Join-Path $sourceDir 'build.ps1')
+    & (Join-Path $PSScriptRoot 'build.ps1')
 
     $reportedVersion = (& $mcpExe version | Out-String).Trim()
     if ($LASTEXITCODE -ne 0 -or $reportedVersion -ne "Infra AI Manager $Version") {
@@ -54,12 +58,18 @@ try {
         if (-not (Test-Path -LiteralPath $sourcePath -PathType Leaf)) {
             throw "Release input is missing: $sourcePath"
         }
-        Copy-Item -LiteralPath $sourcePath -Destination (Join-Path $stageDir $file)
+        $destination = Join-Path $stageDir $file
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
+        Copy-Item -LiteralPath $sourcePath -Destination $destination
     }
 
     Compress-Archive -Path (Join-Path $stageDir '*') -DestinationPath $archivePath -CompressionLevel Optimal -Force
-    $entries = @(& tar -tf $archivePath)
-    if ($LASTEXITCODE -ne 0 -or $entries.Count -ne $files.Count) {
+    $archive = [IO.Compression.ZipFile]::OpenRead($archivePath)
+    try {
+        $entries = @($archive.Entries | Where-Object { -not $_.FullName.EndsWith('/') } | ForEach-Object { $_.FullName.Replace([char]92, [char]47) })
+    }
+    finally { $archive.Dispose() }
+    if ($entries.Count -ne $files.Count) {
         throw 'The package archive failed its file-count check.'
     }
     foreach ($file in $files) {

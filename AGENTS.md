@@ -13,7 +13,7 @@
 - The GUI may manage inventory records and local backups. MCP must remain read-only for inventory and must not execute SSH, RDP, or other remote sessions.
 - Credential retrieval requires the existing short-lived desktop authorization flow.
 - Keep data beside the executable by default and preserve `-data-dir` behavior for portable deployments.
-- Maintain GUI translations in the shared embedded `web/locales.json` catalog, keeping English, Simplified Chinese and Russian keys and placeholders aligned. Preserve user-authored workspace IDs and descriptions when rendering localized interfaces.
+- Maintain GUI translations in the shared embedded `cmd/infra-ai-manager/web/locales.json` catalog, keeping English, Simplified Chinese and Russian keys and placeholders aligned. Preserve user-authored workspace IDs and descriptions when rendering localized interfaces.
 
 ## Data protection
 
@@ -25,8 +25,8 @@
 ## Verification
 
 - For Go changes, run the affected build-tag tests and matching `go vet` checks.
-- For browser UI JavaScript changes, run `node --check web/app.js` and inspect the resulting GUI when feasible.
-- After feature changes and before pushing, run `build.ps1` to test and build both GUI and MCP executables, then verify both files in `release/`.
+- For browser UI JavaScript changes, run `node --check cmd/infra-ai-manager/web/app.js` and inspect the resulting GUI when feasible.
+- After feature changes and before pushing, run `scripts/build.ps1` to test and build both GUI and MCP executables, then verify both files in `release/`.
 - Run `git diff --check` on changed paths before committing.
 - Review the staged file list and ensure runtime data, binaries, and unrelated files are absent before pushing.
 

@@ -6,8 +6,8 @@ const vm = require("node:vm");
 
 function runtime() {
   const source =
-    "const localeCatalog = " + fs.readFileSync(path.join(__dirname, "../web/locales.json"), "utf8") + ";\n"
-    + fs.readFileSync(path.join(__dirname, "../web/i18n.js"), "utf8");
+    "const localeCatalog = " + fs.readFileSync(path.join(__dirname, "../cmd/infra-ai-manager/web/locales.json"), "utf8") + ";\n"
+    + fs.readFileSync(path.join(__dirname, "../cmd/infra-ai-manager/web/i18n.js"), "utf8");
   const context = vm.createContext({ document: { cookie: "" } });
   vm.runInContext(`${source}\nconst state = { locale: "en" };\nglobalThis.i18nTest = {\n  catalog: localeCatalog,\n  document,\n  normalizeLocale,\n  translateMessage,\n  translateError,\n  localizeValidation,\n  setLocale(locale) { state.locale = locale; },\n};`, context);
   return context.i18nTest;
@@ -36,8 +36,8 @@ test("all supported catalogs have identical keys and placeholders", () => {
 
 test("frontend translation calls and static accessibility labels have catalog entries", () => {
   const { catalog } = runtime();
-  const app = fs.readFileSync(path.join(__dirname, "../web/app.js"), "utf8");
-  const html = fs.readFileSync(path.join(__dirname, "../web/index.html"), "utf8");
+  const app = fs.readFileSync(path.join(__dirname, "../cmd/infra-ai-manager/web/app.js"), "utf8");
+  const html = fs.readFileSync(path.join(__dirname, "../cmd/infra-ai-manager/web/index.html"), "utf8");
   const calls = [...app.matchAll(/(?:translateMessage|htmlMessage)\("((?:[^"\\]|\\.)*)"/g)]
     .map(match => JSON.parse(`"${match[1]}"`));
   const attributes = [...html.matchAll(/data-i18n(?:-[\w-]+)?="([^"]*)"/g)].map(match => match[1]);
@@ -49,7 +49,7 @@ test("application-owned GUI and native error messages have translations", () => 
   const files = ["api.go", "main.go", "models.go", "workspace.go", "workspace_gui.go", "workspace_store.go", "store.go", "restore.go", "webview2_storage.go", "import_store.go", "xlsx.go", "resource_api.go", "resource_details.go", "record_locks.go", "path_picker_windows.go"];
   const internalMessages = new Set(["load embedded web assets: {0}", "expected application/json", "request contains trailing data", "missing archive entry", "{0}"]);
   for (const file of files) {
-    const source = fs.readFileSync(path.join(__dirname, "..", file), "utf8");
+    const source = fs.readFileSync(path.join(__dirname, "../cmd/infra-ai-manager", file), "utf8");
     const patterns = [/(?:errors\.New|fmt\.Errorf)\("((?:[^"\\]|\\.)*)"/g, /writeError\(w, [^,]+, "((?:[^"\\]|\\.)*)"/g];
     for (const pattern of patterns) {
       for (const match of source.matchAll(pattern)) {
@@ -87,9 +87,9 @@ test("validation feedback follows the selected locale", () => {
 });
 
 test("workspace descriptions preserve user text that matches a translation key", async () => {
-  const catalog = fs.readFileSync(path.join(__dirname, "../web/locales.json"), "utf8");
-  const i18n = fs.readFileSync(path.join(__dirname, "../web/i18n.js"), "utf8");
-  const app = fs.readFileSync(path.join(__dirname, "../web/app.js"), "utf8").replace("startApplication();", "");
+  const catalog = fs.readFileSync(path.join(__dirname, "../cmd/infra-ai-manager/web/locales.json"), "utf8");
+  const i18n = fs.readFileSync(path.join(__dirname, "../cmd/infra-ai-manager/web/i18n.js"), "utf8");
+  const app = fs.readFileSync(path.join(__dirname, "../cmd/infra-ai-manager/web/app.js"), "utf8").replace("startApplication();", "");
   const view = { innerHTML: "" };
   const element = { addEventListener() {}, querySelectorAll() { return []; } };
   const workspace = { id: "company", key: "extra:company", description: "服务器", data_dir: "C:\\demo", mcp_name: "infra-ai-manager-company" };
@@ -116,9 +116,9 @@ test("workspace headers retain authored descriptions and clear them when switchi
     Headers,
     fetch: async () => ({ ok: true, json: async () => ({ language: "en", workspace }) }),
   });
-  const catalog = fs.readFileSync(path.join(__dirname, "../web/locales.json"), "utf8");
-  const i18n = fs.readFileSync(path.join(__dirname, "../web/i18n.js"), "utf8");
-  const app = fs.readFileSync(path.join(__dirname, "../web/app.js"), "utf8").replace("startApplication();", "");
+  const catalog = fs.readFileSync(path.join(__dirname, "../cmd/infra-ai-manager/web/locales.json"), "utf8");
+  const i18n = fs.readFileSync(path.join(__dirname, "../cmd/infra-ai-manager/web/i18n.js"), "utf8");
+  const app = fs.readFileSync(path.join(__dirname, "../cmd/infra-ai-manager/web/app.js"), "utf8").replace("startApplication();", "");
   vm.runInContext(`const localeCatalog = ${catalog};\n${i18n}\n${app}`, context);
   await context.refreshSummary();
   assert.equal(element("#workspace-context-name").textContent, "company");
@@ -133,7 +133,7 @@ test("workspace headers retain authored descriptions and clear them when switchi
 });
 
 test("startup reminders load after the configured language", () => {
-  const app = fs.readFileSync(path.join(__dirname, "../web/app.js"), "utf8");
+  const app = fs.readFileSync(path.join(__dirname, "../cmd/infra-ai-manager/web/app.js"), "utf8");
   const startup = app.slice(app.indexOf("async function startApplication()"));
   assert.ok(startup.indexOf("await refreshSummary();") < startup.indexOf("checkWebView2StorageReminder();"));
 });

@@ -17,9 +17,9 @@ function runtime(failSave = false) {
   const notifications = [];
   const requests = [];
   const context = vm.createContext({ document: { querySelector() { return view; }, querySelectorAll() { return []; } }, requests, notifications });
-  const catalog = fs.readFileSync(path.join(__dirname, "../web/locales.json"), "utf8");
-  const i18n = fs.readFileSync(path.join(__dirname, "../web/i18n.js"), "utf8");
-  const app = fs.readFileSync(path.join(__dirname, "../web/app.js"), "utf8").replace("startApplication();", "");
+  const catalog = fs.readFileSync(path.join(__dirname, "../cmd/infra-ai-manager/web/locales.json"), "utf8");
+  const i18n = fs.readFileSync(path.join(__dirname, "../cmd/infra-ai-manager/web/i18n.js"), "utf8");
+  const app = fs.readFileSync(path.join(__dirname, "../cmd/infra-ai-manager/web/app.js"), "utf8").replace("startApplication();", "");
   vm.runInContext(`const localeCatalog = ${catalog};\n${i18n}\n${app}
     request = async (url, options) => { requests.push({url, payload: JSON.parse(options.body)}); ${failSave ? 'throw new Error("save failed");' : ''} };
     notify = message => notifications.push(message);

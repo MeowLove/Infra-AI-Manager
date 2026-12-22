@@ -1,6 +1,6 @@
 # Infra AI Manager
 
-[简体中文](README_CN.md) · [Product blog](https://www.cxthhhhh.com/2026/12/21/infra-ai-manager-v2-0-0.html) · [Downloads](https://github.com/MeowLove/Infra-AI-Manager/releases) · [Release notes](CHANGELOG.md) · [MCP reference](MCP-REFERENCE.md)
+[简体中文](README_CN.md) · [Product blog](https://www.cxthhhhh.com/2026/12/21/infra-ai-manager-v2-0-0.html) · [Downloads](https://github.com/MeowLove/Infra-AI-Manager/releases) · [Release notes](CHANGELOG.md) · [MCP reference](docs/MCP-REFERENCE.md)
 
 **Version documented here: v3.3.0**
 
@@ -14,19 +14,19 @@ The screenshots below show the main desktop views.
 
 ### Server inventory
 
-![Infra AI Manager server inventory](img/Demo-Servers.jpg)
+![Infra AI Manager server inventory](docs/img/Demo-Servers.jpg)
 
 ### Application inventory
 
-![Infra AI Manager application inventory](img/Demo-Application.jpg)
+![Infra AI Manager application inventory](docs/img/Demo-Application.jpg)
 
 ### AI credential authorization
 
-![Infra AI Manager AI authorization](img/Demo-AI-Authorization.jpg)
+![Infra AI Manager AI authorization](docs/img/Demo-AI-Authorization.jpg)
 
 ### Backup and recovery
 
-![Infra AI Manager backup and recovery](img/Demo-Backup-Recovery.jpg)
+![Infra AI Manager backup and recovery](docs/img/Demo-Backup-Recovery.jpg)
 
 ## Installation
 
@@ -49,7 +49,7 @@ This release uses SQLite schema 20. The GUI initializes new databases with this 
 
 ### Interface language
 
-The GUI supports English, Simplified Chinese, and Russian. English is the initial default. The language selector saves `language` to `config.json` beside the executable. All workspaces in that installation share the setting. The next launch reads the configured language. The language selection is independent of WebView2 cookies. Browser labels, accessibility text, validation, application error messages and native startup messages use the shared embedded `web/locales.json` catalog. Startup reminders wait for the configured language to load. User-authored inventory content, workspace IDs and descriptions retain their original text. System diagnostic details retain their source text. Browser-provided controls, including date pickers, follow the runtime localization. MCP and CLI protocol guidance remains in English.
+The GUI supports English, Simplified Chinese, and Russian. English is the initial default. The language selector saves `language` to `config.json` beside the executable. All workspaces in that installation share the setting. The next launch reads the configured language. The language selection is independent of WebView2 cookies. Browser labels, accessibility text, validation, application error messages and native startup messages use the shared embedded `cmd/infra-ai-manager/web/locales.json` catalog. Startup reminders wait for the configured language to load. User-authored inventory content, workspace IDs and descriptions retain their original text. System diagnostic details retain their source text. Browser-provided controls, including date pickers, follow the runtime localization. MCP and CLI protocol guidance remains in English.
 
 ### Workspaces
 
@@ -145,7 +145,7 @@ Merge this entry into `%APPDATA%\Claude\claude_desktop_config.json` and preserve
 }
 ```
 
-Restart the AI client after saving the configuration. Run `.\infra-ai-manager-mcp.exe help` for CLI usage. See the [MCP reference](MCP-REFERENCE.md) for commands, query matching, and returned fields.
+Restart the AI client after saving the configuration. Run `.\infra-ai-manager-mcp.exe help` for CLI usage. See the [MCP reference](docs/MCP-REFERENCE.md) for commands, query matching, and returned fields.
 
 ### Authorize credential access
 
@@ -199,35 +199,48 @@ The `mcp` build serves JSON-RPC over stdio and supports one-shot CLI queries. Ea
 | Workspace description, inventory records, environments, tags, references, edit locks, credential grants, backup/reminder metadata | `<data-dir>/servers.sqlite`, schema 20 | One workspace |
 | SQLite snapshots | `<data-dir>/backups/` | One workspace |
 | WebView2 runtime profile | `<startup-data-dir>/webview2/profile/` | GUI startup directory |
-| English, Chinese and Russian application messages | Embedded `web/locales.json` | Both native and browser GUI |
+| English, Chinese and Russian application messages | Embedded `cmd/infra-ai-manager/web/locales.json` | Both native and browser GUI |
 
 The default entry always resolves to executable-adjacent `data/`. GUI `-data-dir` selects the initial inventory and profile location. Configuration stores IDs and directory references. SQLite stores workspace descriptions and inventory metadata. New workspace initialization is transactional. All existing databases and restore sources must use schema 20. MCP opens schema 20 read-only and snapshots the configured identity and database description at startup.
 
 Schema 20 adds `servers.environment`, `applications.environment` and `applications.backup_location`. `resource_tags` and `resource_references` use foreign keys with cascading deletion for their owning server or application. `record_edit_locks` stores one owner token, GUI session and creation time per locked record. The API derives `writer_active` from this table. SQLite serializes lock ownership changes and inventory writes, so forced takeover prevents stale saves. Lock ownership tokens remain inside the GUI editing protocol.
 
+## Source layout
+
+```text
+cmd/infra-ai-manager/    Go source, Go tests and embedded web/ resources
+scripts/                Build and release scripts
+docs/                   MCP reference and screenshots
+tests/                  Frontend JavaScript tests
+release/                Local build and release outputs
+```
+
+Run the commands below from the repository root. Scripts resolve the repository from their own location. Generated Windows icon resources live in `cmd/infra-ai-manager/`, and both executables are written to root `release/`. Go source keeps the `gui` and `mcp` build tags.
+
 ## Build and package
 
-On Windows, use Go 1.26 or later and PowerShell. Node.js is required for the frontend checks. The build script uses the pinned `go-winres` tool to generate the embedded Windows icon from `web/logo.png`. Go downloads the tool if it is absent from the module cache.
+On Windows, use Go 1.26 or later and PowerShell. Node.js is required for the frontend checks. The build script uses the pinned `go-winres` tool to generate the embedded Windows icon from `cmd/infra-ai-manager/web/logo.png`. Go downloads the tool if it is absent from the module cache.
 
 ```powershell
 go vet -tags gui ./...
 go vet -tags mcp ./...
-node --check web/app.js
-node --check web/i18n.js
+node --check cmd/infra-ai-manager/web/app.js
+node --check cmd/infra-ai-manager/web/i18n.js
 node --test tests/*.test.cjs
-.\build.ps1
+.\scripts\build.ps1
 .\release\infra-ai-manager-mcp.exe version
-.\package-release.ps1
+.\scripts\package-release.ps1
 ```
 
-`build.ps1` runs Go tests for both build tags and writes both executables to `release/`. `package-release.ps1` rebuilds the programs, checks that the MCP version is `v3.3.0`, and creates the ZIP plus its SHA-256 output.
+`scripts/build.ps1` runs Go tests for both build tags and writes both executables to `release/`. `scripts/package-release.ps1` rebuilds the programs, checks that the MCP version is `v3.3.0`, and creates the ZIP plus its SHA-256 output.
 
 Frontend checks verify catalog key and placeholder parity across all supported languages, direct translation calls, static accessibility labels, application-owned GUI error messages, parameter preservation and validation feedback. GUI-tagged Go tests also verify that native messages and embedded browser assets consume the shared catalog.
 
-The script packages only the following files at the archive root:
+The Windows amd64 ZIP contains these files.
 
-- `release/infra-ai-manager.exe` and `release/infra-ai-manager-mcp.exe`
-- `README.md`, `README_CN.md`, `CHANGELOG.md`, `MCP-REFERENCE.md`, and `LICENSE`
+- `infra-ai-manager.exe` and `infra-ai-manager-mcp.exe` at the archive root
+- `README.md`, `README_CN.md`, `CHANGELOG.md` and `LICENSE` at the archive root
+- `docs/MCP-REFERENCE.md` and the four README screenshots under `docs/img/`
 
 The script leaves other files under `release/` out of the ZIP. Check the file list and copy the printed SHA-256 value to the release record before uploading.
 

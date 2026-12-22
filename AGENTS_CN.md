@@ -13,7 +13,7 @@
 - GUI 可以管理台账和本地备份。MCP 必须保持台账只读，不得执行 SSH、RDP 或其他远程会话。
 - 查询凭据必须使用现有的短时桌面授权流程。
 - 默认将数据保存在可执行文件旁，并保持 `-data-dir` 便携化参数行为。
-- GUI 翻译统一维护在嵌入的 `web/locales.json` 词条表中，保持英文、简体中文和俄文的键名与占位符一致。本地化界面渲染时保留用户填写的工作区 ID 和描述原文。
+- GUI 翻译统一维护在嵌入的 `cmd/infra-ai-manager/web/locales.json` 词条表中，保持英文、简体中文和俄文的键名与占位符一致。本地化界面渲染时保留用户填写的工作区 ID 和描述原文。
 
 ## 数据保护
 
@@ -25,8 +25,8 @@
 ## 验证
 
 - Go 改动应运行受影响构建标签的测试和对应 `go vet` 检查。
-- 浏览器界面 JavaScript 改动应运行 `node --check web/app.js`，并在可行时检查实际 GUI。
-- 功能改动后、推送前运行 `build.ps1`，测试并构建 GUI 和 MCP 程序，然后确认 `release/` 中已生成两个可执行文件。
+- 浏览器界面 JavaScript 改动应运行 `node --check cmd/infra-ai-manager/web/app.js`，并在可行时检查实际 GUI。
+- 功能改动后、推送前运行 `scripts/build.ps1`，测试并构建 GUI 和 MCP 程序，然后确认 `release/` 中已生成两个可执行文件。
 - 提交前对改动路径运行 `git diff --check`。
 - 推送前检查暂存文件清单，确保不包含运行数据、程序文件或无关文件。
 

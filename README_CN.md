@@ -1,6 +1,6 @@
 # Infra AI Manager
 
-[English](README.md) · [产品博客](https://www.cxthhhhh.com/2026/12/21/infra-ai-manager-v2-0-0.html) · [下载发布版](https://github.com/MeowLove/Infra-AI-Manager/releases) · [发布说明](CHANGELOG.md) · [MCP 参考](MCP-REFERENCE.md)
+[English](README.md) · [产品博客](https://www.cxthhhhh.com/2026/12/21/infra-ai-manager-v2-0-0.html) · [下载发布版](https://github.com/MeowLove/Infra-AI-Manager/releases) · [发布说明](CHANGELOG.md) · [MCP 参考](docs/MCP-REFERENCE.md)
 
 **本文档对应程序版本为 v3.3.0**
 
@@ -14,19 +14,19 @@ Infra AI Manager 是服务器、应用和连接方式的本地台账。使用 Wi
 
 ### 服务器台账
 
-![Infra AI Manager 服务器台账](img/Demo-Servers.jpg)
+![Infra AI Manager 服务器台账](docs/img/Demo-Servers.jpg)
 
 ### 应用台账
 
-![Infra AI Manager 应用台账](img/Demo-Application.jpg)
+![Infra AI Manager 应用台账](docs/img/Demo-Application.jpg)
 
 ### AI 凭据授权
 
-![Infra AI Manager AI 授权](img/Demo-AI-Authorization.jpg)
+![Infra AI Manager AI 授权](docs/img/Demo-AI-Authorization.jpg)
 
 ### 备份与恢复
 
-![Infra AI Manager 备份与恢复](img/Demo-Backup-Recovery.jpg)
+![Infra AI Manager 备份与恢复](docs/img/Demo-Backup-Recovery.jpg)
 
 ## 安装
 
@@ -49,7 +49,7 @@ Infra AI Manager 是服务器、应用和连接方式的本地台账。使用 Wi
 
 ### 界面语言
 
-GUI 支持英文、简体中文和俄文，首次默认使用英文。顶部语言选择器将 `language` 保存到 EXE 旁的 `config.json`。同一安装目录下的所有工作区共享该设置，下次启动时读取。语言选择独立于 WebView2 Cookie。浏览器标签、无障碍文本、表单校验、程序错误提示和原生启动提示共用嵌入的 `web/locales.json` 词条表。启动提醒会等待配置语言加载。用户填写的台账内容、工作区 ID 和描述保留原文，系统诊断详情保留来源文本。日期选择器等浏览器自带控件跟随运行时本地化设置。MCP 和 CLI 协议指引使用英文。
+GUI 支持英文、简体中文和俄文，首次默认使用英文。顶部语言选择器将 `language` 保存到 EXE 旁的 `config.json`。同一安装目录下的所有工作区共享该设置，下次启动时读取。语言选择独立于 WebView2 Cookie。浏览器标签、无障碍文本、表单校验、程序错误提示和原生启动提示共用嵌入的 `cmd/infra-ai-manager/web/locales.json` 词条表。启动提醒会等待配置语言加载。用户填写的台账内容、工作区 ID 和描述保留原文，系统诊断详情保留来源文本。日期选择器等浏览器自带控件跟随运行时本地化设置。MCP 和 CLI 协议指引使用英文。
 
 ### 工作区
 
@@ -145,7 +145,7 @@ args = []
 }
 ```
 
-保存配置后，重启 AI 客户端。运行 `.\infra-ai-manager-mcp.exe help` 查看 CLI 用法。命令、查询匹配方式和返回字段见 [MCP 参考](MCP-REFERENCE.md)。
+保存配置后，重启 AI 客户端。运行 `.\infra-ai-manager-mcp.exe help` 查看 CLI 用法。命令、查询匹配方式和返回字段见 [MCP 参考](docs/MCP-REFERENCE.md)。
 
 ### 授权读取凭据
 
@@ -199,35 +199,48 @@ args = []
 | 工作区描述、台账记录、环境、标签、资料引用、编辑锁、凭据授权、备份/提醒元数据 | `<data-dir>/servers.sqlite`，结构版本 20 | 一个工作区 |
 | SQLite 快照 | `<data-dir>/backups/` | 一个工作区 |
 | WebView2 运行 profile | `<startup-data-dir>/webview2/profile/` | GUI 启动目录 |
-| 英文、中文和俄文程序提示 | 嵌入的 `web/locales.json` | 原生与浏览器 GUI 共用 |
+| 英文、中文和俄文程序提示 | 嵌入的 `cmd/infra-ai-manager/web/locales.json` | 原生与浏览器 GUI 共用 |
 
 默认入口始终为 EXE 旁的 `data/`。GUI 的 `-data-dir` 选择启动台账和 profile 位置。配置保存 ID 及目录引用，SQLite 保存工作区描述和台账元数据。新工作区通过事务初始化。已有数据库及恢复来源均须采用 schema 20。MCP 以只读方式打开 schema 20，并在启动时读取配置身份及数据库描述。
 
 Schema 20 增加 `servers.environment`、`applications.environment` 和 `applications.backup_location`。`resource_tags` 和 `resource_references` 通过外键关联服务器或应用，并随所属条目级联删除。`record_edit_locks` 为每个锁定条目保存持有者令牌、GUI 会话和创建时间。API 根据该表计算 `writer_active`。SQLite 串行处理锁归属变更和台账写入，使强制接管能够阻止旧窗口保存。锁归属令牌仅在 GUI 编辑协议中使用。
 
+## 源码目录
+
+```text
+cmd/infra-ai-manager/    Go 源码、Go 测试与嵌入的 web/ 资源
+scripts/                构建与发布脚本
+docs/                   MCP 参考文档与截图
+tests/                  前端 JavaScript 测试
+release/                本地构建与发布产物
+```
+
+从仓库根目录执行构建命令。脚本通过自身位置解析仓库路径，生成的 Windows 图标资源位于 `cmd/infra-ai-manager/`，两个可执行文件输出到根目录 `release/`。Go 源码继续使用 `gui` 和 `mcp` 构建标签。
+
 ## 构建与打包
 
-Windows 构建需要 Go 1.26 或更新版本和 PowerShell。前端检查需要 Node.js。构建脚本使用固定版本的 `go-winres` 工具，从 `web/logo.png` 生成嵌入 EXE 的 Windows 图标。如果模块缓存中没有该工具，Go 会下载它。
+Windows 构建需要 Go 1.26 或更新版本和 PowerShell。前端检查需要 Node.js。构建脚本使用固定版本的 `go-winres` 工具，从 `cmd/infra-ai-manager/web/logo.png` 生成嵌入 EXE 的 Windows 图标。如果模块缓存中没有该工具，Go 会下载它。
 
 ```powershell
 go vet -tags gui ./...
 go vet -tags mcp ./...
-node --check web/app.js
-node --check web/i18n.js
+node --check cmd/infra-ai-manager/web/app.js
+node --check cmd/infra-ai-manager/web/i18n.js
 node --test tests/*.test.cjs
-.\build.ps1
+.\scripts\build.ps1
 .\release\infra-ai-manager-mcp.exe version
-.\package-release.ps1
+.\scripts\package-release.ps1
 ```
 
-`build.ps1` 会运行 GUI 和 MCP 构建标签的 Go 测试，并将两个程序生成到 `release/`。`package-release.ps1` 会重新编译程序，检查 MCP 版本是否为 `v3.3.0`，然后生成 ZIP 并输出 SHA-256 校验值。
+`scripts/build.ps1` 会运行 GUI 和 MCP 构建标签的 Go 测试，并将两个程序生成到 `release/`。`scripts/package-release.ps1` 会重新编译程序，检查 MCP 版本是否为 `v3.3.0`，然后生成 ZIP 并输出 SHA-256 校验值。
 
 前端检查覆盖全部支持语言的词条键名与占位符一致性、直接翻译调用、静态无障碍标签、程序自身的 GUI 错误消息、参数原文保留和表单校验提示。GUI 构建标签的 Go 测试还会验证原生提示与嵌入的浏览器资源共用词条表。
 
-脚本会将以下文件放在 Windows amd64 发布 ZIP 根目录：
+Windows amd64 发布 ZIP 包含以下文件。
 
-- `release/infra-ai-manager.exe` 和 `release/infra-ai-manager-mcp.exe`
-- `README.md`、`README_CN.md`、`CHANGELOG.md`、`MCP-REFERENCE.md` 和 `LICENSE`
+- 根目录中的 `infra-ai-manager.exe` 和 `infra-ai-manager-mcp.exe`
+- 根目录中的 `README.md`、`README_CN.md`、`CHANGELOG.md` 和 `LICENSE`
+- `docs/MCP-REFERENCE.md` 及 `docs/img/` 下的四张 README 截图
 
 脚本不会将 `release/` 中的其他文件放入 ZIP。上传前检查 ZIP 文件清单，并将脚本输出的 SHA-256 校验值写入发布记录。
 

@@ -5,9 +5,9 @@ const test = require("node:test");
 const vm = require("node:vm");
 
 const source =
-  "const localeCatalog = " + fs.readFileSync(path.join(__dirname, "../web/locales.json"), "utf8") + ";\n"
-  + fs.readFileSync(path.join(__dirname, "../web/i18n.js"), "utf8")
-  + "\n" + fs.readFileSync(path.join(__dirname, "../web/app.js"), "utf8")
+  "const localeCatalog = " + fs.readFileSync(path.join(__dirname, "../cmd/infra-ai-manager/web/locales.json"), "utf8") + ";\n"
+  + fs.readFileSync(path.join(__dirname, "../cmd/infra-ai-manager/web/i18n.js"), "utf8")
+  + "\n" + fs.readFileSync(path.join(__dirname, "../cmd/infra-ai-manager/web/app.js"), "utf8")
   .replace('startApplication();', "")
   .replace('locale: "en",', 'locale: "zh-Hans",')
   .replace("checkWebView2StorageReminder();", "");
