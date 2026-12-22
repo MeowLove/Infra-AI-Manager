@@ -18,9 +18,11 @@ import (
 
 type workspaceRecord struct {
 	workspaceIdentity
-	Key       string `json:"key"`
-	DataDir   string `json:"data_dir"`
-	IsDefault bool   `json:"is_default"`
+	Key                 string `json:"key"`
+	DataDir             string `json:"data_dir"`
+	IsDefault           bool   `json:"is_default"`
+	NeedsInitialization bool   `json:"needs_initialization,omitempty"`
+	Error               string `json:"error,omitempty"`
 }
 
 func configRevision(config applicationConfig) string {
@@ -30,11 +32,7 @@ func configRevision(config applicationConfig) string {
 }
 
 func (a *appServer) workspaceRecords(config applicationConfig) ([]workspaceRecord, error) {
-	defaultConfig := config
-	if !a.dataDirOverride {
-		defaultConfig.Workspaces = nil
-	}
-	identity, err := workspaceIdentityFor(defaultConfig, a.defaultDataDir)
+	identity, err := workspaceIdentityFor(config, a.defaultDataDir, a.defaultDataDir)
 	if err != nil {
 		return nil, err
 	}
@@ -45,16 +43,34 @@ func (a *appServer) workspaceRecords(config applicationConfig) ([]workspaceRecor
 			return nil, err
 		}
 		if strings.EqualFold(directory, a.defaultDataDir) {
-			if a.dataDirOverride {
-				continue
-			}
 			return nil, errors.New("The default workspace directory cannot be registered again")
 		}
-		identity, err := workspaceIdentityFor(config, directory)
+		identity, err := workspaceIdentityFor(config, a.defaultDataDir, directory)
 		if err != nil {
 			return nil, err
 		}
 		workspaces = append(workspaces, workspaceRecord{workspaceIdentity: identity, Key: "extra:" + entry.ID, DataDir: directory})
+	}
+	for index := range workspaces {
+		workspace := &workspaces[index]
+		store, err := openReadOnlyStore(workspace.DataDir, true)
+		if err != nil {
+			if workspace.IsDefault && errors.Is(err, os.ErrNotExist) {
+				workspace.NeedsInitialization = true
+				continue
+			}
+			workspace.Error = err.Error()
+			continue
+		}
+		var version int
+		err = store.DB.QueryRow("PRAGMA user_version").Scan(&version)
+		if err == nil && version == schemaVersion {
+			workspace.Description, err = store.WorkspaceDescription(context.Background())
+		}
+		store.DB.Close()
+		if err != nil {
+			workspace.Error = err.Error()
+		}
 	}
 	return workspaces, nil
 }
@@ -68,22 +84,36 @@ func (a *appServer) currentWorkspace() (workspaceRecord, error) {
 	if err != nil {
 		return workspaceRecord{}, err
 	}
-	workspaces, err := a.workspaceRecords(config)
+	identity, err := workspaceIdentityFor(config, a.defaultDataDir, activeDirectory)
 	if err != nil {
 		return workspaceRecord{}, err
 	}
-	for _, workspace := range workspaces {
-		if strings.EqualFold(workspace.DataDir, activeDirectory) {
-			return workspace, nil
+	identity.Description, err = a.store.WorkspaceDescription(context.Background())
+	if err != nil {
+		return workspaceRecord{}, err
+	}
+	current := workspaceRecord{workspaceIdentity: identity, Key: "unregistered", DataDir: activeDirectory}
+	if strings.EqualFold(activeDirectory, a.defaultDataDir) {
+		current.Key, current.IsDefault = "default", true
+		return current, nil
+	}
+	for _, entry := range config.Workspaces {
+		directory, err := canonicalWorkspaceDir(entry.DataDir)
+		if err != nil {
+			return workspaceRecord{}, err
+		}
+		if strings.EqualFold(directory, activeDirectory) {
+			current.Key = "extra:" + entry.ID
+			break
 		}
 	}
-	return workspaceRecord{
-		workspaceIdentity: workspaceIdentity{Name: "Unregistered workspace", Description: "This registration changed in another window. Switch to a registered workspace."},
-		Key:               "unregistered", DataDir: a.store.DataDir,
-	}, nil
+	return current, nil
 }
 
 func workspaceCodexConfig(workspace workspaceRecord, executable string) string {
+	if workspace.MCPName == "" {
+		return ""
+	}
 	command, _ := json.Marshal(filepath.Join(filepath.Dir(executable), "infra-ai-manager-mcp.exe"))
 	directory, _ := json.Marshal(workspace.DataDir)
 	return fmt.Sprintf("# Infra AI Manager Workspace description: %s\n[mcp_servers.%s]\ncommand = %s\nargs = [\"-data-dir\", %s]\n", workspace.Description, workspace.MCPName, command, directory)
@@ -93,14 +123,23 @@ func (a *appServer) handleSettings(w http.ResponseWriter, r *http.Request) {
 	config, err := readApplicationConfig(a.configPath)
 	if r.Method == http.MethodPut {
 		var input struct {
-			Language string `json:"language"`
+			Language *string           `json:"language"`
+			Views    map[string]string `json:"views"`
 		}
 		if err := decodeJSON(r, &input); err != nil {
 			writeError(w, http.StatusBadRequest, "Invalid settings")
 			return
 		}
 		config, err = updateApplicationConfig(a.configPath, func(config *applicationConfig) error {
-			config.Language = input.Language
+			if input.Language != nil {
+				config.Language = *input.Language
+			}
+			if config.Views == nil {
+				config.Views = make(map[string]string)
+			}
+			for section, mode := range input.Views {
+				config.Views[section] = mode
+			}
 			return nil
 		})
 	}
@@ -111,7 +150,7 @@ func (a *appServer) handleSettings(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPut {
 		a.updateWorkspaceTitle()
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"language": config.Language})
+	writeJSON(w, http.StatusOK, map[string]any{"language": config.Language, "views": config.Views})
 }
 
 func (a *appServer) handleWorkspaces(w http.ResponseWriter, r *http.Request) {
@@ -137,7 +176,7 @@ func (a *appServer) handleWorkspaces(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"current": current, "workspaces": workspaces, "codex_config": workspaceCodexConfig(current, executable),
-		"config_path": a.configPath, "config_revision": configRevision(config), "data_dir_override": a.dataDirOverride,
+		"config_path": a.configPath, "config_revision": configRevision(config), "startup_selection": a.dataDirOverride,
 	})
 }
 
@@ -146,7 +185,7 @@ func prepareWorkspaceStore(directory string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	check, err := OpenReadOnlyStore(directory)
+	check, err := openReadOnlyStore(directory, true)
 	if err != nil {
 		return nil, err
 	}
@@ -163,6 +202,15 @@ func prepareWorkspaceStore(directory string) (*Store, error) {
 		return nil, err
 	}
 	return store, nil
+}
+
+func (a *appServer) prepareRegisteredWorkspace(directory string) (*Store, error) {
+	if strings.EqualFold(directory, a.defaultDataDir) {
+		if _, err := os.Stat(filepath.Join(directory, "servers.sqlite")); errors.Is(err, os.ErrNotExist) {
+			return createWorkspaceStore(directory)
+		}
+	}
+	return prepareWorkspaceStore(directory)
 }
 
 // The caller holds runtimeMu exclusively, so in-flight inventory requests finish first.
@@ -214,7 +262,7 @@ func (a *appServer) handleSwitchWorkspace(w http.ResponseWriter, r *http.Request
 			continue
 		}
 		if !strings.EqualFold(workspace.DataDir, a.store.DataDir) {
-			store, err := prepareWorkspaceStore(workspace.DataDir)
+			store, err := a.prepareRegisteredWorkspace(workspace.DataDir)
 			if err != nil {
 				writeError(w, http.StatusBadRequest, err.Error())
 				return
@@ -227,6 +275,22 @@ func (a *appServer) handleSwitchWorkspace(w http.ResponseWriter, r *http.Request
 	writeError(w, http.StatusNotFound, "Workspace not found")
 }
 
+func (a *appServer) handleWorkspaceDescription(w http.ResponseWriter, r *http.Request) {
+	var input struct {
+		Description string  `json:"description"`
+		Expected    *string `json:"expected_description"`
+	}
+	if err := decodeJSON(r, &input); err != nil || input.Expected == nil {
+		writeError(w, http.StatusBadRequest, "Invalid workspace description")
+		return
+	}
+	if err := a.store.SaveWorkspaceDescription(r.Context(), input.Description, *input.Expected); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (a *appServer) handleSaveWorkspace(w http.ResponseWriter, r *http.Request) {
 	var input workspaceConfig
 	if r.Method != http.MethodDelete {
@@ -237,9 +301,13 @@ func (a *appServer) handleSaveWorkspace(w http.ResponseWriter, r *http.Request) 
 	}
 	key := r.PathValue("key")
 	var replacement *Store
+	var targetStore *Store
 	defer func() {
 		if replacement != nil {
 			replacement.DB.Close()
+		}
+		if targetStore != nil {
+			targetStore.DB.Close()
 		}
 	}()
 	_, err := updateApplicationConfig(a.configPath, func(config *applicationConfig) error {
@@ -250,20 +318,7 @@ func (a *appServer) handleSaveWorkspace(w http.ResponseWriter, r *http.Request) 
 			if r.Method == http.MethodDelete || input.DataDir != "" {
 				return errors.New("The default workspace directory is fixed")
 			}
-			if a.dataDirOverride {
-				for index, workspace := range config.Workspaces {
-					directory, err := canonicalWorkspaceDir(workspace.DataDir)
-					if err != nil {
-						return err
-					}
-					if strings.EqualFold(directory, a.defaultDataDir) {
-						config.Workspaces[index].ID = input.ID
-						config.Workspaces[index].Description = input.Description
-						return validateApplicationConfig(*config)
-					}
-				}
-			}
-			config.DefaultWorkspaceID, config.DefaultWorkspaceDescription = input.ID, input.Description
+			config.DefaultWorkspaceID = input.ID
 			return validateApplicationConfig(*config)
 		}
 		previousDirectory := ""
@@ -290,36 +345,39 @@ func (a *appServer) handleSaveWorkspace(w http.ResponseWriter, r *http.Request) 
 		if err := validateApplicationConfig(*config); err != nil {
 			return err
 		}
+		target := a.defaultDataDir
 		if r.Method != http.MethodDelete {
 			directory, err := canonicalWorkspaceDir(input.DataDir)
 			if err != nil {
 				return err
 			}
-			if strings.EqualFold(directory, a.defaultDataDir) {
+			target = directory
+			if strings.EqualFold(target, a.defaultDataDir) {
 				return errors.New("The default workspace directory cannot be registered again")
 			}
-		}
-		if _, err := a.workspaceRecords(*config); err != nil {
-			return err
-		}
-		target := input.DataDir
-		if r.Method == http.MethodDelete {
-			target = a.defaultDataDir
-		}
-		if r.Method != http.MethodDelete {
-			check, err := OpenReadOnlyStore(target)
+			// Initialization is explicit. Registration only opens an existing inventory.
+			if r.URL.Path == "/api/workspaces/create" {
+				targetStore, err = createWorkspaceStore(target)
+			} else {
+				targetStore, err = prepareWorkspaceStore(target)
+			}
 			if err != nil {
 				return err
 			}
-			check.DB.Close()
 		}
 		previous, err := canonicalWorkspaceDir(previousDirectory)
 		if err != nil {
 			return err
 		}
 		if previousDirectory != "" && strings.EqualFold(previous, a.store.DataDir) && !strings.EqualFold(target, a.store.DataDir) {
-			replacement, err = prepareWorkspaceStore(target)
-			return err
+			if targetStore != nil {
+				replacement, targetStore = targetStore, nil
+			} else {
+				replacement, err = a.prepareRegisteredWorkspace(target)
+				if err != nil {
+					return err
+				}
+			}
 		}
 		return nil
 	})
@@ -334,4 +392,26 @@ func (a *appServer) handleSaveWorkspace(w http.ResponseWriter, r *http.Request) 
 		a.updateWorkspaceTitle()
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func createWorkspaceStore(directory string) (*Store, error) {
+	entries, err := os.ReadDir(directory)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	if len(entries) != 0 {
+		return nil, errors.New("Choose an empty or new directory to create a workspace")
+	}
+	if err := os.MkdirAll(directory, 0700); err != nil {
+		return nil, err
+	}
+	// Exclusive reservation prevents concurrent creators from opening the same database.
+	reservation, err := os.OpenFile(filepath.Join(directory, "servers.sqlite"), os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
+	if err != nil {
+		return nil, err
+	}
+	if err := reservation.Close(); err != nil {
+		return nil, err
+	}
+	return OpenStore(directory)
 }

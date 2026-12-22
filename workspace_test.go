@@ -35,15 +35,25 @@ func workspaceTestRequest(t *testing.T, app *appServer, method, path string, val
 
 func testWorkspaceApplication(t *testing.T) (*appServer, string, string) {
 	t.Helper()
-	store, first := openTestStore(t)
-	_, second := openTestStore(t)
+	first := filepath.Join(t.TempDir(), "data")
+	store, err := OpenStore(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondStore, second := openTestStore(t)
+	if err := store.SaveWorkspaceDescription(context.Background(), "Private test infrastructure", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := secondStore.SaveWorkspaceDescription(context.Background(), "Company test infrastructure", ""); err != nil {
+		t.Fatal(err)
+	}
 	first, _ = canonicalWorkspaceDir(first)
 	second, _ = canonicalWorkspaceDir(second)
+	store.DataDir = first
 	app := newAppHandler(store).(*appServer)
-	app.configPath = filepath.Join(t.TempDir(), "config.json")
-	_, err := updateApplicationConfig(app.configPath, func(config *applicationConfig) error {
-		config.DefaultWorkspaceDescription = "Private test infrastructure"
-		config.Workspaces = []workspaceConfig{{ID: "company", Description: "Company test infrastructure", DataDir: second}}
+	app.configPath = filepath.Join(filepath.Dir(first), "config.json")
+	_, err = updateApplicationConfig(app.configPath, func(config *applicationConfig) error {
+		config.Workspaces = []workspaceConfig{{ID: "company", DataDir: second}}
 		return nil
 	})
 	if err != nil {
@@ -65,7 +75,7 @@ func TestConfigurationDefaultsAndConcurrentUpdates(t *testing.T) {
 		go func() {
 			defer group.Done()
 			_, err := updateApplicationConfig(path, func(config *applicationConfig) error {
-				config.DefaultWorkspaceDescription += "x"
+				config.DefaultWorkspaceID += "x"
 				return nil
 			})
 			if err != nil {
@@ -75,7 +85,7 @@ func TestConfigurationDefaultsAndConcurrentUpdates(t *testing.T) {
 	}
 	group.Wait()
 	config, err = readApplicationConfig(path)
-	if err != nil || config.DefaultWorkspaceDescription != "xxxxxxxx" {
+	if err != nil || config.DefaultWorkspaceID != "xxxxxxxx" {
 		t.Fatal("concurrent config updates were lost", err)
 	}
 	data, err := os.ReadFile(path)
@@ -168,7 +178,7 @@ func TestSameWindowWorkspaceSwitchAndMCPIsolation(t *testing.T) {
 		var version int
 		err = store.DB.QueryRow("PRAGMA user_version").Scan(&version)
 		store.DB.Close()
-		if err != nil || version != 18 {
+		if err != nil || version != 19 {
 			t.Fatal("schema changed")
 		}
 	}
@@ -192,7 +202,7 @@ func TestWorkspaceCRUDValidationAndFailureRecovery(t *testing.T) {
 			t.Fatalf("invalid workspace accepted: %s", input.ID)
 		}
 	}
-	response := workspaceTestRequest(t, app, http.MethodPut, "/api/workspaces/default", workspaceConfig{ID: "home", Description: "Private infrastructure"}, "")
+	response := workspaceTestRequest(t, app, http.MethodPut, "/api/workspaces/default", workspaceConfig{ID: "home"}, "")
 	if response.Code != http.StatusNoContent {
 		t.Fatal(response.Body.String())
 	}
@@ -211,7 +221,7 @@ func TestWorkspaceCRUDValidationAndFailureRecovery(t *testing.T) {
 	}
 	_, third := openTestStore(t)
 	third, _ = canonicalWorkspaceDir(third)
-	response = workspaceTestRequest(t, app, http.MethodPut, "/api/workspaces/extra:company", workspaceConfig{ID: "company-new", Description: "Changed description", DataDir: third}, "")
+	response = workspaceTestRequest(t, app, http.MethodPut, "/api/workspaces/extra:company", workspaceConfig{ID: "company-new", DataDir: third}, "")
 	if response.Code != http.StatusNoContent || app.store.DataDir != third {
 		t.Fatal("active directory edit did not switch safely", response.Body.String())
 	}
@@ -265,28 +275,132 @@ func TestWorkspaceSwitchWaitsForRequestsAndRejectsStaleConfig(t *testing.T) {
 	}
 }
 
-func TestGUIOverrideUsesRegisteredWorkspaceIdentity(t *testing.T) {
-	app, _, second := testWorkspaceApplication(t)
-	app.defaultDataDir = second
+func TestGUIStartupSelectionPreservesDefaultWorkspace(t *testing.T) {
+	app, first, second := testWorkspaceApplication(t)
 	app.dataDirOverride = true
+	response := workspaceTestRequest(t, app, http.MethodPost, "/api/workspaces/switch", map[string]string{"key": "extra:company"}, "")
+	if response.Code != http.StatusNoContent {
+		t.Fatal(response.Body.String())
+	}
 	config, err := readApplicationConfig(app.configPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	records, err := app.workspaceRecords(config)
-	if err != nil || len(records) != 1 || records[0].ID != "company" || !records[0].IsDefault {
-		t.Fatal("registered startup directory was duplicated or lost its identity", err)
+	if err != nil || len(records) != 2 || records[0].DataDir != first || !records[0].IsDefault || records[1].DataDir != second {
+		t.Fatal("startup selection replaced fixed default", err)
 	}
-	response := workspaceTestRequest(t, app, http.MethodPut, "/api/workspaces/default", workspaceConfig{ID: "company-new", Description: "Updated company description"}, "")
+	current, err := app.currentWorkspace()
+	if err != nil || current.ID != "company" || current.IsDefault {
+		t.Fatal("wrong startup identity", err)
+	}
+	identity, err := workspaceIdentityFor(config, first, filepath.Join(t.TempDir(), "unregistered"))
+	if err != nil || identity.MCPName != "" {
+		t.Fatal("unregistered directory has a binding", err)
+	}
+}
+
+func TestCreateRegisterAndDescriptionSettings(t *testing.T) {
+	app, first, _ := testWorkspaceApplication(t)
+	directory := filepath.Join(t.TempDir(), "new-workspace")
+	input := workspaceConfig{ID: "new", DataDir: directory}
+	response := workspaceTestRequest(t, app, http.MethodPost, "/api/workspaces/create", input, "")
+	if response.Code != http.StatusNoContent || app.store.DataDir != first {
+		t.Fatalf("create status=%d current=%s expected=%s error=%s", response.Code, app.store.DataDir, first, response.Body.String())
+	}
+	response = workspaceTestRequest(t, app, http.MethodPost, "/api/workspaces/create", input, "")
+	if response.Code != http.StatusBadRequest {
+		t.Fatal("duplicate creation succeeded")
+	}
+	response = workspaceTestRequest(t, app, http.MethodPost, "/api/workspaces/switch", map[string]string{"key": "extra:new"}, "")
 	if response.Code != http.StatusNoContent {
 		t.Fatal(response.Body.String())
 	}
-	config, err = readApplicationConfig(app.configPath)
-	if err != nil || config.DefaultWorkspaceID != "" || config.Workspaces[0].ID != "company-new" || config.Workspaces[0].Description != "Updated company description" {
-		t.Fatal("startup override updated the wrong identity", err)
+	response = workspaceTestRequest(t, app, http.MethodPut, "/api/workspace/description", map[string]string{"description": "服务器", "expected_description": ""}, "")
+	if response.Code != http.StatusNoContent {
+		t.Fatal(response.Body.String())
 	}
-	identity, err := workspaceIdentityFor(config, second)
-	if err != nil || identity.MCPName != "infra-ai-manager-company-new" {
-		t.Fatal("GUI and MCP identities differ for registered startup override", err)
+	response = workspaceTestRequest(t, app, http.MethodPut, "/api/workspace/description", map[string]string{"description": "stale", "expected_description": ""}, "")
+	if response.Code != http.StatusBadRequest {
+		t.Fatal("stale description accepted")
+	}
+	for _, payload := range []any{
+		map[string]any{"views": map[string]string{"servers": "cards"}},
+		map[string]string{"language": "ru"},
+		map[string]any{"views": map[string]string{"applications": "cards", "ai_authorization": "list"}},
+	} {
+		response = workspaceTestRequest(t, app, http.MethodPut, "/api/settings", payload, "")
+		if response.Code != http.StatusOK {
+			t.Fatal(response.Body.String())
+		}
+	}
+	config, err := readApplicationConfig(app.configPath)
+	if err != nil || config.Language != "ru" || config.Views["servers"] != "cards" || config.Views["ai_authorization"] != "list" {
+		t.Fatal("independent settings were overwritten", err)
+	}
+	response = workspaceTestRequest(t, app, http.MethodPut, "/api/settings", map[string]any{"views": map[string]string{"servers": "invalid"}}, "")
+	if response.Code != http.StatusBadRequest {
+		t.Fatal("invalid view mode accepted")
+	}
+	data, err := os.ReadFile(app.configPath)
+	if err != nil || strings.Contains(string(data), "description") {
+		t.Fatal("description persisted outside database", err)
+	}
+	current, err := app.currentWorkspace()
+	if err != nil || current.Description != "服务器" || current.ID != "new" {
+		t.Fatal("wrong persisted workspace metadata", err)
+	}
+	populated := t.TempDir()
+	marker := filepath.Join(populated, "preserved.txt")
+	if err := os.WriteFile(marker, []byte("preserve"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	response = workspaceTestRequest(t, app, http.MethodPost, "/api/workspaces/create", workspaceConfig{ID: "nonempty", DataDir: populated}, "")
+	if response.Code != http.StatusBadRequest {
+		t.Fatal("nonempty directory accepted for creation")
+	}
+	if data, err := os.ReadFile(marker); err != nil || string(data) != "preserve" {
+		t.Fatal("creation changed existing file", err)
+	}
+}
+
+func TestTemporaryStartupCanInitializeFixedDefault(t *testing.T) {
+	app, _, _ := testWorkspaceApplication(t)
+	app.defaultDataDir = filepath.Join(t.TempDir(), "fixed-default")
+	current, err := app.currentWorkspace()
+	if err != nil || current.Key != "unregistered" || workspaceCodexConfig(current, "test.exe") != "" {
+		t.Fatal("temporary workspace incorrectly registered", err)
+	}
+	response := workspaceTestRequest(t, app, http.MethodPost, "/api/workspaces/switch", map[string]string{"key": "default"}, "")
+	if response.Code != http.StatusNoContent || app.store.DataDir != app.defaultDataDir {
+		t.Fatal("failed to initialize implicit default", response.Body.String())
+	}
+}
+
+func TestConcurrentWorkspaceCreation(t *testing.T) {
+	directory := filepath.Join(t.TempDir(), "create")
+	var group sync.WaitGroup
+	results := make(chan bool, 4)
+	for index := 0; index < 4; index++ {
+		group.Add(1)
+		go func() {
+			defer group.Done()
+			store, err := createWorkspaceStore(directory)
+			results <- err == nil
+			if store != nil {
+				store.DB.Close()
+			}
+		}()
+	}
+	group.Wait()
+	close(results)
+	count := 0
+	for success := range results {
+		if success {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Fatal("concurrent creation did not produce exactly one workspace")
 	}
 }

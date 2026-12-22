@@ -1,5 +1,23 @@
 # Release notes · 发布说明
 
+## v3.1.0
+
+### English
+
+- **Workspace persistence.** SQLite schema 19 adds a singleton workspace description. IDs and directory registrations stay in executable-adjacent configuration. GUI migration from schema 18 creates a verified backup and uses a transaction. MCP requires schema 19 and remains read-only.
+- **Workspace lifecycle.** The default entry stays at executable-adjacent `data/`. GUI `-data-dir` selects the initial workspace. Unregistered directories can be registered with an ID. Separate actions register existing inventories or create new ones in empty/new directories. Editors start collapsed.
+- **Display preferences.** Servers, applications and AI authorization support independent list/card modes saved in `config.json`. Switching authorization views preserves selection and search.
+- **Authorization presentation.** Active grants show scope counts, expiry, countdown, expandable resource details, copy and revoke controls. Server names use the English field in every GUI language.
+- **Documentation and localization.** Updated architecture, schema migration, creation, startup selection, backup/restore and configuration guidance. Added English, Simplified Chinese and Russian translations and regression checks.
+
+### 简体中文
+
+- **工作区持久化。** SQLite schema 19 增加单行工作区描述。ID 和目录登记继续保存在 EXE 旁的配置文件。GUI 从 schema 18 升级前创建校验通过的备份，并在事务中迁移。MCP 使用 schema 19，保持只读。
+- **工作区生命周期。** 默认入口固定在 EXE 旁的 `data/`。GUI `-data-dir` 选择启动时打开的工作区。未登记目录可设置 ID 后登记。分别支持登记已有台账及在空目录或新目录创建台账。编辑区默认折叠。
+- **展示偏好。** 服务器、应用和 AI 授权分别支持列表/卡片展示，并保存到 `config.json`。切换授权展示保留勾选和搜索。
+- **授权展示。** 有效授权显示范围数量、到期时间、倒计时、可展开资源明细及复制、撤销操作。所有 GUI 语言均使用服务器英文名字段。
+- **文档和本地化。** 同步架构、数据库迁移、创建工作区、启动选择、备份恢复及配置说明，补充英文、简体中文、俄文词条和回归检查。
+
 ## v3.0.0
 
 ### English

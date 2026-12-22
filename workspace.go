@@ -11,16 +11,15 @@ import (
 )
 
 type workspaceConfig struct {
-	ID          string `json:"id"`
-	Description string `json:"description"`
-	DataDir     string `json:"data_dir"`
+	ID      string `json:"id"`
+	DataDir string `json:"data_dir"`
 }
 
 type applicationConfig struct {
-	Language                    string            `json:"language"`
-	DefaultWorkspaceID          string            `json:"default_workspace_id"`
-	DefaultWorkspaceDescription string            `json:"default_workspace_description"`
-	Workspaces                  []workspaceConfig `json:"workspaces"`
+	Language           string            `json:"language"`
+	DefaultWorkspaceID string            `json:"default_workspace_id"`
+	Workspaces         []workspaceConfig `json:"workspaces"`
+	Views              map[string]string `json:"views"`
 }
 
 type workspaceIdentity struct {
@@ -53,7 +52,9 @@ func canonicalWorkspaceDir(directory string) (string, error) {
 }
 
 func readApplicationConfig(path string) (applicationConfig, error) {
-	config := applicationConfig{Language: "en", Workspaces: []workspaceConfig{}}
+	config := applicationConfig{Language: "en", Workspaces: []workspaceConfig{}, Views: map[string]string{
+		"servers": "list", "applications": "list", "ai_authorization": "cards",
+	}}
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return config, nil
@@ -71,13 +72,18 @@ func validateApplicationConfig(config applicationConfig) error {
 	if config.Language != "en" && config.Language != "zh-Hans" && config.Language != "ru" {
 		return errors.New("Unsupported language")
 	}
-	if err := validateWorkspaceFields(config.DefaultWorkspaceID, config.DefaultWorkspaceDescription, true); err != nil {
+	for section, mode := range config.Views {
+		if (section != "servers" && section != "applications" && section != "ai_authorization") || (mode != "list" && mode != "cards") {
+			return errors.New("Invalid display preference")
+		}
+	}
+	if err := validateWorkspaceID(config.DefaultWorkspaceID, true); err != nil {
 		return err
 	}
 	ids := map[string]bool{config.DefaultWorkspaceID: true}
 	directories := make(map[string]bool)
 	for _, workspace := range config.Workspaces {
-		if err := validateWorkspaceFields(workspace.ID, workspace.Description, false); err != nil {
+		if err := validateWorkspaceID(workspace.ID, false); err != nil {
 			return err
 		}
 		if ids[workspace.ID] {
@@ -100,12 +106,9 @@ func validateApplicationConfig(config applicationConfig) error {
 	return nil
 }
 
-func validateWorkspaceFields(id, description string, isDefault bool) error {
+func validateWorkspaceID(id string, isDefault bool) error {
 	if !(isDefault && id == "") && !workspaceIDPattern.MatchString(id) {
 		return errors.New("Use 1–48 lowercase letters, digits, hyphens or underscores for the workspace ID, starting with a letter or digit")
-	}
-	if len([]rune(description)) > 240 || strings.ContainsAny(description, "\r\n\x00") {
-		return errors.New("Workspace descriptions must be a single line of up to 240 characters")
 	}
 	return nil
 }
@@ -130,41 +133,37 @@ func updateApplicationConfig(path string, update func(*applicationConfig) error)
 	return config, writeWorkspaceJSON(path, config)
 }
 
-func workspaceIdentityFor(config applicationConfig, dataDir string) (workspaceIdentity, error) {
+func workspaceIdentityFor(config applicationConfig, defaultDir, dataDir string) (workspaceIdentity, error) {
 	directory, err := canonicalWorkspaceDir(dataDir)
 	if err != nil {
 		return workspaceIdentity{}, err
 	}
-	id, description := config.DefaultWorkspaceID, config.DefaultWorkspaceDescription
+	defaultDirectory, err := canonicalWorkspaceDir(defaultDir)
+	if err != nil {
+		return workspaceIdentity{}, err
+	}
+	id := config.DefaultWorkspaceID
+	registered := strings.EqualFold(directory, defaultDirectory)
 	for _, workspace := range config.Workspaces {
-		registered, err := canonicalWorkspaceDir(workspace.DataDir)
+		registeredDirectory, err := canonicalWorkspaceDir(workspace.DataDir)
 		if err != nil {
 			return workspaceIdentity{}, err
 		}
-		if strings.EqualFold(directory, registered) {
-			id, description = workspace.ID, workspace.Description
+		if strings.EqualFold(directory, registeredDirectory) {
+			id, registered = workspace.ID, true
 			break
 		}
 	}
 	name, binding := id, "infra-ai-manager"
+	if !registered {
+		return workspaceIdentity{Name: "Unregistered workspace"}, nil
+	}
 	if id == "" {
 		name = "Default workspace"
 	} else {
 		binding += "-" + id
 	}
-	return workspaceIdentity{ID: id, Name: name, Description: description, MCPName: binding}, nil
-}
-
-func readWorkspaceIdentity(dataDir string) (workspaceIdentity, error) {
-	path, err := applicationConfigPath()
-	if err != nil {
-		return workspaceIdentity{}, err
-	}
-	config, err := readApplicationConfig(path)
-	if err != nil {
-		return workspaceIdentity{}, err
-	}
-	return workspaceIdentityFor(config, dataDir)
+	return workspaceIdentity{ID: id, Name: name, MCPName: binding}, nil
 }
 
 func writeWorkspaceJSON(path string, value any) error {

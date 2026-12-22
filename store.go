@@ -19,7 +19,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 18
+const schemaVersion = 19
 
 type Store struct {
 	DB        *sql.DB
@@ -89,6 +89,10 @@ func OpenStore(dataDir string) (*Store, error) {
 }
 
 func OpenReadOnlyStore(dataDir string) (*Store, error) {
+	return openReadOnlyStore(dataDir, false)
+}
+
+func openReadOnlyStore(dataDir string, allowSchema18 bool) (*Store, error) {
 	if strings.TrimSpace(dataDir) == "" {
 		dataDir = DefaultDataDir()
 	}
@@ -126,8 +130,11 @@ func OpenReadOnlyStore(dataDir string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("read SQLite schema version: %w", err)
 	}
-	if version != schemaVersion {
+	if version != schemaVersion && !(allowSchema18 && version == 18) {
 		db.Close()
+		if version == 18 {
+			return nil, errors.New("Open this workspace in the v3.1.0 GUI to upgrade schema 18 to 19 before starting MCP")
+		}
 		return nil, fmt.Errorf("database schema version %d is unsupported; initialize a new database with the GUI", version)
 	}
 	if err := integrityCheck(ctx, db); err != nil {
@@ -199,6 +206,9 @@ func (s *Store) ensureSchema(ctx context.Context) error {
 	}
 	if version == schemaVersion {
 		return nil
+	}
+	if version == 18 {
+		return s.migrateWorkspaceDescription(ctx)
 	}
 	if version != 0 {
 		return fmt.Errorf("database schema version %d is unsupported; use an empty data directory", version)
@@ -296,6 +306,8 @@ func (s *Store) ensureSchema(ctx context.Context) error {
 		)`,
 		`CREATE INDEX IF NOT EXISTS server_access_methods_server_id_idx ON server_access_methods(server_id)`,
 		webView2ReminderSchema,
+		strings.Replace(workspaceMetadataSchema, "CREATE TABLE", "CREATE TABLE IF NOT EXISTS", 1),
+		`INSERT OR IGNORE INTO workspace_metadata (singleton, description) VALUES (1, '')`,
 	}
 
 	tx, err := s.DB.BeginTx(ctx, nil)

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 )
 
@@ -224,7 +225,10 @@ func newReadOnlyMCPServerWithConfig(dataDir, configPath string) (*mcpServer, err
 		store.DB.Close()
 		return nil, err
 	}
-	workspace, err := workspaceIdentityFor(config, store.DataDir)
+	workspace, err := workspaceIdentityFor(config, filepath.Join(filepath.Dir(configPath), "data"), store.DataDir)
+	if err == nil {
+		workspace.Description, err = store.WorkspaceDescription(context.Background())
+	}
 	if err != nil {
 		store.DB.Close()
 		return nil, err

@@ -2,7 +2,7 @@
 
 [简体中文](README_CN.md) · [Product blog](https://www.cxthhhhh.com/2026/12/21/infra-ai-manager-v2-0-0.html) · [Downloads](https://github.com/MeowLove/Infra-AI-Manager/releases) · [Release notes](CHANGELOG.md) · [MCP reference](MCP-REFERENCE.md)
 
-**Version documented here: v3.0.0**
+**Version documented here: v3.1.0**
 
 Infra AI Manager is a local inventory for servers, applications, and connection methods. Use the Windows desktop app to manage records and backups. Use the separate MCP executable to query the inventory from Codex, Claude Desktop, or another MCP client.
 
@@ -37,11 +37,9 @@ The screenshots below show the main desktop views.
 
 **First install.** Extract the Windows package to a writable local folder. Keep both executables together and start the desktop app. It creates `data/servers.sqlite` beside the executable.
 
-**Upgrade with SQLite schema 18.** Save a backup from **Backups/Restore**, close the desktop app, and stop the MCP processes that use the inventory. Replace both executables in place and retain your data directories and `config.json`. Reopen the GUI to confirm the inventory loads, then restart the MCP client.
+**Upgrade with SQLite schema 18.** Save a backup from **Backups/Restore**, close the desktop app, and stop the MCP processes that use the inventory. Replace both executables in place and retain your data directories and `config.json`. Open each workspace in the GUI to upgrade it to schema 19, confirm the inventory loads, then restart the MCP client. The GUI creates and verifies a schema 18 backup before the transactional migration. MCP requires schema 19 and opens the inventory read-only.
 
-**Custom startup directory.** Both executables support `-data-dir`. A normal GUI launch uses `data/` beside the executable as its default workspace and reads additional workspace registrations from `config.json`. Passing `-data-dir` explicitly overrides the GUI session's default directory. The GUI shows this override on the workspace page. For daily use, register other inventories in the GUI and switch there. MCP uses its own `-data-dir` to stay bound to one inventory independently of GUI switches.
-
-If the GUI startup override points to an already registered inventory, that session shows it once as the default workspace and uses its registered ID and description. Editing its identity updates that registration. Its directory stays read-only for the session.
+**Custom startup directory.** Both executables support `-data-dir`. The default GUI workspace always uses `data/` beside the executable. The GUI argument selects the workspace opened initially. A registered directory uses its configured ID. An unregistered directory opens as a temporary workspace and can be registered on the workspace page. The fixed default entry remains available. MCP uses its own `-data-dir` to bind one inventory independently of GUI switches.
 
 ```powershell
 .\infra-ai-manager.exe -data-dir 'D:\Infra-AI-Manager\data'
@@ -55,20 +53,28 @@ The GUI supports English, Simplified Chinese, and Russian. English is the initia
 
 ### Workspaces
 
-Select the workspace entry in the sidebar to view, add, edit, remove registrations, or switch inventories in the same window. The default workspace always appears. Its data directory is derived from startup and is read-only in the GUI. Its ID may be empty and its description is editable. Additional workspaces require a unique ID and an existing inventory directory. Removing a registration preserves its inventory files. Removing the active registration returns the window to the default workspace. Editing an active directory validates and opens the replacement before completing the switch.
+Select the workspace entry in the sidebar to view registrations, switch inventories, and generate MCP configuration. Registration and description editors start collapsed. The fixed default directory is read-only in the GUI and its ID may be empty. Additional registrations require a unique ID and an absolute directory. Removing an active registration returns to the default workspace and preserves the removed inventory files. Editing an active directory validates and opens the replacement before completing the switch.
 
-The GUI automatically creates `config.json` beside the executable at first launch. Its default contents are shown below. The default workspace directory is implicit. Each additional entry contains `id`, `description`, and an absolute `data_dir`. IDs accept 1–48 lowercase letters, digits, hyphens or underscores, starting with a letter or digit. Descriptions are a single line of up to 240 characters. GUI and MCP read the same descriptions. Each data directory retains its own SQLite inventory, backups and credential authorizations. A GUI session keeps the WebView2 profile from its startup directory while switching inventories. SQLite schema 18 is unchanged. Preserve `config.json` separately from SQLite backups. Configuration writes use file locking and atomic replacement. `config.json.lock` is the local lock file.
+Use **Register existing workspace** to open and validate an existing inventory. Use **Create new workspace** to initialize an empty or new directory and register it. Creation keeps the current inventory open. Select **Switch workspace** to enter the new inventory. Creation rejects a nonempty directory. If initialization succeeds but configuration saving fails, the created database remains available for registration on retry. Selecting a missing fixed default initializes it when its directory is empty or new. A GUI startup argument retains its existing ability to initialize the selected directory.
+
+The GUI creates `config.json` beside the executable at first launch. Each additional entry contains `id` and `data_dir`. IDs accept 1–48 lowercase letters, digits, hyphens or underscores, starting with a letter or digit. Language and display preferences apply to the installation. Configuration writes use file locking and atomic replacement. `config.json.lock` is the local lock file.
 
 ```json
 {
   "language": "en",
   "default_workspace_id": "",
-  "default_workspace_description": "",
-  "workspaces": []
+  "workspaces": [],
+  "views": {
+    "servers": "list",
+    "applications": "list",
+    "ai_authorization": "cards"
+  }
 }
 ```
 
-To initialize an additional inventory, launch the GUI once with `-data-dir <new-directory>`, close that window, start normally, then register the directory. Workspace registration reads and validates the target database. Each switch clears pending import previews and the GUI's copyable authorization-code cache. Existing database grants continue until expiry or revocation. Open MCP processes keep their own fixed inventory and authorization state.
+Descriptions are single-line text of up to 240 characters, stored in the workspace's SQLite `workspace_metadata` table and included in database backups. Edit the active workspace description separately from its registration. Schema 19 contains the description and a singleton primary key. Schema 18 upgrades start with an empty description. GUI and MCP share the database description. Workspace IDs remain local configuration and determine MCP binding names.
+
+Each directory retains its own inventory, backups and credential grants. Each switch clears pending import previews and the GUI's copyable authorization-code cache. Existing database grants continue until expiry or revocation. Open MCP processes keep their fixed inventory and authorization state. A GUI session retains its startup WebView2 profile when switching inventories.
 
 The workspace page generates a Codex MCP template for the current inventory with an explicit `-data-dir`. Its description comment uses `# Infra AI Manager Workspace description: <description>`. An empty default ID produces `[mcp_servers.infra-ai-manager]`. ID `company` produces `[mcp_servers.infra-ai-manager-company]`. Merge the desired entries into your Codex configuration. You can use project-scoped `.codex/config.toml` for a trusted project. Review the effective enabled servers when a project should access only one inventory. Regenerate the template after changing an ID or directory, and restart the MCP client after changing configuration or descriptions.
 
@@ -81,7 +87,9 @@ MCP initialization identifies its fixed workspace and description. The `get_work
 - Search updates as you type. All space-separated terms must match searchable fields. Server filters cover status, type, provider, region, and rack position. Application filters cover status, linked server, and deployment mode. Available values come from the current inventory, including missing values when present.
 - Matching text is highlighted in visible fields. Results matched through details hidden from the list show the matching field name.
 - Search, filters, and sort order are retained independently for each list during the session. Name sorting uses natural order with Chinese collation. **Recently updated** sorts newest first. Missing sort values appear last. **Reset** clears search and filters and restores name-ascending order.
-- Server rows show the linked application count and open the filtered application list. Application rows open the linked server. The lists switch to labeled cards on narrow windows.
+- Server rows show the linked application count and open the filtered application list. Application rows open the linked server. Use the list/card controls to change each inventory view. List mode supports horizontal scrolling in narrow windows.
+
+Servers, applications and AI authorization have independent list/card preferences saved in `config.json`. Switching the authorization view preserves checked resources and search results. Active grants show resource counts, expiry, countdown and expandable scope details. Server names use their English inventory field across GUI languages. Application names retain the stored name.
 
 The app generates stable record IDs. Inventory imports use source IDs to reconnect imported records and assign new IDs to those records.
 
@@ -155,7 +163,7 @@ Before restoring, close the desktop app and the MCP processes using the inventor
 & .\infra-ai-manager.exe -data-dir 'D:\Infra-AI-Manager\data' -restore 'D:\Backups\inventory.sqlite'
 ```
 
-`-restore` checks the backup before replacing the current database and preserves prior files with a `.pre-restore-...` suffix.
+`-restore` validates the source and staged copy, preserves prior database and journal files with a `.pre-restore-...` suffix, then verifies the installed database. Failures attempt to return the preserved files. Restoration uses the offline command-line entry point because all GUI and MCP connections to the inventory must first close. Workspace descriptions follow the restored database. Keep `config.json` separately to preserve IDs, paths and interface preferences.
 
 ### WebView2 storage
 
@@ -171,13 +179,13 @@ The `mcp` build serves JSON-RPC over stdio and supports one-shot CLI queries. Ea
 
 | State | Canonical location | Scope |
 | --- | --- | --- |
-| Interface language, default workspace ID/description, extra workspace registrations | `config.json` beside both executables | One installation |
-| Inventory records, credential grants, backup/reminder metadata | `<data-dir>/servers.sqlite`, schema 18 | One workspace |
+| Interface language, display preferences, workspace IDs and extra registrations | `config.json` beside both executables | One installation |
+| Workspace description, inventory records, credential grants, backup/reminder metadata | `<data-dir>/servers.sqlite`, schema 19 | One workspace |
 | SQLite snapshots | `<data-dir>/backups/` | One workspace |
 | WebView2 runtime profile | `<startup-data-dir>/webview2/profile/` | GUI startup directory |
 | English, Chinese and Russian application messages | Embedded `web/locales.json` | Both native and browser GUI |
 
-Normal GUI startup derives the default directory from the executable location. An explicit GUI `-data-dir` supplies that session's default directory and profile location. The executable-adjacent configuration continues to provide language, registrations and workspace identities. Additional registrations are resolved by canonical directory path. This release stores workspace IDs and descriptions in `config.json`. SQLite snapshots contain database state. Keep the installation configuration with your backups to preserve the current workspace identities and directory registrations.
+The default entry always resolves to executable-adjacent `data/`. GUI `-data-dir` selects the initial inventory and profile location. Configuration stores IDs and directory references. SQLite stores the description, with an integrity-checked backup and transactional schema 18-to-19 migration before GUI access. A cross-process migration lock serializes upgrades. MCP opens schema 19 read-only and snapshots the configured identity and database description at startup.
 
 ## Build and package
 
@@ -194,7 +202,7 @@ node --test tests/*.test.cjs
 .\package-release.ps1
 ```
 
-`build.ps1` runs Go tests for both build tags and writes both executables to `release/`. `package-release.ps1` rebuilds the programs, checks that the MCP version is `v3.0.0`, and creates the ZIP plus its SHA-256 output.
+`build.ps1` runs Go tests for both build tags and writes both executables to `release/`. `package-release.ps1` rebuilds the programs, checks that the MCP version is `v3.1.0`, and creates the ZIP plus its SHA-256 output.
 
 Frontend checks verify catalog key and placeholder parity across all supported languages, direct translation calls, static accessibility labels, application-owned GUI error messages, parameter preservation and validation feedback. GUI-tagged Go tests also verify that native messages and embedded browser assets consume the shared catalog.
 

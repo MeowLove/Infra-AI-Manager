@@ -9,6 +9,7 @@ const state = {
   authorizationTimer: null,
   authorizationCountdownTimer: null,
   listOptions: {},
+  views: { servers: "list", applications: "list", ai_authorization: "cards" },
   inventoryRequest: 0,
   authorizationResources: [],
   workspaceRevision: "",
@@ -82,6 +83,7 @@ async function refreshSummary() {
       localizeStaticUI();
     }
     state.summary = summary;
+    Object.assign(state.views, summary.views || {});
     if (summary.workspace) {
       document.querySelector("#workspace-name").textContent = workspaceDisplayName(summary.workspace);
       document.querySelector("#workspace-switcher").title = [summary.workspace.description, summary.workspace.data_dir].filter(Boolean).join("\n");
@@ -433,6 +435,30 @@ function bindInventoryControls(section, records, rowRenderer) {
   update();
 }
 
+function renderViewSwitcher(section) {
+  return `<div class="view-switcher" role="group" aria-label="${htmlMessage("Display mode")}">
+    ${["list", "cards"].map(mode => `<button class="button button-secondary" type="button" data-display-mode="${mode}" aria-pressed="${state.views[section] === mode}">${htmlMessage(mode === "list" ? "List view" : "Card view")}</button>`).join("")}
+  </div>`;
+}
+
+function bindViewSwitcher(section, container) {
+  const buttons = view.querySelectorAll("[data-display-mode]");
+  buttons.forEach(button => button.addEventListener("click", async () => {
+    const mode = button.dataset.displayMode;
+    buttons.forEach(control => { control.disabled = true; });
+    try {
+      await request("/api/settings", { method: "PUT", body: JSON.stringify({ views: { [section]: mode } }) });
+      state.views[section] = mode;
+      container.dataset.display = mode;
+      buttons.forEach(control => control.setAttribute("aria-pressed", String(control.dataset.displayMode === mode)));
+    } catch (error) {
+      notify(error.message, true);
+    } finally {
+      buttons.forEach(control => { control.disabled = false; });
+    }
+  }));
+}
+
 async function renderServers() {
   const requestID = ++state.inventoryRequest;
   const [records, applications] = await Promise.all([request("/api/servers"), request("/api/applications")]);
@@ -444,10 +470,10 @@ async function renderServers() {
   if (state.section !== "servers" || requestID !== state.inventoryRequest) return;
   view.innerHTML = `
     <div class="view-heading">
-      <div><h2>${htmlMessage("服务器清单")}</h2><p>${htmlMessage("输入即搜索，可组合筛选并调整排序。")}</p></div>
+      <div><h2>${htmlMessage("服务器清单")}</h2><p>${htmlMessage("输入即搜索，可组合筛选并调整排序。")}</p></div>${renderViewSwitcher("servers")}
     </div>
     ${renderInventoryControls("servers", records)}
-    <div class="table-frame">
+    <div class="table-frame inventory-display" data-display="${state.views.servers}">
       <table>
         <thead><tr>${inventorySortHeader("servers", "name_en", translateMessage("服务器"), translateMessage("服务器英文名称"))}${inventorySortHeader("servers", "status", translateMessage("状态"))}<th>${htmlMessage("首选连接")}</th><th>${htmlMessage("IP 地址")}</th><th>${htmlMessage("用途")}</th>${inventorySortHeader("servers", "type", translateMessage("类型"))}${inventorySortHeader("servers", "operating_system", translateMessage("系统"))}<th><span class="sr-only">${htmlMessage("操作")}</span></th></tr></thead>
         <tbody id="server-rows" data-inventory-rows></tbody>
@@ -455,6 +481,7 @@ async function renderServers() {
       <div class="empty-state" data-inventory-empty hidden></div>
     </div>`;
   bindInventoryControls("servers", records, serverRow);
+  bindViewSwitcher("servers", view.querySelector(".inventory-display"));
   if (!view.dataset.serverActionsBound) {
     view.dataset.serverActionsBound = "true";
     view.addEventListener("click", (event) => {
@@ -903,14 +930,15 @@ async function renderApplications() {
   const applications = await request("/api/applications");
   if (state.section !== "applications" || requestID !== state.inventoryRequest) return;
   view.innerHTML = `
-    <div class="view-heading"><div><h2>${htmlMessage("应用清单")}</h2><p>${htmlMessage("输入即搜索，可按状态、所属服务器和部署方式组合筛选。")}</p></div></div>
+    <div class="view-heading"><div><h2>${htmlMessage("应用清单")}</h2><p>${htmlMessage("输入即搜索，可按状态、所属服务器和部署方式组合筛选。")}</p></div>${renderViewSwitcher("applications")}</div>
     ${renderInventoryControls("applications", applications)}
-    <div class="table-frame">
+    <div class="table-frame inventory-display" data-display="${state.views.applications}">
       <table><thead><tr>${inventorySortHeader("applications", "name", translateMessage("应用"))}${inventorySortHeader("applications", "status", translateMessage("状态"))}<th>${htmlMessage("访问地址")}</th>${inventorySortHeader("applications", "server_name_en", translateMessage("所属服务器"), translateMessage("服务器英文名称"))}<th>${htmlMessage("用途")}</th>${inventorySortHeader("applications", "deployment_mode", translateMessage("部署方式"))}<th><span class="sr-only">${htmlMessage("操作")}</span></th></tr></thead>
       <tbody id="application-rows" data-inventory-rows></tbody></table>
       <div class="empty-state" data-inventory-empty hidden></div>
     </div>`;
   bindInventoryControls("applications", applications, applicationRow);
+  bindViewSwitcher("applications", view.querySelector(".inventory-display"));
 }
 
 function applicationRow(application, terms = []) {
@@ -1024,44 +1052,76 @@ async function renderWorkspaces() {
   view.innerHTML = `
     <section class="recovery-note workspace-panel">
       <h2>${htmlMessage("当前工作区")} · ${escapeHTML(workspaceDisplayName(data.current))}</h2>
-      <p>${escapeHTML(data.current.key === "unregistered" ? translateMessage(data.current.description) : data.current.description)}</p>
+      <p>${escapeHTML(data.current.description)}</p>
       <p class="mono">${escapeHTML(data.current.data_dir)}</p>
       <p>${htmlMessage("Switch workspaces in this window. Each MCP process keeps its own fixed inventory.")}</p>
-      <p>${htmlMessage(data.data_dir_override ? "The default directory comes from the GUI -data-dir startup argument." : "The default workspace uses data/ beside the executable.")}</p>
+      <p>${htmlMessage("The default workspace uses data/ beside the executable.")}</p>
+      ${data.startup_selection ? `<p>${htmlMessage("The GUI -data-dir argument selects the initial workspace. The default entry stays fixed.")}</p>` : ""}
+      ${data.current.key === "unregistered" ? `<p>${htmlMessage("Register this directory with an ID to generate its MCP configuration.")}</p>` : ""}
       <p class="mono">${escapeHTML(data.config_path)}</p>
+      <details class="workspace-editor"><summary>${htmlMessage("Edit workspace description")}</summary>
+        <form id="workspace-description-form" class="workspace-form">
+          <label class="form-field"><span>${htmlMessage("Workspace description")}</span><input name="description" maxlength="240" value="${escapeHTML(data.current.description)}" autocomplete="off"></label>
+          <p>${htmlMessage("The description is stored in this workspace database and included in its backups.")}</p>
+          <p class="form-error" role="alert" tabindex="-1" hidden></p>
+          <button class="button button-primary" type="submit">${htmlMessage("Save description")}</button>
+        </form>
+      </details>
     </section>
     <section class="recovery-note workspace-panel">
       <h3>${htmlMessage("已登记工作区")}</h3>
       <div class="workspace-records">${data.workspaces.map(workspace => `
-        <article class="workspace-record"><div><strong>${escapeHTML(workspaceDisplayName(workspace))}</strong>${workspace.is_default ? ` <small>${htmlMessage("Default workspace")}</small>` : ""}
+        <article class="workspace-record"><div><strong>${escapeHTML(workspaceDisplayName(workspace))}</strong>${workspace.is_default && workspace.id ? ` <small>${htmlMessage("Default workspace")}</small>` : ""}
           <p>${escapeHTML(workspace.description)}</p>
+          ${workspace.needs_initialization ? `<p>${htmlMessage("This default workspace will be initialized when selected.")}</p>` : ""}
+          ${workspace.error ? `<p class="form-error">${escapeHTML(translateError(workspace.error))}</p>` : ""}
           <p class="mono">${escapeHTML(workspace.data_dir)}</p><small class="mono">${escapeHTML(workspace.mcp_name)}</small></div>
           <div class="workspace-actions"><button class="button button-secondary" type="button" data-edit-workspace="${escapeHTML(workspace.key)}">${htmlMessage("Edit workspace")}</button>
           ${workspace.is_default ? "" : `<button class="button button-secondary" type="button" data-remove-workspace="${escapeHTML(workspace.key)}">${htmlMessage("Remove registration")}</button>`}
           <button class="button button-secondary" type="button" data-switch-workspace="${escapeHTML(workspace.key)}" ${workspace.key === data.current.key ? "disabled" : ""}>${htmlMessage(workspace.key === data.current.key ? "当前工作区" : "Switch workspace")}</button></div>
         </article>`).join("")}</div>
     </section>
-    <section class="recovery-note workspace-panel">
-      <h3>${htmlMessage("登记或更新工作区")}</h3>
+    <details class="recovery-note workspace-panel workspace-editor" id="workspace-editor">
+      <summary>${htmlMessage("登记或更新工作区")}</summary>
       <p>${htmlMessage("Register an existing inventory directory. Removing a registration keeps its inventory files.")}</p>
+      <p>${htmlMessage("Create a workspace in an empty or new directory. Then switch to it from the registered list.")}</p>
       <form id="workspace-form" class="workspace-form">
         <input type="hidden" name="key" value="${escapeHTML(data.current.key === "unregistered" ? "" : data.current.key)}">
         <label class="form-field"><span>${htmlMessage("Workspace ID")}</span><input name="id" ${data.current.is_default ? "" : "required"} maxlength="48" pattern="[a-z0-9][a-z0-9_-]{0,47}" value="${escapeHTML(data.current.id)}" autocomplete="off" spellcheck="false"></label>
         <p>${htmlMessage("Use lowercase letters, digits, hyphens or underscores. The default workspace ID may be empty.")}</p>
-        <label class="form-field"><span>${htmlMessage("Workspace description")}</span><input name="description" maxlength="240" value="${escapeHTML(data.current.description)}" autocomplete="off"></label>
         <label class="form-field"><span>${htmlMessage("数据目录")}</span><input name="data_dir" required ${data.current.is_default ? "readonly" : ""} value="${escapeHTML(data.current.data_dir)}" autocomplete="off" spellcheck="false"></label>
         <p class="form-error" id="workspace-error" role="alert" tabindex="-1" hidden></p>
-        <div class="workspace-actions"><button class="button button-primary" type="submit">${htmlMessage("保存工作区")}</button><button class="button button-secondary" type="button" id="new-workspace">${htmlMessage("Add workspace")}</button></div>
+        <div class="workspace-actions"><button class="button button-primary" type="submit">${htmlMessage("保存工作区")}</button><button class="button button-secondary" type="button" id="new-workspace">${htmlMessage("Register existing workspace")}</button><button class="button button-secondary" type="button" id="create-workspace">${htmlMessage("Create new workspace")}</button></div>
       </form>
-    </section>
+    </details>
     <section class="recovery-note workspace-panel">
       <h3>${htmlMessage("当前工作区的 Codex MCP 配置")}</h3>
-      <p>${htmlMessage("将以下配置合并到 Codex 的 config.toml。每个工作区使用独立名称和固定数据目录。保存配置后重启 MCP 客户端。")}</p>
+      <p>${htmlMessage(data.codex_config ? "将以下配置合并到 Codex 的 config.toml。每个工作区使用独立名称和固定数据目录。保存配置后重启 MCP 客户端。" : "Register this directory with an ID to generate its MCP configuration.")}</p>
       <pre class="workspace-config" id="workspace-codex-config">${escapeHTML(data.codex_config)}</pre>
-      <button class="button button-secondary" id="copy-workspace-config" type="button">${htmlMessage("复制配置")}</button>
+      <button class="button button-secondary" id="copy-workspace-config" type="button" ${data.codex_config ? "" : "hidden"}>${htmlMessage("复制配置")}</button>
       <p>${htmlMessage("项目规则可以指定使用的 MCP 名称。归属不明确时，Agent 应先确认工作区。")}</p>
     </section>`;
   const form = document.querySelector("#workspace-form");
+  let createMode = false;
+  const descriptionForm = document.querySelector("#workspace-description-form");
+  descriptionForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    const button = descriptionForm.querySelector('[type="submit"]');
+    const errorMessage = descriptionForm.querySelector('[role="alert"]');
+    errorMessage.hidden = true;
+    button.disabled = true;
+    try {
+      await request("/api/workspace/description", { method: "PUT", body: JSON.stringify({
+        description: new FormData(descriptionForm).get("description"), expected_description: data.current.description,
+      }) });
+      await refreshSummary();
+      await renderWorkspaces();
+    } catch (error) {
+      errorMessage.textContent = error.message;
+      errorMessage.hidden = false;
+      errorMessage.focus();
+    } finally { button.disabled = false; }
+  });
   form.addEventListener("submit", async event => {
     event.preventDefault();
     const button = form.querySelector('[type="submit"]');
@@ -1073,7 +1133,7 @@ async function renderWorkspaces() {
       const key = payload.key;
       delete payload.key;
       if (key === "default") delete payload.data_dir;
-      await request(key ? `/api/workspaces/${encodeURIComponent(key)}` : "/api/workspaces", {
+      await request(key ? `/api/workspaces/${encodeURIComponent(key)}` : createMode ? "/api/workspaces/create" : "/api/workspaces", {
         method: key ? "PUT" : "POST", headers: { "If-Match": data.config_revision }, body: JSON.stringify(payload),
       });
       notify(translateMessage("工作区已保存"));
@@ -1089,21 +1149,28 @@ async function renderWorkspaces() {
   });
   document.querySelectorAll("[data-edit-workspace]").forEach(button => button.addEventListener("click", () => {
     const workspace = data.workspaces.find(workspace => workspace.key === button.dataset.editWorkspace);
+    createMode = false;
+    document.querySelector("#workspace-editor").open = true;
+    form.querySelector('[type="submit"]').textContent = translateMessage("保存工作区");
     form.elements.namedItem("key").value = workspace.key;
     form.elements.namedItem("id").value = workspace.id;
     form.elements.namedItem("id").required = !workspace.is_default;
-    form.elements.namedItem("description").value = workspace.description;
     const directory = form.elements.namedItem("data_dir");
     directory.value = workspace.data_dir;
     directory.readOnly = workspace.is_default;
     form.elements.namedItem("id").focus();
   }));
-  document.querySelector("#new-workspace").addEventListener("click", () => {
-    for (const name of ["key", "id", "description", "data_dir"]) form.elements.namedItem(name).value = "";
+  const prepareNewWorkspace = create => {
+    createMode = create;
+    for (const name of ["key", "id", "data_dir"]) form.elements.namedItem(name).value = "";
+    if (!create && data.current.key === "unregistered") form.elements.namedItem("data_dir").value = data.current.data_dir;
     form.elements.namedItem("id").required = true;
     form.elements.namedItem("data_dir").readOnly = false;
+    form.querySelector('[type="submit"]').textContent = translateMessage(create ? "Create new workspace" : "Register existing workspace");
     form.elements.namedItem("id").focus();
-  });
+  };
+  document.querySelector("#new-workspace").addEventListener("click", () => prepareNewWorkspace(false));
+  document.querySelector("#create-workspace").addEventListener("click", () => prepareNewWorkspace(true));
   document.querySelectorAll("[data-remove-workspace]").forEach(button => button.addEventListener("click", async () => {
     if (!window.confirm(translateMessage("Remove this workspace registration? Its inventory files will be kept."))) return;
     button.disabled = true;
@@ -1167,8 +1234,9 @@ async function renderAIAuthorization() {
     <div class="view-heading"><div><h2>${htmlMessage("MCP 凭据临时授权")}</h2><p>${htmlMessage("勾选允许读取凭据的资源，再将生成的授权码提供给当前 Agent。")}</p></div></div>
     <form id="mcp-authorization-form" class="authorization-form">
       <div class="authorization-layout">
-        <section class="authorization-picker" aria-labelledby="scope-title">
+        <section class="authorization-picker" data-display="${state.views.ai_authorization}" aria-labelledby="scope-title">
           <div class="panel-heading"><div><h3 id="scope-title">${htmlMessage("选择授权资源")}</h3><p>${htmlMessage("普通列表和搜索默认可用，凭据按所选资源授权。")}</p></div><span class="selection-count" id="authorization-selection-count" role="status">${htmlMessage("已选 0 项")}</span></div>
+          <div class="authorization-view-toolbar">${renderViewSwitcher("ai_authorization")}</div>
           <label class="authorization-search"><span>${htmlMessage("查找资源")}</span><input type="search" id="authorization-search" placeholder="${htmlMessage("名称、用途、IP、位置或关联应用")}" autocomplete="off"></label>
           <fieldset><legend>${htmlMessage("服务器")} <span id="authorization-server-count">${htmlMessage("显示 {0} / {1} 条", servers.length, servers.length)}</span><span class="authorization-selection-actions"><button class="text-button" type="button" data-select-servers="all">${htmlMessage("全选匹配项")}</button><button class="text-button" type="button" data-select-servers="invert">${htmlMessage("反选匹配项")}</button></span></legend><div class="authorization-options">${servers.length ? servers.map((server) => authorizationOption(server, "server_ids")).join("") : `<p class="scope-empty">${htmlMessage("暂无服务器，可在服务器页面新增。")}</p>`}</div></fieldset>
           <fieldset><legend>${htmlMessage("应用")} <span id="authorization-application-count">${htmlMessage("显示 {0} / {1} 条", applications.length, applications.length)}</span></legend><div class="authorization-options">${applications.length ? applications.map((application) => authorizationOption(application, "application_ids")).join("") : `<p class="scope-empty">${htmlMessage("暂无应用，可在应用页面新增。")}</p>`}</div></fieldset>
@@ -1190,6 +1258,7 @@ async function renderAIAuthorization() {
       </div>
     </form>
     <section class="authorization-history" aria-labelledby="authorization-history-title"><div class="panel-heading"><div><h3 id="authorization-history-title">${htmlMessage("当前有效授权")}</h3><p>${htmlMessage("撤销后，Agent 将无法继续使用对应授权码读取凭据。")}</p></div></div><div id="mcp-authorization-list">${authorizations.length ? authorizations.map(authorizationRow).join("") : `<p class="scope-empty">${htmlMessage("暂无有效授权。生成后可在这里查看范围与到期时间。")}</p>`}</div></section>`;
+  bindViewSwitcher("ai_authorization", view.querySelector(".authorization-picker"));
   const form = document.querySelector("#mcp-authorization-form");
   form.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -1237,7 +1306,7 @@ async function renderAIAuthorization() {
 }
 
 function authorizationOption(resource, name) {
-  const displayName = resource.name || [resource.name_en, resource.name_zh].filter(Boolean).join(" · ");
+  const displayName = resource.name || resource.name_en || resource.id;
   const address = name === "server_ids" ? primaryServerAddress(resource) : "";
   return `<label class="authorization-option"><input type="checkbox" name="${name}" value="${escapeHTML(resource.id)}"><span><strong>${escapeHTML(displayName)}</strong>${address ? `<small>${htmlMessage("主要 IP {0}", address)}</small>` : ""}${resource.purpose ? `<small>${htmlMessage("用途")} · ${escapeHTML(resource.purpose)}</small>` : ""}<small class="mono">ID ${escapeHTML(resource.id)}</small><small data-authorization-match hidden></small></span></label>`;
 }
@@ -1404,15 +1473,16 @@ function scheduleAuthorizationCountdown() {
 }
 
 function authorizationRow(authorization) {
-  const scopes = (authorization.scopes || []).map((scope) => `${scope.kind === "server" ? translateMessage("服务器") : translateMessage("应用")}：${scope.name}`).join("、");
-  return `<div class="authorization-row">
-    <div><strong>${escapeHTML(authorization.label || translateMessage("未命名授权"))}</strong><p>${htmlMessage("{0} · 到期 {1}", scopes || translateMessage("范围已删除"), formatDate(authorization.expires_at))}</p><span class="authorization-countdown" data-authorization-countdown="${escapeHTML(authorization.expires_at)}">${authorizationCountdownText(authorization.expires_at)}</span>${authorization.code ? `<code class="mono authorization-code">${escapeHTML(authorization.code)}</code><button class="text-button" type="button" data-copy-authorization="${escapeHTML(authorization.code)}">${htmlMessage("复制授权码")}</button>` : ""}</div>
-    <button class="text-button text-danger" type="button" data-revoke-authorization>${htmlMessage("撤销")}</button>
-    <div class="authorization-revoke-actions" hidden>
-      <button class="text-button" type="button" data-cancel-revoke>${htmlMessage("取消")}</button>
-      <button class="text-button text-danger" type="button" data-confirm-revoke="${escapeHTML(authorization.id)}">${htmlMessage("确认撤销")}</button>
-    </div>
-  </div>`;
+  const scopes = authorization.scopes || [];
+  const servers = scopes.filter(scope => scope.kind === "server").length;
+  const applications = scopes.filter(scope => scope.kind === "application").length;
+  return `<article class="authorization-row">
+    <div class="authorization-grant-heading"><div><h4>${escapeHTML(authorization.label || translateMessage("未命名授权"))}</h4><p>${htmlMessage("{0} 台服务器 · {1} 个应用", servers, applications)}</p></div><span class="authorization-countdown" data-authorization-countdown="${escapeHTML(authorization.expires_at)}">${authorizationCountdownText(authorization.expires_at)}</span></div>
+    <p>${htmlMessage("Expires at {0}", formatDate(authorization.expires_at))}</p>
+    <details class="authorization-scope-details"><summary>${htmlMessage("查看已选资源")}</summary><ul>${scopes.map(scope => `<li><span>${htmlMessage(scope.kind === "server" ? "服务器" : "应用")}</span><div><strong>${escapeHTML(scope.name)}</strong><small class="mono">${escapeHTML(scope.id)}</small></div></li>`).join("") || `<li>${htmlMessage("范围已删除")}</li>`}</ul></details>
+    <div class="authorization-grant-footer"><div class="authorization-grant-code">${authorization.code ? `<code class="mono authorization-code">${escapeHTML(authorization.code)}</code><button class="text-button" type="button" data-copy-authorization="${escapeHTML(authorization.code)}">${htmlMessage("复制授权码")}</button>` : `<small>${htmlMessage("The code is available only in the GUI process that created it.")}</small>`}</div>
+    <div><button class="text-button text-danger" type="button" data-revoke-authorization>${htmlMessage("撤销")}</button><div class="authorization-revoke-actions" hidden><button class="text-button" type="button" data-cancel-revoke>${htmlMessage("取消")}</button><button class="text-button text-danger" type="button" data-confirm-revoke="${escapeHTML(authorization.id)}">${htmlMessage("确认撤销")}</button></div></div></div>
+  </article>`;
 }
 
 async function revokeMCPAuthorization(button) {

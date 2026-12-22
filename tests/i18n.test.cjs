@@ -46,7 +46,7 @@ test("frontend translation calls and static accessibility labels have catalog en
 
 test("application-owned GUI and native error messages have translations", () => {
   const { catalog } = runtime();
-  const files = ["api.go", "main.go", "models.go", "workspace.go", "workspace_gui.go", "store.go", "restore.go", "webview2_storage.go", "import_store.go", "xlsx.go"];
+  const files = ["api.go", "main.go", "models.go", "workspace.go", "workspace_gui.go", "workspace_store.go", "store.go", "restore.go", "webview2_storage.go", "import_store.go", "xlsx.go"];
   const internalMessages = new Set(["load embedded web assets: {0}", "expected application/json", "request contains trailing data", "missing archive entry", "{0}"]);
   for (const file of files) {
     const source = fs.readFileSync(path.join(__dirname, "..", file), "utf8");

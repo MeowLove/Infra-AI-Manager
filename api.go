@@ -69,6 +69,8 @@ func newAppHandler(store *Store) http.Handler {
 	mux.HandleFunc("GET /api/summary", application.handleSummary)
 	mux.HandleFunc("GET /api/workspaces", application.handleWorkspaces)
 	mux.HandleFunc("POST /api/workspaces", application.handleSaveWorkspace)
+	mux.HandleFunc("POST /api/workspaces/create", application.handleSaveWorkspace)
+	mux.HandleFunc("PUT /api/workspace/description", application.handleWorkspaceDescription)
 	mux.HandleFunc("PUT /api/workspaces/{key}", application.handleSaveWorkspace)
 	mux.HandleFunc("DELETE /api/workspaces/{key}", application.handleSaveWorkspace)
 	mux.HandleFunc("POST /api/workspaces/switch", application.handleSwitchWorkspace)
@@ -103,7 +105,7 @@ func newAppHandler(store *Store) http.Handler {
 }
 
 func (a *appServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet && (strings.HasPrefix(r.URL.Path, "/api/workspaces") || r.URL.Path == "/api/settings") {
+	if r.Method != http.MethodGet && (strings.HasPrefix(r.URL.Path, "/api/workspace") || r.URL.Path == "/api/settings") {
 		a.runtimeMu.Lock()
 		defer a.runtimeMu.Unlock()
 	} else {
@@ -317,6 +319,7 @@ func (a *appServer) handleSummary(w http.ResponseWriter, r *http.Request) {
 		"data_directory": a.store.DataDir, "latest_backup": latestBackup,
 		"workspace": workspace,
 		"language":  config.Language,
+		"views":     config.Views,
 	})
 }
 

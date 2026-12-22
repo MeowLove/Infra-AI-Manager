@@ -13,7 +13,7 @@ const source =
   .replace("checkWebView2StorageReminder();", "");
 
 function appPage() {
-  const view = { innerHTML: "" };
+  const view = { innerHTML: "", querySelector() { return {}; }, querySelectorAll() { return []; } };
   const title = { textContent: "" };
   const primaryAction = { textContent: "", addEventListener() {} };
   const buttons = ["servers", "applications", "ai-authorization", "backups"].map((section) => ({

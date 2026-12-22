@@ -90,6 +90,9 @@ func desktopMessage(message string) string {
 }
 
 func workspaceWindowName(workspace workspaceIdentity) string {
+	if workspace.MCPName == "" {
+		return desktopMessage("Unregistered workspace")
+	}
 	if workspace.ID == "" {
 		return desktopMessage("Default workspace")
 	}
