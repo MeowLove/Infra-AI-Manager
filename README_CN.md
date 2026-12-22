@@ -1,71 +1,78 @@
 # Infra AI Manager
 
-[English](README.md) · [产品博客](https://www.cxthhhhh.com/2026/12/21/infra-ai-manager-v2-0-0.html) · [下载发布版](https://github.com/MeowLove/Infra-AI-Manager/releases) · [发布说明](CHANGELOG.md) · [MCP 参考](docs/MCP-REFERENCE.md)
+[English](README.md) · [下载](https://github.com/MeowLove/Infra-AI-Manager/releases) · [发布说明](CHANGELOG.md) · [MCP 参考](docs/MCP-REFERENCE.md)
 
-**本文档对应程序版本为 v3.3.0**
+**v3.3.0 · Windows 桌面程序 · SQLite schema 20**
 
-Infra AI Manager 是服务器、应用和连接方式的本地台账。使用 Windows 桌面程序管理记录与备份。可通过独立的 MCP 程序，从 Codex、Claude Desktop 或其他 MCP 客户端查询台账。
+Infra AI Manager 通过本地工作区管理服务器台账、应用资料和连接凭据。在桌面程序中维护记录，将 AI 客户端接入指定工作区，并在任务需要时临时授权读取所选资源的凭据。
 
-## 产品概览
+## 可以管理什么
 
-你可以阅读 [Infra AI Manager v2 官网产品介绍](https://www.cxthhhhh.com/2026/12/21/infra-ai-manager-v2-0-0.html)，了解第二代产品的主要功能和使用场景。
+- **服务器和应用**，包含部署资料、连接方式、记录关联、环境和标签。
+- **独立工作区**，用于个人、公司或项目基础设施。每个工作区拥有独立数据库、描述、备份和凭据授权。
+- **可搜索的台账视图**，支持筛选、排序、关联跳转，以及各页面独立保存的列表或卡片偏好。
+- **本地资料引用和备份位置**，支持原生文件或文件夹选择，并可逐项设置资料引用的 MCP 共享权限。
+- **协同编辑保护**，通过数据库记录锁协调编辑，并为遗留锁提供明确的接管操作。
+- **限定范围的 AI 访问**，通过只读 MCP 服务和桌面程序生成的临时凭据授权码完成。
+- **本地备份和 Excel 导入**，以及英文、简体中文和俄文界面。首次默认使用英文。
 
-下面的截图展示桌面程序的主要页面。
+<details>
+<summary>桌面程序截图</summary>
 
-### 服务器台账
+### 服务器
 
-![Infra AI Manager 服务器台账](docs/img/Demo-Servers.jpg)
+![服务器台账](docs/img/Demo-Servers.jpg)
 
-### 应用台账
+### 应用
 
-![Infra AI Manager 应用台账](docs/img/Demo-Application.jpg)
+![应用台账](docs/img/Demo-Application.jpg)
 
-### AI 凭据授权
+### AI 授权
 
-![Infra AI Manager AI 授权](docs/img/Demo-AI-Authorization.jpg)
+![AI 授权](docs/img/Demo-AI-Authorization.jpg)
 
 ### 备份与恢复
 
-![Infra AI Manager 备份与恢复](docs/img/Demo-Backup-Recovery.jpg)
+![备份与恢复](docs/img/Demo-Backup-Recovery.jpg)
 
-## 安装
+</details>
 
-| 文件 | 用途 |
-| --- | --- |
-| `infra-ai-manager.exe` | 管理台账、备份和凭据授权的桌面程序。需要 Microsoft Edge WebView2 Runtime。 |
-| `infra-ai-manager-mcp.exe` | 通过 stdio 提供只读 MCP 服务，也包含一次性 CLI 命令。 |
+## 快速开始
 
-**首次安装。** 将 Windows 发布包解压到有写入权限的本地目录。两个程序放在同一目录，然后启动桌面程序。程序会在旁边创建 `data/servers.sqlite`。
+1. 下载 Windows amd64 ZIP，解压到具有写入权限的本地目录。
+2. 将 `infra-ai-manager.exe` 和 `infra-ai-manager-mcp.exe` 放在一起。桌面程序需要 Microsoft Edge WebView2 Runtime。
+3. 启动 `infra-ai-manager.exe`。程序会在 EXE 旁创建 `config.json` 和位于 `data/` 的默认工作区。
+4. 添加服务器和应用。通过**工作区**页面填写当前台账的用途描述，或创建其他工作区。
+5. 接入 AI 客户端时，复制当前工作区生成的 MCP 配置，并按下文完成设置。
 
-本版本采用 SQLite schema 20。GUI 使用该结构初始化新数据库。打开、登记、检查或恢复已有数据库时，要求结构为 schema 20。MCP 以只读方式打开 schema 20 台账。Schema 18 和 19 需要为本版本创建新工作区。
+当前版本创建并打开 SQLite schema 20 台账。已有数据库及恢复来源均须采用 schema 20。
 
-**自定义启动目录。** 两个 EXE 都支持 `-data-dir`。GUI 默认工作区始终使用 EXE 旁的 `data/`。GUI 参数选择启动时打开的工作区。已登记目录沿用配置的 ID，未登记目录作为临时工作区打开，可在工作区页面登记。固定默认入口始终可用。MCP 使用自己的 `-data-dir` 固定连接一套台账，独立于 GUI 的切换。
+## 工作区与配置
 
-```powershell
-.\infra-ai-manager.exe -data-dir 'D:\Infra-AI-Manager\data'
-```
+### 创建、登记和切换
 
-## 使用桌面程序
+顶部工作区控制条在每个页面展示当前工作区名称和描述，也可用于打开工作区管理。原生窗口标题包含相同的工作区信息。
 
-### 界面语言
+- **默认工作区**始终指向 EXE 旁的 `data/`。可以编辑其 ID 和数据库描述，目录固定。
+- **创建新工作区**会初始化一个空目录或新目录，并以唯一 ID 登记。点击**切换工作区**后进入该台账。
+- **登记已有工作区**会校验并登记包含现有 schema 20 台账的目录。
+- 其他登记项支持修改 ID 和目录。移除登记会保留台账文件。移除当前使用的登记项时，GUI 会切回默认工作区。
 
-GUI 支持英文、简体中文和俄文，首次默认使用英文。顶部语言选择器将 `language` 保存到 EXE 旁的 `config.json`。同一安装目录下的所有工作区共享该设置，下次启动时读取。语言选择独立于 WebView2 Cookie。浏览器标签、无障碍文本、表单校验、程序错误提示和原生启动提示共用嵌入的 `cmd/infra-ai-manager/web/locales.json` 词条表。启动提醒会等待配置语言加载。用户填写的台账内容、工作区 ID 和描述保留原文，系统诊断详情保留来源文本。日期选择器等浏览器自带控件跟随运行时本地化设置。MCP 和 CLI 协议指引使用英文。
+工作区 ID 决定 MCP 绑定名称。ID 使用 1–48 个小写字母、数字、连字符或下划线，以字母或数字开头。默认工作区还允许使用空 ID。其他工作区目录须为绝对路径。
 
-### 工作区
+描述用于说明台账用途，例如“个人基础设施”或“公司生产基础设施”。描述为单行文本，最多 240 个字符，保存在工作区数据库中。当前描述与登记信息分开编辑。描述随数据库备份保存，并由 GUI 和 MCP 共享。
 
-点击侧边栏工作区入口，可以查看登记、切换台账和生成 MCP 配置。登记及描述编辑区默认折叠。固定默认目录在 GUI 中只读，ID 可以为空。额外登记需要唯一 ID 和绝对目录。移除当前登记时返回默认工作区，并保留移除工作区的台账文件。修改当前目录时，先验证并打开目标台账，再完成切换。
+### EXE 旁的配置文件
 
-每个页面顶部的工作区控制条显示当前工作区名称及数据库中的描述，点击即可打开工作区管理。原生窗口标题同样包含名称和描述，并在修改描述后更新。页面顶部及工作区清单中的描述支持自动换行。
-
-使用「登记已有工作区」打开并校验已有台账。使用「创建新工作区」在空目录或新目录初始化台账并登记。创建后继续打开当前台账，点击「切换工作区」进入新台账。创建操作会拒绝非空目录。初始化成功但配置保存失败时，已创建的数据库会保留，可重试登记。选择尚未初始化的固定默认入口时，如果目录为空或不存在，程序会初始化该目录。GUI 启动参数继续支持初始化指定目录。
-
-GUI 首次启动时自动在 EXE 旁生成 `config.json`。额外工作区包含 `id` 和 `data_dir`。ID 接受 1–48 个小写英文字母、数字、连字符或下划线，并以字母或数字开头。语言及展示偏好作用于同一安装目录。配置写入使用文件锁和原子替换，`config.json.lock` 为本地锁文件。
+`config.json` 保存整个安装目录共用的语言、页面显示偏好、工作区 ID 和其他目录登记信息。固定默认目录根据 EXE 位置计算。以下示例将默认工作区命名为 `personal`，并登记一个公司工作区。
 
 ```json
 {
   "language": "en",
-  "default_workspace_id": "",
-  "workspaces": [],
+  "default_workspace_id": "personal",
+  "workspaces": [
+    { "id": "company", "data_dir": "D:\\Infrastructure\\Company" }
+  ],
   "views": {
     "servers": "list",
     "applications": "list",
@@ -74,152 +81,160 @@ GUI 首次启动时自动在 EXE 旁生成 `config.json`。额外工作区包含
 }
 ```
 
-描述为最多 240 个字符的单行文字，保存在所属 SQLite 的 `workspace_metadata` 表中，并随数据库备份。当前工作区的描述独立于登记信息保存。GUI 和 MCP 共享数据库描述。工作区 ID 继续保存在本地配置中，用于生成 MCP 绑定名称。
+语言支持 `en`、`zh-Hans` 和 `ru`。各视图支持 `list` 或 `cards`。GUI 会自动保存这些设置。配置更新使用共享的 `config.json.lock` 文件和原子替换。空锁文件会保留在磁盘上，操作系统锁仅在更新配置期间持有。
 
-每个目录保留独立的台账、备份和凭据授权。切换时清空待确认的导入预览和 GUI 中可复制的授权码缓存。数据库中的已有授权继续有效，直到到期或撤销。已启动的 MCP 进程继续使用各自固定的台账和授权状态。同一次 GUI 会话切换台账时沿用启动目录的 WebView2 profile。
+### 启动时选择工作区
 
-工作区页面会为当前台账生成 Codex MCP 模板，包含明确的 `-data-dir`。描述注释采用 `# Infra AI Manager Workspace description: <描述>`。默认 ID 为空时，抬头为 `[mcp_servers.infra-ai-manager]`。ID 为 `company` 时，抬头为 `[mcp_servers.infra-ai-manager-company]`。将需要开放的条目合并到 Codex 配置中。受信任的项目也可使用项目级 `.codex/config.toml`。项目只应访问一套台账时，需检查实际启用的服务列表。修改 ID 或目录后重新生成模板，修改配置或描述后重启 MCP 客户端。
+普通 GUI 启动会打开固定默认工作区。通过 `-data-dir` 可以选择其他初始台账。
 
-MCP 初始化信息会说明固定连接的工作区及描述。`get_workspace` 返回 `id`、`name`、`description` 和 `mcp_name`。项目规则可指定使用哪个绑定。任务归属不明确时，Agent 应先确认工作区。每个已连接 MCP 均可在无需凭据授权码的情况下查询元数据。授权码及资源范围属于各自的台账数据库。
+```powershell
+.\infra-ai-manager.exe -data-dir 'D:\Infrastructure\Company'
+```
 
-### 台账
+已登记的目录使用配置中的 ID。未登记的目录作为临时工作区打开，可在 GUI 中登记。使用该启动参数时，固定默认入口和 EXE 旁的 `config.json` 仍然可用。窗口内切换工作区时，GUI 持续使用启动时选定的 WebView2 profile。
 
-- **服务器**用于管理硬件、网络和资产信息及连接方式。新增服务器须填写英文名和中文名。
-- **应用**用于管理部署和运维信息，可关联服务器。
-- 输入时会即时搜索。空格分隔的搜索词都必须匹配可搜索字段。两类台账均支持环境和标签筛选。服务器还可筛选状态、类型、服务商、地区和机柜位置。应用还可筛选状态、所属服务器和部署方式。筛选选项来自当前台账，存在空值时也可选择。搜索覆盖环境、标签及本地资料引用的名称和路径。
-- 可见命中内容会高亮显示。若命中列表未显示的详细信息，结果会标出匹配字段。
-- 每份清单在本次程序运行期间保留各自的搜索、筛选和排序。名称按中文区域规则自然排序。「最近更新」默认按最新记录优先排序。空的排序值始终排在末尾。「重置」清除搜索和筛选，并恢复名称升序。
-- 服务器行显示关联应用数量，点击后打开对应筛选结果。应用行可打开所属服务器。通过列表/卡片按钮切换台账展示方式。窄窗口中的列表支持横向滚动。
+## 通过 MCP 接入 AI
 
-服务器、应用和 AI 授权分别保存列表/卡片偏好到 `config.json`。切换授权视图会保留已勾选资源和搜索结果。有效授权显示资源数量、到期时间、倒计时及可展开的范围明细。各语言界面的服务器名称使用英文名字段。应用名称沿用保存值。
+### 为目标工作区生成配置
 
-记录 ID 由程序生成并保持稳定。导入时，来源 ID 用于重建导入记录之间的关联，导入记录会获得新 ID。
+打开**工作区**页面，切换到目标台账，复制生成的 Codex 配置。模板包含 EXE 和数据目录的绝对路径、描述注释，以及工作区对应的绑定名称。
 
-### 编辑与本地资料引用
+| 工作区 ID | MCP 绑定名称 |
+| --- | --- |
+| 默认 ID 为空 | `infra-ai-manager` |
+| `personal` | `infra-ai-manager-personal` |
+| `company` | `infra-ai-manager-company` |
 
-用途、备注、采购与保修信息、应用依赖、备份方式及运行手册支持多行文本。在这些字段中按 Enter 换行。点击保存按钮或按 Ctrl / Cmd + Enter 提交表单。单行输入框中的 Enter 会保持表单打开。输入法组词和选字正常保留。
-
-打开已有服务器或应用的编辑窗口时，会获取数据库写锁。`writer_active` 表示是否存在写锁。保存、删除及修改服务器访问方式时，在同一事务中核验持有者令牌并写入。关闭编辑窗口、正常退出 GUI 或切换工作区时，释放当前会话的写锁。异常退出后，可点击「解除锁定并编辑」，确认风险后接管条目。接管使原编辑窗口的令牌失效，原窗口需重新打开条目才能保存。
-
-每个条目支持最多 48 个字符的环境和最多 32 个逗号分隔的标签，每个标签最多 48 个字符。标签会去除首尾空白，并忽略大小写去重。列表和卡片均显示环境、标签及编辑锁状态。
-
-服务器和应用均提供备份位置。「选择文件夹」会在文件系统允许时，将本地路径保存为相对于程序所在目录的路径，包括使用 `..` 指向上级目录。跨盘路径保留绝对路径。这些字段用于记录备份位置。台账快照继续保存在各工作区的 `backups/` 目录。
-
-每个条目最多保存 64 项本地资料引用，包含名称、文件或文件夹类型、路径，以及「向 MCP 公开此路径」设置。通过「选择路径」选择文件或文件夹。相对引用路径以程序所在目录为基准。引用默认仅在 GUI 可见。公开的引用参与 MCP 运维详情搜索，并在结果中返回路径元数据。读取文件内容需使用另行授权的工具。SQLite 快照保存引用元数据。迁移或备份安装目录时，请单独保留所引用的文件。
-
-Excel 导入支持可选的 `环境`、`标签`、`备份位置` 和 `资料引用` 列。标签使用逗号或换行分隔。`资料引用` 填写 JSON 数组，包含 `label`、`kind`（`file` 或 `folder`）、`path` 及可选的 `share_with_mcp`（默认 `false`）。导入保留换行，并在导入事务中校验元数据。已有记录会跳过。写锁由编辑窗口获取，导入元数据不包含写锁。
-
-### 连接方式与密钥
-
-1. 为服务器选择主要 IP 类型，并填写一个有效地址。连接可使用「服务器主要 IP」，也可使用独立的「自定义地址」，例如 IP、主机名或 Web 控制台 URL。跟随主要 IP 的连接在地址无效或缺失时无法生成命令，MCP 和 CLI 此时返回空 `host`。
-2. 选择 SSH、RDP、VNC、WinRM 或其他支持的协议。新增连接时，Windows 服务器默认建议 RDP 和 3389 端口，其他系统默认建议 SSH 和 22 端口。修改服务器操作系统时，程序会保留已有协议。
-3. 使用公钥或私钥字段旁的「导入」「导出」按钮。导入会填入对应字段，点击「保存服务器」后才写入台账。导出保存当前字段内容。单独保存的私钥口令不会写入导出的私钥文件。
-4. SSH 认证方式为「仅密钥」时，显示和复制的命令包含 `-i "<私钥路径>"`。运行前，请将占位符替换为本机私钥文件的路径。
-
-## 连接 AI 客户端
-
-配置中需要填写 MCP 程序的完整本地路径。如果使用自定义数据目录，将 `args` 设置为 `["-data-dir", "D:\\Infra-AI-Manager\\data"]`，并按桌面程序的配置修改路径。
+将两个 EXE 与同一份 `config.json` 放在一起，确保它们解析到相同的 ID 和登记信息。修改配置、工作区 ID 或描述后，重启对应的 MCP 服务。
 
 ### Codex
 
-将以下配置加入 `%USERPROFILE%\.codex\config.toml`。
+将生成的 TOML 合并到 `%USERPROFILE%\.codex\config.toml`。受信任项目的 `.codex/config.toml` 可以保存项目级 MCP 设置。例如，以下两项分别接入个人和公司台账。请修改所有示例路径，并使用桌面程序中已登记的 ID。
 
 ```toml
-[mcp_servers.infra-ai-manager]
+# Infra AI Manager Workspace description: Personal infrastructure
+[mcp_servers.infra-ai-manager-personal]
 command = "C:\\Infra-AI-Manager\\infra-ai-manager-mcp.exe"
-args = []
+args = ["-data-dir", "C:\\Infra-AI-Manager\\data"]
+
+# Infra AI Manager Workspace description: Company production infrastructure
+[mcp_servers.infra-ai-manager-company]
+command = "C:\\Infra-AI-Manager\\infra-ai-manager-mcp.exe"
+args = ["-data-dir", "D:\\Infrastructure\\Company"]
 ```
 
-### Claude Desktop
+使用第一项时，将默认工作区 ID 设置为 `personal`。保留空 ID 时，程序生成的模板使用 `infra-ai-manager` 绑定名称。每个 MCP 进程打开一套固定台账。GUI 切换工作区作用于当前 GUI 窗口。AI 客户端会将配置中的 EXE 作为本地 STDIO 服务启动。
 
-将以下配置合并到 `%APPDATA%\Claude\claude_desktop_config.json`，并保留已有设置。
+请检查各项目在客户端中实际启用的 MCP 服务。每个已连接实例都会向 Agent 提供允许读取的台账元数据。项目规则用于引导工作区选择，客户端启用设置用于控制接入哪些台账。当前配置选项见 [Codex 官方 MCP 指南](https://developers.openai.com/codex/mcp/)。
+
+### 其他本地 MCP 客户端
+
+使用支持启动本地 STDIO MCP 服务的客户端。命令填写 `infra-ai-manager-mcp.exe` 的绝对路径，参数通过 `-data-dir` 指定目标工作区目录。采用 `mcpServers` JSON 配置的客户端，例如 Claude Desktop，可以在其 MCP 配置中使用以下形式。
 
 ```json
 {
   "mcpServers": {
-    "infra-ai-manager": {
+    "infra-ai-manager-company": {
       "command": "C:\\Infra-AI-Manager\\infra-ai-manager-mcp.exe",
-      "args": []
+      "args": ["-data-dir", "D:\\Infrastructure\\Company"]
     }
   }
 }
 ```
 
-保存配置后，重启 AI 客户端。运行 `.\infra-ai-manager-mcp.exe help` 查看 CLI 用法。命令、查询匹配方式和返回字段见 [MCP 参考](docs/MCP-REFERENCE.md)。
+将该项与客户端现有设置合并，然后重启 MCP 连接。直接启动 EXE 且未提供 CLI 命令时，程序会运行 STDIO 服务并等待 MCP 请求。
 
-### 授权读取凭据
+### 帮助 Agent 选择工作区
 
-1. 打开「AI 授权」，按名称、ID、用途、任意公网或内网 IP、服务商、位置及台账清单支持的其他字段搜索。服务器搜索同时包含关联应用元数据。搜索忽略英文大小写，空格分隔的词须全部匹配。卡片显示资源名称、用途、服务器主要 IP 及匹配字段。各清单显示匹配数和总数。「全选匹配项」「反选匹配项」作用于当前可见的服务器。切换搜索时保留已选项，展开「查看已选资源」可核对完整清单，包括当前隐藏的已选项。
-2. 核对已选资源，可选填授权用途。选择默认的「15 分钟」、「1 小时」、「6 小时」、「12 小时」，或选择「自定义分钟」并输入 **10–720 的整数**。点击「生成授权码」。服务器和应用需要分别选择，才能授予各自的凭据范围。
-3. 从生成结果或「当前有效授权」中复制授权码。GUI 进程在授权过期、撤销或退出前将授权码保留在内存中。可以同时创建多个授权。列表显示其范围和到期时间，也可逐个撤销。
-4. 将授权码交给 AI 客户端。客户端须先调用 `unlock_credentials`，然后才能读取授权范围内的 `get_server_access` 或 `get_application_access`。
-
-有效期从生成授权码时开始计算。解锁及读取凭据都沿用同一个到期时间。可以在到期前撤销授权。较长时长允许在更长时间内读取凭据。
-
-每个 MCP 进程分别保存解锁状态。新 Agent 会话或 MCP 进程重启后，需要使用用户已提供且仍有效的同一个授权码调用 `unlock_credentials`。解锁结果包含绝对到期时间 `expires_at`、剩余有效期 `expires_in` 和恢复指导。遇到 `AUTHORIZATION_REQUIRED` 时，Agent 应先复用原码解锁，再重试一次凭据请求。任务中没有可用授权码，或现有码无法授权目标资源时，再向用户索取授权码。重试失败后，按具体错误的指引处理。
-
-数据库保存授权码哈希、到期时间和资源范围。GUI 在启动时、运行期间每分钟以及生成新授权时，删除过期授权记录及其资源范围。GUI 退出后，已发出的授权码可继续使用，直到到期或撤销。MCP 在每次读取凭据时检查到期时间。GUI 关闭期间遗留的过期记录在下次启动 GUI 时清理。可复制的授权码仅保留在桌面进程内存中，重新打开 GUI 后可以查看有效授权的范围和到期时间。
-
-普通台账列表和搜索无需授权码，且不返回凭据。私有访问方式和私密备注不会通过桌面程序以外的 MCP 途径提供。MCP 也不会返回服务器负责人、序列号、采购与保修信息或备份位置。MCP 以只读方式访问 SQLite。远程连接和操作需要另行授权的工具。
-
-可将以下规则加入 AI 客户端的规则：
+初始化指令和 `get_workspace` 会提供固定工作区的 `id`、`name`、`description` 和 `mcp_name`。请填写清楚的工作区描述，并在任务或项目规则中指定目标绑定。项目规则可以保持简短。
 
 ```text
-需要查询已管理的服务器或应用信息时，使用任务或项目规则指定的 Infra AI Manager MCP 绑定。必要时调用 get_workspace 确认身份。工作区归属不明确时先询问用户。仅读取该工作区桌面程序授权范围内资源的凭据。每个新 MCP 进程先使用用户为本任务提供且仍有效的授权码调用 unlock_credentials。遇到 AUTHORIZATION_REQUIRED 时，复用原码解锁并重试一次凭据请求。重试失败后按具体错误的指引处理。没有可用授权码，或现有码无法授权目标资源时，再向用户索取。远程连接或操作请使用另行授权的工具。
+本项目的服务器和应用使用 infra-ai-manager-company。查询前通过 get_workspace 确认工作区。仅读取桌面授权范围内的凭据，远程操作使用另行授权的工具。
 ```
 
-## 备份与本地数据
+同时连接多个台账且归属不清楚时，Agent 应询问用户使用哪个工作区。MCP 服务会在初始化时提供工具说明和凭据授权恢复指引。
 
-「备份/恢复」页面列出 SQLite 备份并提供下载。程序保留最近 14 份每日备份。删除记录前会另行创建备份。当前数据库和备份包含明文密码及密钥。请将它们保存在你控制的位置。
+### 查询元数据并授权凭据
 
-恢复前，请关闭桌面程序及所有正在使用该台账的 MCP 进程。将下例中的目录和备份路径改为实际路径。第一条命令检查当前数据库，第二条命令从备份恢复。
+1. 通过 `get_workspace` 确认工作区。
+2. 通过 `list_servers` 或 `list_applications` 查看概览，通过 `search_servers` 或 `search_applications` 查询运维详情。这些工具支持 `environment` 和 `tag` 筛选。已连接客户端可以直接查询元数据。
+3. 需要凭据时，在对应工作区打开 **AI 授权**。可按名称、ID、用途、IP 或其他台账字段搜索。服务器匹配还包含关联应用元数据。空格分隔的关键词须全部匹配。可按需切换列表或卡片视图。
+4. 选择需要读取凭据的服务器和应用。切换搜索词后保留勾选。核对完整选择范围，设置有效期并生成授权码。服务器与应用的凭据范围分别勾选。
+5. 将授权码提供给 Agent。Agent 先调用 `unlock_credentials`，再通过准确的资源标识调用 `get_server_access` 或 `get_application_access`。建议使用台账查询返回的 ID。
+
+默认有效期为 15 分钟，也可选择 1、6 或 12 小时，或自定义 10–720 分钟。有效期从生成授权码时开始计算。当前有效授权展示资源范围和到期时间，并支持撤销。
+
+每个 MCP 进程分别保存解锁状态。新 Agent 会话或 MCP 重启后，复用用户已为本次任务提供的有效授权码。遇到 `AUTHORIZATION_REQUIRED` 时，使用该码调用 `unlock_credentials`，并重试一次凭据查询。恢复失败时遵循返回的具体指引。授权已过期、已撤销或范围不足时，需要适用的有效授权。
+
+GUI 将可复制的授权码保存在内存中，直到过期、撤销或退出。SQLite 保存授权码哈希、范围和到期时间。已生成的授权码在 GUI 关闭后仍可使用，直到过期或撤销。重新打开 GUI 后可查看已保存的授权详情。工具参数、返回字段和错误处理见 [MCP 参考](docs/MCP-REFERENCE.md)。
+
+### AI 可以读取哪些信息
+
+| 信息 | 访问方式 |
+| --- | --- |
+| 工作区身份、服务器与应用概览、允许共享的运维详情 | 已连接 MCP 客户端可以读取 |
+| 已启用且未标记私有的服务器连接方式，以及应用管理员凭据 | 需要覆盖对应资源的有效授权码 |
+| 私有备注、服务器负责人、序列号、采购与保修信息、备份位置、未共享的资料引用 | 保留在桌面台账中 |
+| 标记为私有的服务器连接方式 | 保留在桌面台账中，凭据授权后也适用 |
+| 明确允许 MCP 共享的本地资料引用 | 运维搜索结果包含路径元数据 |
+
+MCP 以只读方式打开 SQLite。远程会话和引用文件读取使用另行授权的工具。当前数据库及其备份以明文保存密码和密钥。请保护这些文件的存储位置，并仅向预期客户端提供授权码。
+
+## 日常使用
+
+### 搜索、筛选和关联跳转
+
+服务器和应用支持文本搜索、环境与标签筛选、排序，以及列表或卡片视图。搜索会在可搜索字段中匹配全部空格分隔的关键词。高亮文本和字段标签用于解释匹配结果。会话期间，各列表独立保留搜索、筛选和排序。**重置**会清空条件，并恢复按名称升序排列。
+
+服务器行显示关联应用数量，并可打开筛选后的应用列表。应用行可以跳转到关联服务器。窄窗口中的列表支持横向滚动。AI 授权拥有独立显示偏好，切换视图时保留资源选择。当前有效授权中的服务器名称在不同界面语言下统一使用英文名称字段。
+
+### 编辑记录与填写本地路径
+
+- 用途、备注、采购与保修信息、依赖、备份方式和运行手册等字段支持多行文本。在这些字段中按 Enter 换行，通过按钮或 Ctrl / Cmd + Enter 保存。
+- 打开服务器或应用编辑窗口会取得数据库记录锁。关闭编辑窗口、正常退出或切换工作区时释放当前会话的锁。异常退出后，可以通过**解除锁定并编辑**确认接管。原编辑窗口须重新打开记录后才能保存。
+- 每条记录支持环境和逗号分隔的标签，还可以添加带标签的文件或文件夹引用。每项引用的**向 MCP 共享此路径**开关默认关闭。
+- **选择文件夹**用于记录备份位置，**选择路径**用于选择资料引用。文件系统支持时，本地路径使用 EXE 目录作为相对基准。跨磁盘路径保留为绝对路径。移动或备份台账时，请另外保留引用文件。
+- Excel 导入支持预览，为新记录生成 ID 并重新建立导入关联。可选元数据包含环境、标签、备份位置和本地资料引用。
+
+### 维护连接方式
+
+连接方式支持 SSH、RDP、VNC、Web Console、WinRM 和 Other。每项连接可以跟随服务器首选 IP，也可使用自定义地址。为跟随首选 IP 的连接生成命令前，请为选定的 IP 类型填写有效地址。
+
+导入密钥会填充编辑字段，保存服务器后写入台账。导出密钥会保存当前字段内容。请将单独存储的口令与凭据记录妥善保管。仅密钥 SSH 命令包含本地私钥路径占位符，使用前请替换为实际密钥文件路径。
+
+## 备份与恢复
+
+**备份/恢复**支持创建手动快照，并列出可下载的 SQLite 备份。程序创建每日快照，保留最近 14 份每日备份，并在删除记录前另建快照。记录中的备份位置字段用于说明该资源的备份目的地。台账快照保存在工作区的 `backups/` 目录。
+
+通过 `-check` 检查数据库完整性。恢复前，关闭所有使用目标工作区的 GUI 和 MCP 进程。请将以下示例路径替换为目标台账和备份文件。
 
 ```powershell
-& .\infra-ai-manager.exe -data-dir 'D:\Infra-AI-Manager\data' -check
-& .\infra-ai-manager.exe -data-dir 'D:\Infra-AI-Manager\data' -restore 'D:\Backups\inventory.sqlite'
+.\infra-ai-manager.exe -data-dir 'D:\Infrastructure\Company' -check
+.\infra-ai-manager.exe -data-dir 'D:\Infrastructure\Company' -restore 'D:\Backups\inventory.sqlite'
 ```
 
-`-restore` 校验来源及暂存副本，将当前数据库和日志文件以 `.pre-restore-...` 后缀保留，再验证安装后的数据库。失败时尝试回退到保留文件。恢复采用离线命令行入口，因为需要先关闭该台账的全部 GUI 和 MCP 连接。工作区描述随数据库恢复。请单独保留 `config.json` 中的 ID、目录和界面偏好。
+恢复通过离线 `-restore` 命令完成。程序校验备份与暂存副本，将当前数据库及日志文件保留为带 `.pre-restore-...` 后缀的文件，再验证恢复后的数据库。替换失败时会尝试还原保留文件。
 
-### WebView2 存储
+请单独备份 `config.json`，以保留工作区 ID、目录登记和偏好。工作区描述及资料引用元数据包含在数据库快照中，引用文件需要另行复制。
 
-桌面程序会在每次启动时复用 `<data-dir>/webview2/profile/`。「备份/恢复」页面显示 `webview2` 目录的总占用和位置，其中包括早期启动遗留的目录。占用超过 500 MiB 时，程序会显示启动提醒，两次提醒至少间隔 30 天。存储检查失败时，可重新打开「备份/恢复」进行重试。
+**备份/恢复**也会显示 WebView2 存储大小与位置。GUI 复用启动工作区的 `webview2/profile/`。超过 500 MiB 时会在启动时提醒，两次提醒至少间隔 30 天。维护该 profile 前，请关闭相关桌面窗口，并等待 WebView2 进程退出。
 
-将旧 WebView2 目录移到备份位置前，先关闭正在使用该用户数据目录的桌面窗口，并等待相关 WebView2 进程退出。重建 `profile/` 会重置浏览器缓存、配置和本地存储。清理范围请限定为界面显示的 `webview2` 目录。
+## 数据布局与架构
 
-## 架构
+| 位置 | 内容 |
+| --- | --- |
+| `<exe-dir>/config.json` | 语言、显示偏好、默认工作区 ID 和其他登记信息 |
+| `<exe-dir>/config.json.lock` | 共享配置写入锁文件 |
+| `<exe-dir>/data/` | 固定默认工作区 |
+| `<data-dir>/servers.sqlite` | Schema 20 台账、描述、标签、资料引用、记录锁、凭据授权、备份与提醒元数据 |
+| `<data-dir>/backups/` | SQLite 快照 |
+| `<startup-data-dir>/webview2/profile/` | 持久化 GUI 浏览器 profile |
 
-`gui` 构建将浏览器界面、词条表和本地 HTTP API 嵌入同一个桌面 EXE。WebView2 连接回环监听地址。GUI 同时打开一套可写台账。切换工作区时，先等待当前请求结束、校验目标数据库，再更换 Store，并拒绝旧页面的写入。原生窗口标题跟随工作区和配置语言更新。
-
-`mcp` 构建通过 stdio 提供 JSON-RPC，也支持一次性 CLI 查询。每个进程启动时以只读方式打开一套台账，并在整个生命周期内固定使用该目标。GUI 当前选择作用于当前窗口。每个 MCP 进程独立向所属台账数据库核验临时凭据授权。
-
-| 状态 | 权威存储位置 | 作用范围 |
-| --- | --- | --- |
-| 界面语言、展示偏好、工作区 ID 和额外登记 | 两个 EXE 旁的 `config.json` | 一套安装 |
-| 工作区描述、台账记录、环境、标签、资料引用、编辑锁、凭据授权、备份/提醒元数据 | `<data-dir>/servers.sqlite`，结构版本 20 | 一个工作区 |
-| SQLite 快照 | `<data-dir>/backups/` | 一个工作区 |
-| WebView2 运行 profile | `<startup-data-dir>/webview2/profile/` | GUI 启动目录 |
-| 英文、中文和俄文程序提示 | 嵌入的 `cmd/infra-ai-manager/web/locales.json` | 原生与浏览器 GUI 共用 |
-
-默认入口始终为 EXE 旁的 `data/`。GUI 的 `-data-dir` 选择启动台账和 profile 位置。配置保存 ID 及目录引用，SQLite 保存工作区描述和台账元数据。新工作区通过事务初始化。已有数据库及恢复来源均须采用 schema 20。MCP 以只读方式打开 schema 20，并在启动时读取配置身份及数据库描述。
-
-Schema 20 增加 `servers.environment`、`applications.environment` 和 `applications.backup_location`。`resource_tags` 和 `resource_references` 通过外键关联服务器或应用，并随所属条目级联删除。`record_edit_locks` 为每个锁定条目保存持有者令牌、GUI 会话和创建时间。API 根据该表计算 `writer_active`。SQLite 串行处理锁归属变更和台账写入，使强制接管能够阻止旧窗口保存。锁归属令牌仅在 GUI 编辑协议中使用。
-
-## 源码目录
-
-```text
-cmd/infra-ai-manager/    Go 源码、Go 测试与嵌入的 web/ 资源
-scripts/                构建与发布脚本
-docs/                   MCP 参考文档与截图
-tests/                  前端 JavaScript 测试
-release/                本地构建与发布产物
-```
-
-从仓库根目录执行构建命令。脚本通过自身位置解析仓库路径，生成的 Windows 图标资源位于 `cmd/infra-ai-manager/`，两个可执行文件输出到根目录 `release/`。Go 源码继续使用 `gui` 和 `mcp` 构建标签。
+Go 的 `gui` 构建将前端、共享词条表和回环 HTTP API 嵌入同一个桌面 EXE，同时管理一个可写工作区。工作区切换会校验目标，并拒绝旧页面的写入。`mcp` 构建通过 STDIO 提供 JSON-RPC 和一次性 CLI 查询，每个进程固定使用一套只读台账。
 
 ## 构建与打包
 
-Windows 构建需要 Go 1.26 或更新版本和 PowerShell。前端检查需要 Node.js。构建脚本使用固定版本的 `go-winres` 工具，从 `cmd/infra-ai-manager/web/logo.png` 生成嵌入 EXE 的 Windows 图标。如果模块缓存中没有该工具，Go 会下载它。
+在 Windows 上使用 Go 1.26 或更新版本、PowerShell 和 Node.js 构建。从仓库根目录执行以下命令。
 
 ```powershell
 go vet -tags gui ./...
@@ -232,18 +247,18 @@ node --test tests/*.test.cjs
 .\scripts\package-release.ps1
 ```
 
-`scripts/build.ps1` 会运行 GUI 和 MCP 构建标签的 Go 测试，并将两个程序生成到 `release/`。`scripts/package-release.ps1` 会重新编译程序，检查 MCP 版本是否为 `v3.3.0`，然后生成 ZIP 并输出 SHA-256 校验值。
+构建脚本运行两种构建标签的测试，并将两个 EXE 输出到 `release/`。脚本使用固定版本的 `go-winres` 生成 Windows 图标资源。打包脚本重新编译程序、检查文档对应版本，并生成 `release/Infra-AI-Manager-v3.3.0-windows-amd64.zip` 及 SHA-256 结果。ZIP 包含两个 EXE、中英文 README、更新日志、许可证、MCP 参考及截图。
 
-前端检查覆盖全部支持语言的词条键名与占位符一致性、直接翻译调用、静态无障碍标签、程序自身的 GUI 错误消息、参数原文保留和表单校验提示。GUI 构建标签的 Go 测试还会验证原生提示与嵌入的浏览器资源共用词条表。
+```text
+cmd/infra-ai-manager/    Go 源码、Go 测试与嵌入的 web/ 资源
+scripts/                构建与发布脚本
+docs/                   MCP 参考文档与截图
+tests/                  前端 JavaScript 测试
+release/                本地构建与发布产物
+```
 
-Windows amd64 发布 ZIP 包含以下文件。
-
-- 根目录中的 `infra-ai-manager.exe` 和 `infra-ai-manager-mcp.exe`
-- 根目录中的 `README.md`、`README_CN.md`、`CHANGELOG.md` 和 `LICENSE`
-- `docs/MCP-REFERENCE.md` 及 `docs/img/` 下的四张 README 截图
-
-脚本不会将 `release/` 中的其他文件放入 ZIP。上传前检查 ZIP 文件清单，并将脚本输出的 SHA-256 校验值写入发布记录。
+脚本根据自身位置解析仓库路径。构建产物和本地运行数据已被 Git 忽略。运行 `.\release\infra-ai-manager-mcp.exe help` 查看 CLI 命令和筛选方式，完整查询约定见 [MCP 参考](docs/MCP-REFERENCE.md)。
 
 ## 许可证
 
-Infra AI Manager 依据 GNU GPL v3.0 许可证发布。详见 [LICENSE](LICENSE)。
+采用 GNU General Public License v3.0 发布。参见 [LICENSE](LICENSE)。

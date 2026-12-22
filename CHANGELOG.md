@@ -108,13 +108,13 @@
 
 - **Complete GUI localization.** The GUI now supports Simplified Chinese, English, and Russian across main pages, dialogs, forms, authorization, backup and recovery, import previews, confirmations, validation messages, and error messages.
 - **Persistent language preference.** The language selector stores the selected locale in the WebView2 profile with the `infra-ai-manager-locale` cookie and restores it on the next launch.
-- **Database compatibility.** SQLite schema 18 is unchanged. Existing inventory data, backups, and MCP contracts remain compatible. Follow the [upgrade instructions](README.md#install-or-upgrade) when replacing both executables.
+- **Database compatibility.** SQLite schema 18 is unchanged. Existing inventory data, backups, and MCP contracts remain compatible. Follow the [upgrade instructions](https://github.com/MeowLove/Infra-AI-Manager/blob/cd9a9ac5f480e13d8472165767e36578e400b439/README.md#install-or-upgrade) when replacing both executables.
 
 ### 简体中文
 
 - **GUI 全面国际化。** 主页面、弹窗、表单、AI 授权、备份与恢复、导入预览、确认框、校验提示和错误提示均支持简体中文、英文和俄文。
 - **语言偏好持久化。** 语言选择器使用 WebView2 profile 中的 `infra-ai-manager-locale` Cookie 保存选择，程序下次启动时自动恢复。
-- **数据库兼容性。** SQLite 结构仍为版本 18。现有台账数据、备份和 MCP 契约保持兼容。替换两个 EXE 时请按[升级说明](README_CN.md#安装与升级)操作。
+- **数据库兼容性。** SQLite 结构仍为版本 18。现有台账数据、备份和 MCP 契约保持兼容。替换两个 EXE 时请按[升级说明](https://github.com/MeowLove/Infra-AI-Manager/blob/cd9a9ac5f480e13d8472165767e36578e400b439/README_CN.md#安装与升级)操作。
 
 ## v2.0.0
 
@@ -123,14 +123,14 @@
 - **Inventory navigation.** Server rows show linked application counts and open the matching application list. Application rows open their linked server.
 - **Search and sorting.** Visible matches are highlighted. Results matched through fields hidden from the list identify those fields. Recent-update sorting defaults to newest first.
 - **Forms and narrow layouts.** Server address and connection fields appear earlier in the form. Application saving reports progress and retains form values after errors. Narrow inventory lists use labeled cards, and form actions stay available while scrolling.
-- **Upgrade.** SQLite schema 18 is unchanged. Follow the [upgrade instructions](README.md#install-or-upgrade). Back up the inventory, close the GUI and MCP processes, replace both executables, and retain the data directory.
+- **Upgrade.** SQLite schema 18 is unchanged. Follow the [upgrade instructions](https://github.com/MeowLove/Infra-AI-Manager/blob/cd9a9ac5f480e13d8472165767e36578e400b439/README.md#install-or-upgrade). Back up the inventory, close the GUI and MCP processes, replace both executables, and retain the data directory.
 
 ### 简体中文
 
 - **台账导航。** 服务器行显示关联应用数量，并可打开对应的应用筛选结果。应用行可打开所属服务器。
 - **搜索与排序。** 可见命中内容会高亮显示。若命中列表未显示的字段，结果会标出字段名称。「最近更新」默认按最新记录优先排序。
 - **表单与窄屏布局。** 服务器地址和访问方式字段前置。应用保存时显示进度，出错后保留已填内容。窄窗口清单使用带字段名的卡片，滚动表单时保存操作保持可用。
-- **升级。** SQLite 数据库结构仍为版本 18。请按[升级说明](README_CN.md#安装与升级)操作。先备份台账，关闭 GUI 和 MCP 程序，再替换两个 EXE 并保留现有数据目录。
+- **升级。** SQLite 数据库结构仍为版本 18。请按[升级说明](https://github.com/MeowLove/Infra-AI-Manager/blob/cd9a9ac5f480e13d8472165767e36578e400b439/README_CN.md#安装与升级)操作。先备份台账，关闭 GUI 和 MCP 程序，再替换两个 EXE 并保留现有数据目录。
 
 ## v1.5.1
 
@@ -138,13 +138,13 @@
 
 - **Agent authorization recovery.** MCP initialization, tool descriptions, unlock responses, and CLI help guide Agents to reuse an existing active user-provided code in each new or restarted MCP process. Recovery retries the credential request once.
 - **Authorization errors.** Distinguish a process awaiting unlock, an expired authorization, a revoked or removed grant, a scope mismatch, and an unverifiable code. Unlock responses include the absolute expiry time and remaining lifetime.
-- **Upgrade.** Uses SQLite schema 18. Replace both executables and restart the MCP client to load the updated Agent guidance. Follow the [upgrade instructions](README.md#install-or-upgrade).
+- **Upgrade.** Uses SQLite schema 18. Replace both executables and restart the MCP client to load the updated Agent guidance. Follow the [upgrade instructions](https://github.com/MeowLove/Infra-AI-Manager/blob/cd9a9ac5f480e13d8472165767e36578e400b439/README.md#install-or-upgrade).
 
 ### 简体中文
 
 - **Agent 授权恢复。** MCP 初始化说明、工具描述、解锁返回信息和 CLI 帮助会指导 Agent 在新进程或重启后复用用户已提供且仍有效的授权码。恢复解锁后重试一次凭据请求。
 - **授权错误。** 区分当前进程待解锁、授权到期、授权已撤销或删除、资源范围不符以及授权码无法验证。解锁结果包含绝对到期时间和剩余有效期。
-- **升级。** 使用 SQLite 数据库结构版本 18。替换两个 EXE 并重启 MCP 客户端，以加载更新后的 Agent 指导。详见[升级说明](README_CN.md#安装与升级)。
+- **升级。** 使用 SQLite 数据库结构版本 18。替换两个 EXE 并重启 MCP 客户端，以加载更新后的 Agent 指导。详见[升级说明](https://github.com/MeowLove/Infra-AI-Manager/blob/cd9a9ac5f480e13d8472165767e36578e400b439/README_CN.md#安装与升级)。
 
 ## v1.5.0
 
@@ -152,13 +152,13 @@
 
 - **Authorization duration.** Choose 15 minutes (the default), 1 hour, 6 hours, 12 hours, or a custom integer from 10 to 720 minutes. The validity period starts at generation. Each credential read checks the authorization's expiry time and scope.
 - **Expired authorization cleanup.** The GUI deletes expired database authorizations and their resource scopes at startup, every minute while running, and when generating a new authorization. Codes expire while the GUI is closed. Remaining expired records are cleaned at the next GUI startup.
-- **Upgrade.** v1.5.0 uses SQLite schema 18, shared with v1.1.0 and v1.3.0. Follow the [upgrade instructions](README.md#install-or-upgrade).
+- **Upgrade.** v1.5.0 uses SQLite schema 18, shared with v1.1.0 and v1.3.0. Follow the [upgrade instructions](https://github.com/MeowLove/Infra-AI-Manager/blob/cd9a9ac5f480e13d8472165767e36578e400b439/README.md#install-or-upgrade).
 
 ### 简体中文
 
 - **授权时长。** 可选择默认的 15 分钟、1 小时、6 小时、12 小时，或输入 10–720 的整数分钟。有效期从生成时开始计算。每次读取凭据都会检查授权到期时间和资源范围。
 - **过期授权清理。** GUI 在启动时、运行期间每分钟以及生成新授权时，删除数据库中的过期授权及其资源范围。GUI 关闭期间授权仍会按时到期，遗留的过期记录在下次启动 GUI 时清理。
-- **升级。** v1.5.0 使用 SQLite 数据库结构版本 18，与 v1.1.0、v1.3.0 一致。详见[升级说明](README_CN.md#安装与升级)。
+- **升级。** v1.5.0 使用 SQLite 数据库结构版本 18，与 v1.1.0、v1.3.0 一致。详见[升级说明](https://github.com/MeowLove/Infra-AI-Manager/blob/cd9a9ac5f480e13d8472165767e36578e400b439/README_CN.md#安装与升级)。
 
 ## v1.3.0
 
@@ -168,7 +168,7 @@
 - **Key files.** Each connection method has Import and Export actions for both key fields. Imported keys are stored when you save the server.
 - **Key-only SSH.** Displayed and copied commands include `-i "<私钥路径>"`. Replace the placeholder with your local private key path.
 - **Windows icon.** The desktop app uses the project logo in its sidebar and native window. Both Windows executables embed the icon for Explorer and shortcuts.
-- **Upgrade from v1.1.0.** Both versions use SQLite schema 18. Replace the executables and keep the existing data directory. See the [upgrade instructions](README.md#install-or-upgrade).
+- **Upgrade from v1.1.0.** Both versions use SQLite schema 18. Replace the executables and keep the existing data directory. See the [upgrade instructions](https://github.com/MeowLove/Infra-AI-Manager/blob/cd9a9ac5f480e13d8472165767e36578e400b439/README.md#install-or-upgrade).
 
 ### 简体中文
 
@@ -176,4 +176,4 @@
 - **密钥文件。** 每条访问方式的公钥和私钥字段均提供「导入」和「导出」。点击「保存服务器」后，导入的密钥才会写入台账。
 - **仅密钥 SSH。** 显示和复制的命令包含 `-i "<私钥路径>"`。运行前请将占位符替换为本机私钥文件的路径。
 - **Windows 图标。** 桌面程序的侧栏和原生窗口使用项目 Logo。两个 Windows EXE 都嵌入了图标，供资源管理器和快捷方式显示。
-- **从 v1.1.0 升级。** 两版使用相同的 SQLite 数据库结构（版本 18）。替换 EXE 并保留原数据目录。详见[升级说明](README_CN.md#安装与升级)。
+- **从 v1.1.0 升级。** 两版使用相同的 SQLite 数据库结构（版本 18）。替换 EXE 并保留原数据目录。详见[升级说明](https://github.com/MeowLove/Infra-AI-Manager/blob/cd9a9ac5f480e13d8472165767e36578e400b439/README_CN.md#安装与升级)。
