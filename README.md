@@ -1,10 +1,12 @@
 # Infra AI Manager
 
-[简体中文](README_CN.md) · [Download](https://github.com/MeowLove/Infra-AI-Manager/releases) · [Release notes](CHANGELOG.md) · [MCP reference](docs/MCP-REFERENCE.md)
+[简体中文](README_CN.md) · [Product blog](https://www.cxthhhhh.com/2026/12/22/infra-ai-manager-v3-3-0.html) · [Download](https://github.com/MeowLove/Infra-AI-Manager/releases) · [Release notes](CHANGELOG.md) · [MCP reference](docs/MCP-REFERENCE.md)
 
 **v3.3.0 · Windows desktop · SQLite schema 20**
 
 Infra AI Manager keeps server inventories, application details and connection credentials in local workspaces. Manage records in the desktop app, connect an AI client to the intended workspace, and grant temporary access to selected credentials when a task needs them.
+
+Read the [Infra AI Manager v3 product introduction](https://www.cxthhhhh.com/2026/12/22/infra-ai-manager-v3-3-0.html) for the product model, workspace architecture and AI-assisted operations workflow.
 
 ## What you can manage
 

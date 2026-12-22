@@ -1,10 +1,12 @@
 # Infra AI Manager
 
-[English](README.md) · [下载](https://github.com/MeowLove/Infra-AI-Manager/releases) · [发布说明](CHANGELOG.md) · [MCP 参考](docs/MCP-REFERENCE.md)
+[English](README.md) · [产品博客](https://www.cxthhhhh.com/2026/12/22/infra-ai-manager-v3-3-0.html) · [下载](https://github.com/MeowLove/Infra-AI-Manager/releases) · [发布说明](CHANGELOG.md) · [MCP 参考](docs/MCP-REFERENCE.md)
 
 **v3.3.0 · Windows 桌面程序 · SQLite schema 20**
 
 Infra AI Manager 通过本地工作区管理服务器台账、应用资料和连接凭据。在桌面程序中维护记录，将 AI 客户端接入指定工作区，并在任务需要时临时授权读取所选资源的凭据。
+
+产品模型、工作区架构和 AI 协作流程见 [Infra AI Manager v3 产品介绍](https://www.cxthhhhh.com/2026/12/22/infra-ai-manager-v3-3-0.html)。
 
 ## 可以管理什么
 
