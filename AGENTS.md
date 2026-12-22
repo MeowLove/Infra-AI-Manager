@@ -2,35 +2,35 @@
 
 ## Scope and language
 
-- This repository is the standalone Infra AI Manager project.
-- Write project files only inside this repository.
-- Use English for canonical documentation and user-facing project instructions. Keep `README_CN.md` aligned with `README.md` when behavior, setup, or security guidance changes.
-- Never add real server names, addresses, usernames, passwords, private keys, authorization codes, production database files, or backups to source control.
+- Keep this standalone Infra AI Manager project's files inside this repository.
+- Use English for canonical documentation and project instructions. Keep `README_CN.md` and `AGENTS_CN.md` aligned with their English counterparts.
+- Keep affected READMEs, `docs/MCP-REFERENCE.md` and tests aligned when features, interfaces or security boundaries change.
 
 ## Architecture
 
 - Preserve the separate `gui` and `mcp` Go build-tag entry points.
-- The GUI may manage inventory records and local backups. MCP must remain read-only for inventory and must not execute SSH, RDP, or other remote sessions.
-- Credential retrieval requires the existing short-lived desktop authorization flow.
-- Keep data beside the executable by default and preserve `-data-dir` behavior for portable deployments.
-- Maintain GUI translations in the shared embedded `cmd/infra-ai-manager/web/locales.json` catalog, keeping English, Simplified Chinese and Russian keys and placeholders aligned. Preserve user-authored workspace IDs and descriptions when rendering localized interfaces.
+- GUI manages inventory and backups. MCP opens SQLite read-only. Remote actions belong to separately authorized tools.
+- Keep the default workspace at executable-adjacent `data/`. GUI `-data-dir` selects the initial workspace. Each MCP process remains bound to its startup workspace.
+- Store workspace IDs, registrations and interface preferences in `config.json`, and workspace descriptions in SQLite.
+- Preserve short-lived desktop credential authorization scopes, expiry, revocation and private-field exclusions across MCP and CLI. Expose only explicitly shared local-reference path metadata through MCP.
+- Validate record-lock owner tokens in the same transaction as inventory writes. Reject writes from stale workspace pages.
+- Keep English, Simplified Chinese and Russian keys and placeholders aligned in `cmd/infra-ai-manager/web/locales.json`. Preserve user-authored workspace IDs and descriptions during localization.
 
 ## Data protection
 
-- Treat SQLite, WAL/SHM files, backups, WebView2 user data, logs, and release executables as local runtime artifacts.
-- Keep runtime data and generated binaries excluded through `.gitignore`.
-- Before schema migrations, preserve the existing verified backup and transactional migration behavior.
-- Do not print real inventory rows or credentials in test output, logs, or handoff notes.
+- Keep runtime configuration, SQLite/WAL/SHM, backups, WebView2 data, logs and generated binaries local and Git-ignored.
+- Keep real infrastructure identities, credentials and authorization codes out of source control. Use synthetic inventory in tests, logs and handoff notes.
+- Use `schemaVersion` as the database schema contract. Existing databases and restore sources must match it. Initialize new databases transactionally and preserve verified backup and restore recovery behavior.
 
 ## Verification
 
-- For Go changes, run the affected build-tag tests and matching `go vet` checks.
-- For browser UI JavaScript changes, run `node --check cmd/infra-ai-manager/web/app.js` and inspect the resulting GUI when feasible.
-- After feature changes and before pushing, run `scripts/build.ps1` to test and build both GUI and MCP executables, then verify both files in `release/`.
-- Run `git diff --check` on changed paths before committing.
-- Review the staged file list and ensure runtime data, binaries, and unrelated files are absent before pushing.
+- For Go changes, run affected build-tag tests and matching `go vet` checks. Shared Go changes require both `gui` and `mcp` checks.
+- For frontend changes, run `node --check cmd/infra-ai-manager/web/app.js`, `node --check cmd/infra-ai-manager/web/i18n.js` and `node --test tests/*.test.cjs`. Inspect affected GUI layouts and interactions when feasible.
+- For changes to executable behavior or build inputs, run `scripts/build.ps1` before pushing and verify both executables in `release/`.
+- When preparing a release, run `scripts/package-release.ps1` and verify the ZIP contents, documentation links and reported version.
+- Before committing, run `git diff --check` and review staged paths for runtime data, binaries and unrelated files.
 
 ## Changes and GitHub synchronization
 
-- After making substantive progress or changing important files and passing the necessary checks, promptly commit and push to the target branch.
-- Before pushing, confirm the target branch, remote state, and files included in the commit, and preserve other working-tree changes.
+- After verified substantive changes, promptly commit and push to the target branch.
+- Before pushing, confirm the branch, remote state and included files. Preserve unrelated working-tree changes.
