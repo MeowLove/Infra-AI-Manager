@@ -118,6 +118,11 @@ test("workspace descriptions preserve user text that matches a translation key",
   await context.renderWorkspaces();
   assert.match(view.innerHTML, /<p class="workspace-purpose">Servers<\/p>/);
   assert.doesNotMatch(view.innerHTML, /<p class="workspace-purpose">服务器<\/p>/);
+  const workspaceForm = view.innerHTML.match(/<form id="workspace-form"[\s\S]*?<\/form>/)[0];
+  assert.match(workspaceForm, /<fieldset class="workspace-mode"><legend>工作区操作<\/legend>/);
+  assert.equal((workspaceForm.match(/type="submit"/g) || []).length, 1);
+  assert.match(workspaceForm, /name="workspace-mode" value="register" checked/);
+  assert.match(workspaceForm, /name="workspace-mode" value="create"/);
 });
 
 test("workspace headers retain authored descriptions and clear them when switching to an empty description", async () => {

@@ -1,6 +1,6 @@
 # Release notes · 发布说明
 
-## Unreleased
+## v3.5.0
 
 ### English
 
@@ -8,6 +8,7 @@
 - Expanded MCP initialization instructions, tool descriptions and CLI help to cover workspace selection, discovery, result identification, scoped credential access and recovery. Application credential discovery uses permitted metadata.
 - Documented optional environments and tags, matching rules, information tiers and Agent workflows in both READMEs and the MCP reference. Added shared Go/JavaScript matching fixtures and privacy regression coverage.
 - Replaced the workspace banner's ambiguous down arrow with a clear two-way workspace-switch icon. The complete header control remains clickable and opens workspace management.
+- Changed the workspace registration form to a clearly labeled operation selector with one submit button. The button label follows the selected registration, creation or edit operation.
 - Added the v3 product introduction and linked it from both README versions. The introduction describes the local inventory model, workspace isolation, scoped AI access and the GUI/MCP workflow.
 
 ### 简体中文
@@ -16,6 +17,7 @@
 - 完善 MCP 初始化指令、工具描述和 CLI 帮助，涵盖工作区选择、资源检索、结果识别、限定范围的凭据访问及恢复流程。应用凭据定位使用允许共享的元数据。
 - 在中英文 README 和 MCP 参考中说明可选环境与标签、匹配规则、信息层级及 Agent 工作流。增加 Go/JavaScript 共用匹配用例和隐私回归覆盖。
 - 将工作区横幅中容易误解的向下箭头改为明确的双向工作区切换图标。整个页头控件仍可点击并进入工作区管理。
+- 将工作区登记表单改为语义明确的操作模式选择，并保留一个提交按钮。按钮文字会根据登记、创建或编辑操作变化。
 - 新增 v3 产品介绍，并在中英文 README 中建立链接。文章说明本地台账模型、工作区隔离、限定范围的 AI 访问以及 GUI/MCP 工作流。
 
 ## v3.3.0

@@ -4,7 +4,7 @@ The MCP process uses JSON-RPC over stdin/stdout. One-shot CLI commands print
 the JSON value directly. MCP tool calls return the same value in
 result.content[0].text.
 
-## Workspace configuration in v3.3.0
+## Workspace configuration in v3.5.0
 
 Workspace IDs and directory registrations are read from executable-adjacent `config.json`. Descriptions are read from `workspace_metadata` in SQLite schema 20. This release requires schema 20. Initialize new inventories in the GUI before starting MCP. Each MCP process resolves its identity at startup and keeps its explicit inventory target. Restart the MCP client after configuration changes.
 

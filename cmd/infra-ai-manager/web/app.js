@@ -1284,11 +1284,15 @@ async function renderWorkspaces() {
       <p>${htmlMessage("Create a workspace in an empty or new directory. Then switch to it from the registered list.")}</p>
       <form id="workspace-form" class="workspace-form">
         <input type="hidden" name="key" value="${escapeHTML(data.current.key === "unregistered" ? "" : data.current.key)}">
+        <fieldset class="workspace-mode"><legend>${htmlMessage("Workspace operation")}</legend>
+          <label><input type="radio" name="workspace-mode" value="register" checked><span>${htmlMessage("Register existing workspace")}</span></label>
+          <label><input type="radio" name="workspace-mode" value="create"><span>${htmlMessage("Create new workspace")}</span></label>
+        </fieldset>
         <label class="form-field"><span>${htmlMessage("Workspace ID")}</span><input name="id" ${data.current.is_default ? "" : "required"} maxlength="48" pattern="[a-z0-9][a-z0-9_-]{0,47}" value="${escapeHTML(data.current.id)}" autocomplete="off" spellcheck="false"></label>
         <p>${htmlMessage("Use lowercase letters, digits, hyphens or underscores. The default workspace ID may be empty.")}</p>
         <label class="form-field"><span>${htmlMessage("Data directory")}</span><input name="data_dir" required ${data.current.is_default ? "readonly" : ""} value="${escapeHTML(data.current.data_dir)}" autocomplete="off" spellcheck="false"></label>
         <p class="form-error" id="workspace-error" role="alert" tabindex="-1" hidden></p>
-        <div class="workspace-actions"><button class="button button-primary" type="submit">${htmlMessage("Save workspace")}</button><button class="button button-secondary" type="button" id="new-workspace">${htmlMessage("Register existing workspace")}</button><button class="button button-secondary" type="button" id="create-workspace">${htmlMessage("Create new workspace")}</button></div>
+        <div class="workspace-actions"><button class="button button-primary" type="submit">${htmlMessage("Register existing workspace")}</button></div>
       </form>
     </details>
     <section class="recovery-note workspace-panel">
@@ -1300,6 +1304,10 @@ async function renderWorkspaces() {
     </section>`;
   const form = document.querySelector("#workspace-form");
   let createMode = false;
+  const updateWorkspaceMode = create => {
+    createMode = create;
+    form.querySelector('[type="submit"]').textContent = translateMessage(create ? "Create new workspace" : form.elements.namedItem("key").value ? "Save workspace" : "Register existing workspace");
+  };
   const descriptionForm = document.querySelector("#workspace-description-form");
   descriptionForm.addEventListener("submit", async event => {
     event.preventDefault();
@@ -1346,10 +1354,10 @@ async function renderWorkspaces() {
   });
   document.querySelectorAll("[data-edit-workspace]").forEach(button => button.addEventListener("click", () => {
     const workspace = data.workspaces.find(workspace => workspace.key === button.dataset.editWorkspace);
-    createMode = false;
+    form.querySelector('[name="workspace-mode"][value="register"]').checked = true;
     document.querySelector("#workspace-editor").open = true;
-    form.querySelector('[type="submit"]').textContent = translateMessage("Save workspace");
     form.elements.namedItem("key").value = workspace.key;
+    updateWorkspaceMode(false);
     form.elements.namedItem("id").value = workspace.id;
     form.elements.namedItem("id").required = !workspace.is_default;
     const directory = form.elements.namedItem("data_dir");
@@ -1357,17 +1365,16 @@ async function renderWorkspaces() {
     directory.readOnly = workspace.is_default;
     form.elements.namedItem("id").focus();
   }));
-  const prepareNewWorkspace = create => {
-    createMode = create;
+  form.querySelectorAll('[name="workspace-mode"]').forEach(option => option.addEventListener("change", () => {
+    const create = option.value === "create";
     for (const name of ["key", "id", "data_dir"]) form.elements.namedItem(name).value = "";
     if (!create && data.current.key === "unregistered") form.elements.namedItem("data_dir").value = data.current.data_dir;
     form.elements.namedItem("id").required = true;
     form.elements.namedItem("data_dir").readOnly = false;
-    form.querySelector('[type="submit"]').textContent = translateMessage(create ? "Create new workspace" : "Register existing workspace");
+    updateWorkspaceMode(create);
+    document.querySelector("#workspace-error").hidden = true;
     form.elements.namedItem("id").focus();
-  };
-  document.querySelector("#new-workspace").addEventListener("click", () => prepareNewWorkspace(false));
-  document.querySelector("#create-workspace").addEventListener("click", () => prepareNewWorkspace(true));
+  }));
   document.querySelectorAll("[data-remove-workspace]").forEach(button => button.addEventListener("click", async () => {
     if (!window.confirm(translateMessage("Remove this workspace registration? Its inventory files will be kept."))) return;
     button.disabled = true;

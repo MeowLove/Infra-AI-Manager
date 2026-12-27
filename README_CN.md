@@ -2,7 +2,7 @@
 
 [English](README.md) · [产品博客](https://www.cxthhhhh.com/2026/12/22/infra-ai-manager-v3-3-0.html) · [下载](https://github.com/MeowLove/Infra-AI-Manager/releases) · [发布说明](CHANGELOG.md) · [MCP 参考](docs/MCP-REFERENCE.md)
 
-**v3.3.0 · Windows 桌面程序 · SQLite schema 20**
+**v3.5.0 · Windows 桌面程序 · SQLite schema 20**
 
 Infra AI Manager 通过本地工作区管理服务器台账、应用资料和连接凭据。在桌面程序中维护记录，将 AI 客户端接入指定工作区，并在任务需要时临时授权读取所选资源的凭据。
 
@@ -53,7 +53,7 @@ Infra AI Manager 通过本地工作区管理服务器台账、应用资料和连
 
 ### 创建、登记和切换
 
-紧凑工作区控件常驻页头，展示当前名称和单行描述。悬停可查看完整文本，点击可打开工作区管理。窄窗口会将控件放在页面标题下方。切换工作区后显示约四秒的确认提示。原生窗口标题也包含工作区名称和描述。
+紧凑工作区控件常驻页头，展示当前名称和单行描述。悬停可查看完整文本，点击可打开工作区管理。窄窗口会将控件放在页面标题下方。切换工作区后显示约四秒的确认提示。原生窗口标题也包含工作区名称和描述。在登记表单中，先选择“登记已有工作区”或“创建新工作区”，再使用唯一的操作按钮提交。
 
 - **默认工作区**始终指向 EXE 旁的 `data/`。可以编辑其 ID 和数据库描述，目录固定。
 - **创建新工作区**会初始化一个空目录或新目录，并以唯一 ID 登记。点击**切换工作区**后进入该台账。
@@ -253,7 +253,7 @@ node --test tests/*.test.cjs
 .\scripts\package-release.ps1
 ```
 
-构建脚本运行两种构建标签的测试，并将两个 EXE 输出到 `release/`。脚本使用固定版本的 `go-winres` 生成 Windows 图标资源。打包脚本重新编译程序、检查文档对应版本，并生成 `release/Infra-AI-Manager-v3.3.0-windows-amd64.zip` 及 SHA-256 结果。ZIP 包含两个 EXE、中英文 README、更新日志、许可证、MCP 参考及截图。
+构建脚本运行两种构建标签的测试，并将两个 EXE 输出到 `release/`。脚本使用固定版本的 `go-winres` 生成 Windows 图标资源。打包脚本重新编译程序、检查文档对应版本，并生成 `release/Infra-AI-Manager-v3.5.0-windows-amd64.zip` 及 SHA-256 结果。ZIP 包含两个 EXE、中英文 README、更新日志、许可证、MCP 参考及截图。四张截图分别对应服务器、应用、AI 授权、备份与恢复页面，不包含工作区登记表单。
 
 ```text
 cmd/infra-ai-manager/    Go 源码、Go 测试与嵌入的 web/ 资源

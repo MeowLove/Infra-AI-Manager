@@ -2,7 +2,7 @@
 
 [简体中文](README_CN.md) · [Product blog](https://www.cxthhhhh.com/2026/12/22/infra-ai-manager-v3-3-0.html) · [Download](https://github.com/MeowLove/Infra-AI-Manager/releases) · [Release notes](CHANGELOG.md) · [MCP reference](docs/MCP-REFERENCE.md)
 
-**v3.3.0 · Windows desktop · SQLite schema 20**
+**v3.5.0 · Windows desktop · SQLite schema 20**
 
 Infra AI Manager keeps server inventories, application details and connection credentials in local workspaces. Manage records in the desktop app, connect an AI client to the intended workspace, and grant temporary access to selected credentials when a task needs them.
 
@@ -53,7 +53,7 @@ The current release initializes and opens SQLite schema 20 inventories. Existing
 
 ### Create, register and switch
 
-The compact workspace control stays in the page header and shows the current name and a single-line description. Hover to read the full text or click to open workspace management. Narrow windows place the control below the page heading. Switching workspaces shows a confirmation for about four seconds. The native window title also includes the workspace name and description.
+The compact workspace control stays in the page header and shows the current name and a single-line description. Hover to read the full text or click to open workspace management. Narrow windows place the control below the page heading. Switching workspaces shows a confirmation for about four seconds. The native window title also includes the workspace name and description. In the registration form, choose whether to register an existing inventory or create a new one, then use the single action button.
 
 - **Default workspace** always points to `data/` beside the executable. You can edit its ID and database description. Its directory is fixed.
 - **Create new workspace** initializes an empty or new directory and registers it under a unique ID. Select **Switch workspace** to enter it.
@@ -253,7 +253,7 @@ node --test tests/*.test.cjs
 .\scripts\package-release.ps1
 ```
 
-The build script runs both build-tag test suites and builds both executables into `release/`. It uses pinned `go-winres` to generate Windows icon resources. The packaging script rebuilds the programs, checks their documented version and creates `release/Infra-AI-Manager-v3.3.0-windows-amd64.zip` with a SHA-256 result. The ZIP contains the two executables, both READMEs, changelog, license, MCP reference and screenshots.
+The build script runs both build-tag test suites and builds both executables into `release/`. It uses pinned `go-winres` to generate Windows icon resources. The packaging script rebuilds the programs, checks their documented version and creates `release/Infra-AI-Manager-v3.5.0-windows-amd64.zip` with a SHA-256 result. The ZIP contains the two executables, both READMEs, changelog, license, MCP reference and screenshots. The four screenshots cover server, application, AI authorization, and backup/recovery pages. They do not show the workspace registration form.
 
 ```text
 cmd/infra-ai-manager/    Go source, Go tests and embedded web/ resources
