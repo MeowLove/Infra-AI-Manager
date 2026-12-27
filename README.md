@@ -37,6 +37,10 @@ Read the [Infra AI Manager v3 product introduction](https://www.cxthhhhh.com/202
 
 ![Backups and recovery](docs/img/Demo-Backup-Recovery.jpg)
 
+### Workspaces
+
+![Workspace registration and switching](docs/img/Demo-Workspaces.jpg)
+
 </details>
 
 ## Get started

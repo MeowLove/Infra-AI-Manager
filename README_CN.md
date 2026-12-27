@@ -37,6 +37,10 @@ Infra AI Manager 通过本地工作区管理服务器台账、应用资料和连
 
 ![备份与恢复](docs/img/Demo-Backup-Recovery.jpg)
 
+### 工作区
+
+![工作区登记与切换](docs/img/Demo-Workspaces.jpg)
+
 </details>
 
 ## 快速开始

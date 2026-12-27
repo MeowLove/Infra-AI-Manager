@@ -27,6 +27,7 @@ $files = @(
     'docs/img/Demo-Application.jpg',
     'docs/img/Demo-AI-Authorization.jpg',
     'docs/img/Demo-Backup-Recovery.jpg',
+    'docs/img/Demo-Workspaces.jpg',
     'LICENSE'
 )
 
