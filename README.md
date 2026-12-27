@@ -18,30 +18,24 @@ Read the [Infra AI Manager v3 product introduction](https://www.cxthhhhh.com/202
 - **Scoped AI access** through a read-only MCP server and temporary desktop-issued credential codes.
 - **Local backups and Excel import**, plus English, Simplified Chinese and Russian interfaces. English is the initial default.
 
-<details>
-<summary>Desktop screenshots</summary>
+## Desktop screenshots
 
-### Servers
+Click a thumbnail to view the full-size screenshot.
 
-![Server inventory](docs/img/Demo-Servers.jpg)
-
-### Applications
-
-![Application inventory](docs/img/Demo-Application.jpg)
-
-### AI authorization
-
-![AI authorization](docs/img/Demo-AI-Authorization.jpg)
-
-### Backups and recovery
-
-![Backups and recovery](docs/img/Demo-Backup-Recovery.jpg)
-
-### Workspaces
-
-![Workspace registration and switching](docs/img/Demo-Workspaces.jpg)
-
-</details>
+<table>
+  <tr>
+    <td><a href="docs/img/Demo-Servers.jpg"><img src="docs/img/Demo-Servers.jpg" alt="Server inventory" width="360"></a><br><strong>Servers</strong></td>
+    <td><a href="docs/img/Demo-Application.jpg"><img src="docs/img/Demo-Application.jpg" alt="Application inventory" width="360"></a><br><strong>Applications</strong></td>
+  </tr>
+  <tr>
+    <td><a href="docs/img/Demo-AI-Authorization.jpg"><img src="docs/img/Demo-AI-Authorization.jpg" alt="AI authorization" width="360"></a><br><strong>AI authorization</strong></td>
+    <td><a href="docs/img/Demo-Backup-Recovery.jpg"><img src="docs/img/Demo-Backup-Recovery.jpg" alt="Backups and recovery" width="360"></a><br><strong>Backups and recovery</strong></td>
+  </tr>
+  <tr>
+    <td><a href="docs/img/Demo-Workspaces.jpg"><img src="docs/img/Demo-Workspaces.jpg" alt="Workspace registration and switching" width="360"></a><br><strong>Workspaces</strong></td>
+    <td></td>
+  </tr>
+</table>
 
 ## Get started
 

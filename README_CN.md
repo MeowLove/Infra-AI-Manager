@@ -18,30 +18,24 @@ Infra AI Manager 通过本地工作区管理服务器台账、应用资料和连
 - **限定范围的 AI 访问**，通过只读 MCP 服务和桌面程序生成的临时凭据授权码完成。
 - **本地备份和 Excel 导入**，以及英文、简体中文和俄文界面。首次默认使用英文。
 
-<details>
-<summary>桌面程序截图</summary>
+## 桌面程序截图
 
-### 服务器
+点击缩略图可查看完整尺寸的截图。
 
-![服务器台账](docs/img/Demo-Servers.jpg)
-
-### 应用
-
-![应用台账](docs/img/Demo-Application.jpg)
-
-### AI 授权
-
-![AI 授权](docs/img/Demo-AI-Authorization.jpg)
-
-### 备份与恢复
-
-![备份与恢复](docs/img/Demo-Backup-Recovery.jpg)
-
-### 工作区
-
-![工作区登记与切换](docs/img/Demo-Workspaces.jpg)
-
-</details>
+<table>
+  <tr>
+    <td><a href="docs/img/Demo-Servers.jpg"><img src="docs/img/Demo-Servers.jpg" alt="服务器台账" width="360"></a><br><strong>服务器</strong></td>
+    <td><a href="docs/img/Demo-Application.jpg"><img src="docs/img/Demo-Application.jpg" alt="应用台账" width="360"></a><br><strong>应用</strong></td>
+  </tr>
+  <tr>
+    <td><a href="docs/img/Demo-AI-Authorization.jpg"><img src="docs/img/Demo-AI-Authorization.jpg" alt="AI 授权" width="360"></a><br><strong>AI 授权</strong></td>
+    <td><a href="docs/img/Demo-Backup-Recovery.jpg"><img src="docs/img/Demo-Backup-Recovery.jpg" alt="备份与恢复" width="360"></a><br><strong>备份与恢复</strong></td>
+  </tr>
+  <tr>
+    <td><a href="docs/img/Demo-Workspaces.jpg"><img src="docs/img/Demo-Workspaces.jpg" alt="工作区登记与切换" width="360"></a><br><strong>工作区</strong></td>
+    <td></td>
+  </tr>
+</table>
 
 ## 快速开始
 
