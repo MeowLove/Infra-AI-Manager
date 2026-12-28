@@ -236,6 +236,12 @@ Back up `config.json` separately to preserve workspace IDs, directory registrati
 
 The Go `gui` build embeds the frontend, shared locale catalog and loopback HTTP API in one desktop executable. It manages one writable workspace at a time. Workspace switching validates the target and rejects writes from stale pages. The `mcp` build exposes JSON-RPC over STDIO and one-shot CLI queries, with a fixed read-only inventory per process.
 
+## Cross-platform porting
+
+The application uses Go for inventory and MCP logic, with an embedded HTML, CSS and JavaScript interface displayed in a native WebView. The frontend and most shared application logic can be reused when porting to another operating system. The MCP service is a separate Go entry point.
+
+The current GUI implementation and packaged desktop release target Windows. Its native window uses Microsoft Edge WebView2 through `go-webview2`, and file and folder selection use Windows APIs. Building a macOS or Linux GUI therefore requires a platform-compatible WebView integration, native file and folder dialogs, platform-specific startup and error handling, and an adapted build and packaging process. Go's cross-compilation alone does not provide those platform integrations. Contributors can implement and test these adaptations while reusing the existing frontend and shared Go code.
+
 ## Build and package
 
 Build on Windows with Go 1.26 or later, PowerShell and Node.js. Run these commands from the repository root.

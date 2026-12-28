@@ -236,6 +236,12 @@ MCP 以只读方式打开 SQLite。远程会话和引用文件读取使用另行
 
 Go 的 `gui` 构建将前端、共享词条表和回环 HTTP API 嵌入同一个桌面 EXE，同时管理一个可写工作区。工作区切换会校验目标，并拒绝旧页面的写入。`mcp` 构建通过 STDIO 提供 JSON-RPC 和一次性 CLI 查询，每个进程固定使用一套只读台账。
 
+## 跨平台移植
+
+程序使用 Go 实现台账和 MCP 逻辑，并将 HTML、CSS、JavaScript 界面嵌入桌面程序，通过原生 WebView 展示。移植到其他操作系统时，前端和大部分共用程序逻辑可以复用。MCP 服务是独立的 Go 构建入口。
+
+目前 GUI 实现和打包发布仅面向 Windows。桌面窗口通过 `go-webview2` 使用 Microsoft Edge WebView2，文件和文件夹选择使用 Windows API。因此，制作 macOS 或 Linux GUI 版本还需要适配对应平台的 WebView、原生文件与文件夹选择对话框、启动和错误处理方式，以及构建和打包流程。Go 交叉编译本身不会提供这些平台集成。开发者可以在复用现有前端和共用 Go 代码的基础上，完成并测试相应适配。
+
 ## 构建与打包
 
 在 Windows 上使用 Go 1.26 或更新版本、PowerShell 和 Node.js 构建。从仓库根目录执行以下命令。
