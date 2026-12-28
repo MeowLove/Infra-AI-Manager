@@ -251,7 +251,7 @@ node --test tests/*.test.cjs
 .\scripts\package-release.ps1
 ```
 
-The build script runs both build-tag test suites and builds both executables into `release/`. It uses pinned `go-winres` to generate Windows icon resources. The packaging script rebuilds the programs, checks their documented version and creates `release/Infra-AI-Manager-v3.5.0-windows-amd64.zip` with a SHA-256 result. The ZIP contains the two executables, both READMEs, changelog, license, MCP reference and screenshots. The four screenshots cover server, application, AI authorization, and backup/recovery pages. They do not show the workspace registration form.
+The build script runs both build-tag test suites and builds both executables into `release/`. It uses pinned `go-winres` to generate Windows icon resources. The packaging script rebuilds the programs, checks their documented version and creates `release/Infra-AI-Manager-v3.5.0-windows-amd64.zip` with a SHA-256 result. The ZIP contains the two executables, both READMEs, changelog, license, MCP reference and five screenshots covering servers, applications, AI authorization, backup and recovery, and workspaces.
 
 ```text
 cmd/infra-ai-manager/    Go source, Go tests and embedded web/ resources

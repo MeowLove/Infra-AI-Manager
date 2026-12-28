@@ -251,7 +251,7 @@ node --test tests/*.test.cjs
 .\scripts\package-release.ps1
 ```
 
-构建脚本运行两种构建标签的测试，并将两个 EXE 输出到 `release/`。脚本使用固定版本的 `go-winres` 生成 Windows 图标资源。打包脚本重新编译程序、检查文档对应版本，并生成 `release/Infra-AI-Manager-v3.5.0-windows-amd64.zip` 及 SHA-256 结果。ZIP 包含两个 EXE、中英文 README、更新日志、许可证、MCP 参考及截图。四张截图分别对应服务器、应用、AI 授权、备份与恢复页面，不包含工作区登记表单。
+构建脚本运行两种构建标签的测试，并将两个 EXE 输出到 `release/`。脚本使用固定版本的 `go-winres` 生成 Windows 图标资源。打包脚本重新编译程序、检查文档对应版本，并生成 `release/Infra-AI-Manager-v3.5.0-windows-amd64.zip` 及 SHA-256 结果。ZIP 包含两个 EXE、中英文 README、更新日志、许可证、MCP 参考和五张截图，涵盖服务器、应用、AI 授权、备份与恢复以及工作区。
 
 ```text
 cmd/infra-ai-manager/    Go 源码、Go 测试与嵌入的 web/ 资源
