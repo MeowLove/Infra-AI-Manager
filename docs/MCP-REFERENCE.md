@@ -8,7 +8,7 @@ result.content[0].text.
 
 Workspace IDs and directory registrations are read from executable-adjacent `config.json`. Descriptions are read from `workspace_metadata` in SQLite schema 20. This release requires schema 20. Initialize new inventories in the GUI before starting MCP. Each MCP process resolves its identity at startup and keeps its explicit inventory target. Restart the MCP client after configuration changes.
 
-The GUI generates the following TOML structure. The description is also supplied to the Agent through initialization instructions and `get_workspace`.
+The GUI generates the following TOML structure. The Agent can read the description with `get_workspace`.
 
 ```toml
 # Infra AI Manager Workspace description: Company infrastructure
@@ -21,7 +21,7 @@ The template uses the configured ID as the suffix. An empty default ID uses `[mc
 
 ## Information tiers
 
-Each MCP process opens one fixed data directory and reads `config.json` beside its executable. `get_workspace` returns its configured `id`, display `name`, database `description`, and generated `mcp_name`. An unregistered directory has an empty ID and binding name. Register it in the GUI before generating its MCP template. Initialization instructions identify the workspace and description. Binding names use `infra-ai-manager` for an empty default ID and `infra-ai-manager-<id>` for a configured ID. The GUI-generated template includes the description as a TOML comment and fixes the inventory with `-data-dir`. GUI switches leave existing MCP processes connected to their original inventories. Restart MCP after editing IDs or descriptions. Confirm the intended workspace before querying when the task or project rules require a particular inventory. Ask the user when ownership is unclear. Each connected MCP can expose its permitted metadata without a credential code. Credential authorization belongs to that inventory database and that MCP process.
+Each MCP process opens one fixed data directory and reads `config.json` beside its executable. `get_workspace` returns its configured `id`, display `name`, database `description`, and generated `mcp_name`. An unregistered directory has an empty ID and binding name. Register it in the GUI before generating its MCP template. Initialization identifies the workspace by name and binding. Binding names use `infra-ai-manager` for an empty default ID and `infra-ai-manager-<id>` for a configured ID. The GUI-generated template includes the description as a TOML comment and fixes the inventory with `-data-dir`. GUI switches leave existing MCP processes connected to their original inventories. Restart MCP after editing IDs or descriptions. Confirm the intended workspace before querying when the task or project rules require a particular inventory. Ask the user when ownership is unclear. Each connected MCP can expose its permitted metadata without a credential code. Credential authorization belongs to that inventory database and that MCP process.
 
 | Tier | Tool | Returned fields |
 | --- | --- | --- |
@@ -61,7 +61,7 @@ infra-ai-manager-mcp.exe apps --environment staging
 | list_applications | Optional server_id, environment, tag | Lists application overview fields. |
 | search_applications | Optional query, server_id, environment, tag | Uses the same text-matching rules over application operational fields. Omit query for all details matching the filters. The server filter uses the exact server ID. |
 | unlock_credentials | Required code | Verifies an active desktop code and authorizes this MCP process for its resource scope until the code's expiry time. Returns status, expires_in, expires_at (RFC 3339), and instructions. Reuse the same active user-provided code in each new or restarted MCP process. The user chooses 15 minutes (default), 1 hour, 6 hours, 12 hours, or a custom integer from 10 to 720 minutes at generation. |
-| get_server_access | Required query, optional protocol | Requires a uniquely matched server and a code whose server scope includes it. The query must be an exact server name or ID, or a complete IP address. Private access methods are never returned. |
+| get_server_access | Required query, optional protocol | Requires one server within the authorization scope. Supply its exact English or Chinese server name, its ID, or a complete IPv4 or IPv6 address. An access method's DNS hostname works only if it matches a server name or ID. Private access methods are excluded from both matching and results. |
 | get_application_access | Required query | Requires a uniquely matched application and a code whose application scope includes it. An exact application ID is recommended. |
 
 ### Agent workflow
@@ -87,7 +87,7 @@ Tool failures use `isError: true` and a stable prefix in `content[0].text`.
 | AUTHORIZATION_REQUIRED | This process has no unlock state. Unlock with the existing active user-provided code and retry the credential request once. Ask the user for an active code if none is available in this task. |
 | AUTHORIZATION_EXPIRED | The known process deadline or stored authorization has expired. Use another active user-provided code covering the resource, or request a new desktop authorization. |
 | AUTHORIZATION_REVOKED | An authorization previously unlocked by this process was revoked or removed. Use another active user-provided code covering the resource, or request a replacement. |
-| AUTHORIZATION_SCOPE_MISMATCH | The authorization omits this resource. Unlock with another active user-provided code covering it, or ask the user to authorize it. |
+| AUTHORIZATION_SCOPE_MISMATCH | The authorization omits this resource. Unlock with an active user-provided code covering it and retry once. Ask the user to authorize the resource if no suitable code is available. |
 | AUTHORIZATION_CODE_UNAVAILABLE | The submitted code could not be verified. It may be incorrect, expired, or revoked. Verify the submitted value and use another active user-provided code or ask the user for one. Expired and revoked rows are deleted, so their former state may be unavailable during a fresh unlock. |
 
 Follow the specific error guidance if the single recovery attempt fails. Use only codes the user has provided for this task. Keep code values out of logs and error messages.

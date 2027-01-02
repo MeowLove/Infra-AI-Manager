@@ -62,10 +62,10 @@ var errEmptyMCPAuthorizationScope = errors.New("select at least one server or ap
 var errInvalidMCPAuthorizationDuration = errors.New("authorization duration must be an integer from 10 to 720 minutes")
 
 var (
-	errMCPAuthorizationRequired        = errors.New("AUTHORIZATION_REQUIRED: This MCP process has not been unlocked. Call unlock_credentials with the existing active code already provided by the user, then retry this credential request once. Each new or restarted MCP process needs its own unlock. Ask the user for an active code only if none is available in this task")
-	errMCPAuthorizationExpired         = errors.New("AUTHORIZATION_EXPIRED: The credential authorization has reached its expiry time. Use another active user-provided code for this resource, or ask the user for a new desktop authorization")
-	errMCPAuthorizationRevoked         = errors.New("AUTHORIZATION_REVOKED: The credential authorization was revoked or removed. Use another active user-provided code for this resource, or ask the user for a replacement desktop authorization")
-	errMCPAuthorizationCodeUnavailable = errors.New("AUTHORIZATION_CODE_UNAVAILABLE: The supplied code could not be verified. It may be incorrect, expired, or revoked. Check that the code matches the one provided by the user. Use another active user-provided code for this resource, or ask the user for an active desktop authorization")
+	errMCPAuthorizationRequired        = errors.New("AUTHORIZATION_REQUIRED: Call unlock_credentials with the existing active user-provided code for this task, then retry the credential request once. Ask for a code only if none is available")
+	errMCPAuthorizationExpired         = errors.New("AUTHORIZATION_EXPIRED: Use another active user-provided code covering this resource or request a new desktop authorization")
+	errMCPAuthorizationRevoked         = errors.New("AUTHORIZATION_REVOKED: Use another active user-provided code covering this resource or request a replacement desktop authorization")
+	errMCPAuthorizationCodeUnavailable = errors.New("AUTHORIZATION_CODE_UNAVAILABLE: Could not verify the code. Check it against the user's code. Use another active code covering the resource or ask the user for authorization")
 )
 
 func mcpCodeHash(code string) string {
@@ -197,7 +197,7 @@ func (s *Store) verifyMCPAuthorization(ctx context.Context, codeHash string, now
 		return "", time.Time{}, nil
 	}
 	if err != nil {
-		return "", time.Time{}, fmt.Errorf("read credential authorization; open the updated desktop app to initialize or upgrade the database: %w", err)
+		return "", time.Time{}, fmt.Errorf("read credential authorization in the configured workspace: %w", err)
 	}
 	expiresAt := time.Unix(expires, 0).UTC()
 	if !now.Before(expiresAt) {
@@ -227,7 +227,7 @@ func (s *Store) checkMCPAuthorizationScope(ctx context.Context, authorizationID 
 		return errMCPAuthorizationExpired
 	}
 	if !allowed {
-		return fmt.Errorf("AUTHORIZATION_SCOPE_MISMATCH: This %s is outside the credential authorization scope. Call unlock_credentials with another active user-provided code that includes this resource, then retry once. Ask the user to authorize this resource if no suitable code is available", kind)
+		return fmt.Errorf("AUTHORIZATION_SCOPE_MISMATCH: This %s is outside the current scope. Call unlock_credentials with an active user-provided code covering it and retry once. Request authorization for this resource if no suitable code is available", kind)
 	}
 	return nil
 }

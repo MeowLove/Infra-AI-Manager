@@ -53,7 +53,9 @@ func TestMCPAuthorizationProcessRecovery(t *testing.T) {
 		processes = append(processes, mcp)
 		for _, read := range reads {
 			result := call(mcp, read.tool, map[string]string{"query": read.query})
-			if !result.IsError || !strings.HasPrefix(result.Content[0]["text"], "AUTHORIZATION_REQUIRED:") || !strings.Contains(result.Content[0]["text"], "existing active code") {
+			if !result.IsError || !strings.HasPrefix(result.Content[0]["text"], "AUTHORIZATION_REQUIRED:") ||
+				!strings.Contains(result.Content[0]["text"], "existing active user-provided code") ||
+				!strings.Contains(result.Content[0]["text"], "retry the credential request once") {
 				t.Fatal("new MCP process did not instruct the Agent to reuse the existing active code")
 			}
 		}
@@ -62,8 +64,8 @@ func TestMCPAuthorizationProcessRecovery(t *testing.T) {
 		if result.IsError || json.Unmarshal([]byte(result.Content[0]["text"]), &unlocked) != nil {
 			t.Fatal("existing six-hour code failed to unlock a new MCP process after twenty minutes")
 		}
-		if unlocked.Status != "authorized" || unlocked.ExpiresAt != authorization.ExpiresAt.Format(time.RFC3339) || unlocked.ExpiresIn == "" || !strings.HasSuffix(unlocked.Instructions, mcpAuthorizationWorkflow) {
-			t.Fatal("unlock result omitted its deadline or recovery guidance")
+		if unlocked.Status != "authorized" || unlocked.ExpiresAt != authorization.ExpiresAt.Format(time.RFC3339) || unlocked.ExpiresIn == "" || !strings.HasSuffix(unlocked.Instructions, "This MCP process is unlocked until the original expiry.") {
+			t.Fatal("unlock result omitted its original deadline or process scope")
 		}
 		if !strings.HasPrefix(unlocked.Instructions, "Use retrieved credentials only for the current task. Before taking remote action, verify that the user authorized the target and the specific operation. "+
 			"Delete temporary copies of credentials you created for this task when the task ends or the authorization becomes invalid, whichever comes first. If needed again, retrieve them through MCP with valid authorization. ") {
@@ -77,7 +79,10 @@ func TestMCPAuthorizationProcessRecovery(t *testing.T) {
 		if result := call(mcp, "get_application_access", map[string]string{"query": "restricted-reference"}); !result.IsError {
 			t.Fatal("application credential discovery matched an unshared reference")
 		}
-		if result := call(mcp, "get_server_access", map[string]string{"query": denied.ID}); !result.IsError || !strings.HasPrefix(result.Content[0]["text"], "AUTHORIZATION_SCOPE_MISMATCH:") {
+		if result := call(mcp, "get_server_access", map[string]string{"query": denied.ID}); !result.IsError ||
+			!strings.HasPrefix(result.Content[0]["text"], "AUTHORIZATION_SCOPE_MISMATCH:") ||
+			!strings.Contains(result.Content[0]["text"], "code covering it and retry once") ||
+			!strings.Contains(result.Content[0]["text"], "Request authorization for this resource") {
 			t.Fatal("scope mismatch was not identified")
 		}
 		if result := call(mcp, "unlock_credentials", map[string]string{"code": "incorrect-synthetic-code"}); !result.IsError || !strings.HasPrefix(result.Content[0]["text"], "AUTHORIZATION_CODE_UNAVAILABLE:") {
@@ -123,27 +128,35 @@ func TestMCPAuthorizationProcessRecovery(t *testing.T) {
 }
 
 func TestMCPAuthorizationGuidance(t *testing.T) {
-	mcp := &mcpServer{}
+	mcp := &mcpServer{workspace: workspaceIdentity{Name: "Example workspace", MCPName: "infra-ai-manager-example", Description: "Synthetic workspace description"}}
 	value, rpcError, notification := mcp.handle(context.Background(), mcpRequest{Method: "initialize"})
 	if rpcError != nil || notification {
 		t.Fatal("initialize failed")
 	}
 	instructions := value.(map[string]any)["instructions"].(string)
-	for _, text := range []string{"get_workspace", "list_applications", "Every space-separated", "environment", "tag", "exact", "Metadata", "separately authorized"} {
-		if !strings.Contains(strings.ToLower(instructions), strings.ToLower(text)) || !strings.Contains(strings.ToLower(mcpCommandHelp), strings.ToLower(text)) {
-			t.Errorf("initialize or CLI workflow omitted %q", text)
+	for _, text := range []string{"Example workspace", "infra-ai-manager-example", "get_workspace", "Ask the user if ownership is unclear", "Inventory queries need no credential code", "exact ID", "unlock_credentials", "separately authorized"} {
+		if !strings.Contains(instructions, text) {
+			t.Errorf("initialize omitted %q", text)
 		}
 	}
-	for _, text := range []string{"same active user-provided code", "AUTHORIZATION_REQUIRED", "retry the credential request once"} {
-		if !strings.Contains(instructions, text) || !strings.Contains(mcpCommandHelp, text) {
-			t.Errorf("initialize or CLI guidance omitted %q", text)
+	if strings.Contains(instructions, mcp.workspace.Description) || strings.Contains(instructions, "retry the credential request once") || strings.Contains(instructions, mcpSearchGuidance) {
+		t.Fatal("initialize repeated workspace data or local tool guidance")
+	}
+	tools, rpcError, notification := mcp.handle(context.Background(), mcpRequest{Method: "tools/list"})
+	if rpcError != nil || notification {
+		t.Fatal("tools/list failed")
+	}
+	encoded, err := json.Marshal(tools)
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog := string(encoded)
+	for _, text := range []string{"Reuse it when a new Agent session or MCP process needs unlocking", "Exact English or Chinese server name", "Exact associated server ID", "Exact environment, case-insensitive", "Exact tag, case-insensitive", "Omit for all details matching the filters", mcpSearchGuidance} {
+		if !strings.Contains(catalog, text) {
+			t.Errorf("tool catalog omitted %q", text)
 		}
-		for _, tool := range mcpToolDefinitions() {
-			if tool["name"] == "unlock_credentials" || tool["name"] == "get_server_access" || tool["name"] == "get_application_access" {
-				if !strings.Contains(tool["description"].(string), text) {
-					t.Errorf("%s omitted %q", tool["name"], text)
-				}
-			}
-		}
+	}
+	if strings.Contains(catalog, "retry the credential request once") {
+		t.Fatal("tool catalog repeated error recovery guidance")
 	}
 }

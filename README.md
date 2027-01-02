@@ -148,13 +148,13 @@ Merge the entry with the client's existing settings, then restart the MCP connec
 
 ### Help the Agent choose a workspace
 
-Initialization instructions and `get_workspace` expose the fixed workspace's `id`, `name`, `description` and `mcp_name`. Give workspaces clear descriptions and specify the intended binding in the task or project instructions. A project instruction can stay this short.
+Initialization identifies the fixed workspace by name and Codex binding. Call `get_workspace` for its `id`, `name`, `description` and `mcp_name`. Give workspaces clear descriptions and specify the intended binding in the task or project instructions. A project instruction can stay this short.
 
 ```text
 Use infra-ai-manager-company for this project's managed servers and applications. Confirm the workspace with get_workspace before querying. Retrieve credentials only within the desktop authorization scope, and use separately authorized tools for remote actions.
 ```
 
-When several inventories are connected and ownership is unclear, the Agent should ask the user which workspace applies. The server supplies tool descriptions and credential recovery instructions during MCP initialization.
+When several inventories are connected and ownership is unclear, the Agent should ask the user which workspace applies. Tool definitions describe their inputs. Credential errors give recovery steps for the current authorization state.
 
 ### Query metadata and authorize credentials
 
