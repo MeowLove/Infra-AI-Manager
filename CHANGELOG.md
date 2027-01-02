@@ -6,11 +6,13 @@
 
 - Expanded collapsed server access methods to show the account, connection target, and status on the first line. SSH authentication and the first line of the notes appear below.
 - Restored the last edited field and its text selection when continuing after the unsaved-changes prompt.
+- Condensed MCP initialization guidance and made its authorization boundary explicit. Tool-specific instructions remain with their tool definitions.
 
 ### 简体中文
 
 - 服务器访问方式折叠条的主行显示账号、连接目标和状态，次行显示 SSH 认证方式和备注首行。
 - 在未保存更改提示中选择继续编辑时，恢复上次编辑的字段及其光标位置或文字选区。
+- 精简 MCP 初始化指引并明确用户授权边界。工具专属说明保留在对应工具定义中。
 
 ## v3.5.0
 
