@@ -583,10 +583,16 @@ func TestMCPCommandHelpAndValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(contents), "infra-ai-manager-mcp.exe help") {
+	helpText := strings.Join(strings.Fields(string(contents)), " ")
+	if !strings.Contains(helpText, "infra-ai-manager-mcp.exe help") {
 		t.Fatal("help output omitted command usage")
 	}
-	if strings.Contains(string(contents), "服务器") || strings.Contains(string(contents), "凭据") {
+	for _, instruction := range []string{"Compare its ID and mcp_name with the task", "Keep resource lookup, unlock and credential reads on that binding", "retry once", "Perform only user-authorized operations"} {
+		if !strings.Contains(helpText, instruction) {
+			t.Errorf("help output omitted %q", instruction)
+		}
+	}
+	if strings.Contains(helpText, "服务器") || strings.Contains(helpText, "凭据") {
 		t.Fatal("MCP help should use English text")
 	}
 	if err := output.Close(); err != nil {

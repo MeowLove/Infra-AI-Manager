@@ -8,6 +8,7 @@
 - Restored the last edited field and its text selection when continuing after the unsaved-changes prompt.
 - Condensed MCP initialization guidance and made its authorization boundary explicit. Tool-specific instructions remain with their tool definitions.
 - Clarified workspace ID and binding checks for multi-workspace MCP use. Resource lookup and credential authorization stay on the selected binding.
+- Condensed MCP CLI help while retaining binding verification, authorization steps and privacy boundaries.
 
 ### 简体中文
 
@@ -15,6 +16,7 @@
 - 在未保存更改提示中选择继续编辑时，恢复上次编辑的字段及其光标位置或文字选区。
 - 精简 MCP 初始化指引并明确用户授权边界。工具专属说明保留在对应工具定义中。
 - 明确多工作区 MCP 使用时的工作区 ID 与绑定核对流程。资源查询和凭据授权均保持在选定绑定中。
+- 精简 MCP CLI 帮助，同时保留绑定核对、授权步骤和隐私边界。
 
 ## v3.5.0
 
