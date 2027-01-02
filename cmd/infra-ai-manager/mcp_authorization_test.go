@@ -65,8 +65,9 @@ func TestMCPAuthorizationProcessRecovery(t *testing.T) {
 		if unlocked.Status != "authorized" || unlocked.ExpiresAt != authorization.ExpiresAt.Format(time.RFC3339) || unlocked.ExpiresIn == "" || !strings.HasSuffix(unlocked.Instructions, mcpAuthorizationWorkflow) {
 			t.Fatal("unlock result omitted its deadline or recovery guidance")
 		}
-		if !strings.HasPrefix(unlocked.Instructions, "Use retrieved credentials only for the current task. Before taking remote action, verify that the user authorized the target and the specific operation. ") {
-			t.Fatal("unlock instructions must start with the task and remote operation scope guidance")
+		if !strings.HasPrefix(unlocked.Instructions, "Use retrieved credentials only for the current task. Before taking remote action, verify that the user authorized the target and the specific operation. "+
+			"Delete temporary copies of credentials you created for this task when the task ends or the authorization becomes invalid, whichever comes first. If needed again, retrieve them through MCP with valid authorization. ") {
+			t.Fatal("unlock instructions must start with task scope, remote authorization, and temporary credential cleanup guidance")
 		}
 		for _, read := range reads {
 			if result := call(mcp, read.tool, map[string]string{"query": read.query}); result.IsError {

@@ -188,7 +188,9 @@ type credentialUnlockResult struct {
 
 const mcpAuthorizationWorkflow = "Authorization applies to this MCP process. For each new Agent session or restarted MCP process, call unlock_credentials with the same active user-provided code. On AUTHORIZATION_REQUIRED, reuse that code and retry the credential request once. Ask the user for a code only if none is available, or the available code cannot authorize the requested resource. The expiry time is fixed at generation. Follow the specific error guidance if a retry fails."
 
-const mcpAuthorizationSuccessInstructions = "Use retrieved credentials only for the current task. Before taking remote action, verify that the user authorized the target and the specific operation. " + mcpAuthorizationWorkflow
+const mcpAuthorizationSuccessInstructions = "Use retrieved credentials only for the current task. Before taking remote action, verify that the user authorized the target and the specific operation. " +
+	"Delete temporary copies of credentials you created for this task when the task ends or the authorization becomes invalid, whichever comes first. If needed again, retrieve them through MCP with valid authorization. " +
+	mcpAuthorizationWorkflow
 
 const mcpSearchGuidance = "Search ignores case and accepts substrings. Every space-separated term must match a searchable field. Word terms of 4-128 letters or digits tolerate one insertion, deletion, replacement or adjacent transposition within a word of up to 256 characters. Punctuation uses literal matching. Environment and tag filters match complete values and ignore case. "
 
