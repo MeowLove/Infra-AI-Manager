@@ -148,7 +148,7 @@ Merge the entry with the client's existing settings, then restart the MCP connec
 
 ### Help the Agent choose a workspace
 
-Initialization identifies the fixed workspace by name and Codex binding. Call `get_workspace` for its `id`, `name`, `description` and `mcp_name`. Give workspaces clear descriptions and specify the intended binding in the task or project instructions. A project instruction can stay this short.
+Initialization identifies the fixed workspace by name, ID and Codex binding. Before inventory or credential queries, call `get_workspace` on the selected binding and compare its `id` and `mcp_name` with the task. Keep lookup, unlock and credential retrieval on that same binding because resource IDs and authorization belong to its database. Ask the user when the intended workspace is missing or ambiguous. Workspace descriptions are Agent-visible routing text, so keep them non-sensitive. Specify the intended binding in the task or project instructions. A project instruction can stay this short.
 
 ```text
 Use infra-ai-manager-company for this project's managed servers and applications. Confirm the workspace with get_workspace before querying. Retrieve credentials only within the desktop authorization scope, and use separately authorized tools for remote actions.

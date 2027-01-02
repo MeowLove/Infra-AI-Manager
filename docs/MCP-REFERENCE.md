@@ -17,7 +17,7 @@ command = "C:\\Infra-AI-Manager\\infra-ai-manager-mcp.exe"
 args = ["-data-dir", "D:\\Infrastructure\\Company"]
 ```
 
-The template uses the configured ID as the suffix. An empty default ID uses `[mcp_servers.infra-ai-manager]`. Keep both executables beside the same configuration file so GUI and MCP resolve the same identity. Protocol names, tool names, JSON field names and protocol guidance use English. Workspace descriptions preserve user-authored text.
+The template uses the configured ID as the suffix. An empty default ID uses `[mcp_servers.infra-ai-manager]`. Keep both executables beside the same configuration file so GUI and MCP resolve the same identity. Protocol names, tool names, JSON field names and protocol guidance use English. Workspace descriptions preserve user-authored text and are exposed as MCP routing context, so keep them non-sensitive.
 
 ## Information tiers
 
@@ -66,7 +66,7 @@ infra-ai-manager-mcp.exe apps --environment staging
 
 ### Agent workflow
 
-1. Call `get_workspace` to confirm the task's workspace and binding. When ownership is ambiguous, ask the user which connected inventory applies.
+1. On the selected binding, call `get_workspace` before inventory or credential queries. Compare its `id` and `mcp_name` with the task's target. Keep resource lookup, unlock and credential retrieval on that same binding because IDs and authorization belong to its database. Ask the user if the target is missing or ambiguous.
 2. Read an overview with `list_servers` or `list_applications`. Search directly when the task supplies useful fragments. Metadata queries can run before credential authorization.
 3. Use `search_servers` or `search_applications` for operational details. Combine remembered terms with exact environment/tag filters. For applications, use a returned server ID as `server_id` when appropriate.
 4. On an empty result, shorten the query or relax filters. For multiple results, inspect IDs, names, environment, tags and resource relationships before selecting the intended resource. Use the returned ID for credential retrieval. Server credential lookup accepts an exact name, ID or complete IP. Application credential lookup prefers an exact ID and otherwise searches permitted application metadata, requiring one match.
