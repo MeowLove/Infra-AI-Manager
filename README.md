@@ -2,7 +2,7 @@
 
 [简体中文](README_CN.md) · [Official website](https://www.cxthhhhh.com/2026/12/28/infra-ai-manager-v3.html) · [Download](https://github.com/MeowLove/Infra-AI-Manager/releases) · [Release notes](CHANGELOG.md) · [MCP reference](docs/MCP-REFERENCE.md)
 
-**v3.5.0 · Windows desktop · SQLite schema 20**
+**v3.6.0 · Windows desktop · SQLite schema 20**
 
 Infra AI Manager keeps server inventories, application details and connection credentials in local workspaces. Manage records in the desktop app, connect an AI client to the intended workspace, and grant temporary access to selected credentials when a task needs them.
 
@@ -257,7 +257,7 @@ node --test tests/*.test.cjs
 .\scripts\package-release.ps1
 ```
 
-The build script runs both build-tag test suites and builds both executables into `release/`. It uses pinned `go-winres` to generate Windows icon resources. The packaging script rebuilds the programs, checks their documented version and creates `release/Infra-AI-Manager-v3.5.0-windows-amd64.zip` with a SHA-256 result. The ZIP contains the two executables, both READMEs, changelog, license, MCP reference and five screenshots covering servers, applications, AI authorization, backup and recovery, and workspaces.
+The build script runs both build-tag test suites and builds both executables into `release/`. It uses pinned `go-winres` to generate Windows icon resources. The packaging script rebuilds the programs, checks their documented version and creates `release/Infra-AI-Manager-v3.6.0-windows-amd64.zip` with a SHA-256 result. The ZIP contains the two executables, both READMEs, changelog, license, MCP reference and five screenshots covering servers, applications, AI authorization, backup and recovery, and workspaces.
 
 ```text
 cmd/infra-ai-manager/    Go source, Go tests and embedded web/ resources

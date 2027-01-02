@@ -58,7 +58,7 @@ function modalPage() {
     window: { confirm: () => false },
   });
   vm.runInContext(source, context);
-  return { context, modal, discardDialog, indicator, discardButton };
+  return { context, modal, discardDialog, indicator, discardButton, keepButton };
 }
 
 function formWithName(value) {
@@ -105,6 +105,36 @@ test("dirty forms stay open until changes are explicitly discarded", () => {
 
   assert.equal(modal.open, false);
   assert.equal(discardDialog.open, false);
+});
+
+test("continue editing restores the previous field and selection", () => {
+  const { context, modal, discardDialog, keepButton } = modalPage();
+  const form = formWithName("Server");
+  const field = {
+    name: "notes", type: "textarea", value: "Original notes",
+    selectionStart: 1, selectionEnd: 4, selectionDirection: "backward",
+    matches: () => true,
+    getClientRects: () => [{}],
+    focus(options) { this.preventScroll = options.preventScroll; },
+    setSelectionRange(...selection) { this.restoredSelection = selection; },
+  };
+  form.elements.push(field);
+  form.contains = (control) => form.elements.includes(control);
+  form.addEventListener = (name, handler) => { form[name] = handler; };
+  context.bindModalForm(form);
+  form.focusin({ target: field });
+  field.value = "Edited notes";
+  form.input();
+
+  context.requestModalClose();
+  assert.equal(discardDialog.open, true);
+  keepButton.click();
+
+  assert.equal(modal.open, true);
+  assert.equal(discardDialog.open, false);
+  assert.equal(field.value, "Edited notes");
+  assert.equal(field.preventScroll, true);
+  assert.deepEqual(field.restoredSelection, [1, 4, "backward"]);
 });
 
 test("Enter preserves multiline input and IME while explicit shortcuts submit", () => {

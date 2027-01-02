@@ -228,10 +228,11 @@ test("connection commands resolve primary IPs and preserve custom targets", () =
 
 test("new connections use the current OS suggestion without changing existing methods", () => {
   const { context } = serverForm();
-  vm.runInContext(source.slice(source.indexOf("function bindAccessMethodEditor("), source.indexOf("function updateAccessAddressPreview(")), context);
+  vm.runInContext(source.slice(source.indexOf("function bindAccessMethodEditor("), source.indexOf("function accessMethodValue(")), context);
   const fields = { operating_system: "Windows Server 2025" };
   const list = {
     children: [{}],
+    addEventListener() {},
     querySelectorAll() { return []; },
     insertAdjacentHTML(position, html) { this.html = html; this.children.push({}); },
     lastElementChild: { querySelector() { return { addEventListener() {} }; } },
@@ -264,7 +265,6 @@ test("copy connection reads the current form address and mode", () => {
   let copied;
   let click;
   context.copyText = (value) => { copied = value; };
-  context.updateAccessAddressPreview = () => {};
   const fields = { primary_ip_type: "ipv6", public_ipv6: "2001:db8::30" };
   const values = { protocol: "SSH", address_mode: "primary", host: "custom.example.test", port: "1022", username: "root" };
   const form = { querySelector(selector) { return { value: fields[selector.match(/name="(.*?)"/)[1]] || "" }; } };

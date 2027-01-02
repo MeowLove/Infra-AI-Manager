@@ -21,6 +21,7 @@ const modalState = {
   form: null,
   initialSnapshot: "",
   isDirty: false,
+  lastEditingControl: null,
   opener: null,
   writer: null,
 };
@@ -878,9 +879,15 @@ function accessMethodCard(method = {}, index) {
   const selectedProtocol = method.protocol || "SSH";
   const selectedAuthMode = method.auth_mode || "password";
   const selectedAddressMode = method.address_mode || (method.host ? "custom" : "primary");
-  const summary = `${translateMessage(selectedProtocol)}${selectedProtocol === "SSH" ? ` · ${translateMessage(sshAuthModeLabels[selectedAuthMode] || "Authentication method not specified")}` : ""}${method.primary ? translateMessage(" · Primary") : ""}`;
   return `<article class="access-method-card" data-access-method data-id="${value("id")}">
-    <div class="access-method-bar"><button class="access-method-summary" type="button" data-toggle-access aria-expanded="false">${escapeHTML(translateMessage("Access method {0} · {1}", index + 1, summary))}<span class="private-badge" data-private-badge ${method.is_private ? "" : "hidden"}>${htmlMessage("Private · hidden from MCP")}</span></button>
+    <div class="access-method-bar"><button class="access-method-summary" type="button" data-toggle-access aria-expanded="false">
+      <span class="access-method-heading"><span data-access-heading></span><span class="access-method-target" data-access-target></span><span class="access-method-badges">
+        <span class="access-method-badge" data-access-primary hidden>${htmlMessage("Primary")}</span>
+        <span class="private-badge" data-private-badge hidden>${htmlMessage("Private · hidden from MCP")}</span>
+        <span class="access-method-badge" data-access-disabled hidden>${htmlMessage("Disabled")}</span>
+      </span></span>
+      <span class="access-method-detail" data-access-detail hidden><span data-access-auth hidden></span><span data-access-notes hidden></span></span>
+    </button>
       <div class="access-method-actions"><button class="text-button" type="button" data-copy-connection>${htmlMessage("Copy connection")}</button><button class="text-button" type="button" data-copy-input="access_${index}_username">${htmlMessage("Copy username")}</button><button class="text-button" type="button" data-copy-input="access_${index}_password">${htmlMessage("Copy password")}</button><button class="text-button text-danger" type="button" data-remove-access>${htmlMessage("Delete")}</button></div>
     </div>
     <div class="access-method-content" hidden>
@@ -922,8 +929,12 @@ function primaryServerAddress(server = {}) {
   return "";
 }
 
+function accessMethodHost(method, server) {
+  return String(method.address_mode === "primary" ? primaryServerAddress(server) : method.host || "").trim();
+}
+
 function connectionCommand(method = {}, server = {}) {
-  const host = String(method.address_mode === "primary" ? primaryServerAddress(server) : method.host || "").trim();
+  const host = accessMethodHost(method, server);
   const port = String(method.port || "").trim();
   const username = String(method.username || "").trim();
   if (!host) return "";
@@ -952,43 +963,83 @@ function serverAddressFields(form) {
 function bindAccessMethodEditor(form) {
   const list = form.querySelector("#access-method-list");
   let nextIndex = list.querySelectorAll("[data-access-method]").length;
+  const refresh = () => {
+    const server = serverAddressFields(form);
+    list.querySelectorAll("[data-access-method]").forEach((card, index) => updateAccessMethodPreview(card, server, index));
+  };
   const add = () => {
     const index = nextIndex++;
     const protocol = defaultAccessProtocol(serverAddressFields(form).operating_system);
     list.insertAdjacentHTML("beforeend", accessMethodCard({ protocol, port: accessDefaultPorts[protocol], address_mode: "primary", enabled: true, primary: !list.children.length }, index));
     const card = list.lastElementChild;
-    card.querySelector("[data-remove-access]").addEventListener("click", () => {
-      card.remove();
-      updateModalDirtyState();
-    });
     bindSecretControls(card);
     bindAccessMethodActions(card);
     bindSSHAuthVisibility(card);
+    refresh();
     updateModalDirtyState();
   };
   form.querySelector("#add-access-method").addEventListener("click", add);
-  list.querySelectorAll("[data-remove-access]").forEach((button) => button.addEventListener("click", () => {
+  list.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-remove-access]");
+    if (!button) return;
     button.closest("[data-access-method]").remove();
+    refresh();
     updateModalDirtyState();
-  }));
+  });
   list.querySelectorAll("[data-access-method]").forEach((card) => {
     bindAccessMethodActions(card);
     bindSSHAuthVisibility(card);
   });
-  form.addEventListener("input", () => list.querySelectorAll("[data-access-method]").forEach(updateAccessAddressPreview));
-  form.addEventListener("change", () => list.querySelectorAll("[data-access-method]").forEach(updateAccessAddressPreview));
+  const updateOnEdit = (event) => {
+    if (/^(access_\d+_(protocol|auth_mode|address_mode|host|port|username|domain|notes|primary|enabled|is_private)|primary_ip_type|public_ipv4|public_ipv6|private_ip)$/.test(event.target.name)) refresh();
+  };
+  form.addEventListener("input", updateOnEdit);
+  form.addEventListener("change", updateOnEdit);
+  refresh();
 }
 
-function updateAccessAddressPreview(card) {
-  const primary = card.querySelector('[name$="_address_mode"]').value === "primary";
+function accessMethodValue(card, field) {
+  return card.querySelector(`[name$="_${field}"]`)?.value || "";
+}
+
+function accessMethodTarget(method, host) {
+  const username = method.username.trim();
+  const domain = method.domain.trim();
+  const account = username && domain && !/[\\@]/.test(username) && method.protocol !== "SSH" ? `${domain}\\${username}` : username;
+  const port = method.protocol === "Web Console" ? "" : method.port.trim();
+  const bareHost = host.replace(/^\[(.*)\]$/, "$1");
+  const endpoint = port && bareHost.includes(":") && !bareHost.includes("://") ? `[${bareHost}]` : host;
+  const address = host ? `${endpoint}${port ? `:${port}` : ""}` : translateMessage("Address not set");
+  const separator = method.protocol === "SSH" && host ? "@" : " @ ";
+  return account ? `${account}${separator}${address}` : address;
+}
+
+function updateAccessMethodPreview(card, server, index) {
+  const method = Object.fromEntries(["protocol", "auth_mode", "address_mode", "host", "port", "username", "domain", "notes"].map((field) => [field, accessMethodValue(card, field)]));
+  const primary = method.address_mode === "primary";
+  const host = accessMethodHost(method, server);
   card.querySelector("[data-custom-address]").classList.toggle("is-hidden", primary);
-  const host = primary ? primaryServerAddress(serverAddressFields(card.closest("form"))) : card.querySelector('[name$="_host"]').value.trim();
   card.querySelector("[data-address-preview]").textContent = host ? translateMessage("Current connection address {0}", host) : primary ? translateMessage("Enter one valid IP address in the selected primary IP field.") : translateMessage("Enter a custom address.");
+  card.querySelector("[data-access-heading]").textContent = translateMessage("Access method {0} · {1}", index + 1, translateMessage(method.protocol));
+  const target = card.querySelector("[data-access-target]");
+  target.title = accessMethodTarget(method, host);
+  target.textContent = `· ${target.title}`;
+  card.querySelector("[data-access-primary]").hidden = !card.querySelector('[name$="_primary"]').checked;
+  card.querySelector("[data-private-badge]").hidden = !card.querySelector('[name$="_is_private"]').checked;
+  card.querySelector("[data-access-disabled]").hidden = card.querySelector('[name$="_enabled"]').checked;
+
+  const auth = card.querySelector("[data-access-auth]");
+  auth.textContent = method.protocol === "SSH" ? translateMessage(sshAuthModeLabels[method.auth_mode] || "Authentication method not specified") : "";
+  auth.hidden = !auth.textContent;
+  const notes = card.querySelector("[data-access-notes]");
+  notes.textContent = method.notes.trim().split(/\r\n|\r|\n/, 1)[0].trim();
+  notes.hidden = !notes.textContent;
+  card.querySelector("[data-access-detail]").hidden = auth.hidden && notes.hidden;
 }
 
 function collectAccessMethods(form) {
   return [...form.querySelectorAll("[data-access-method]")].map((card) => {
-    const value = (suffix) => card.querySelector(`[name$="_${suffix}"]`)?.value || "";
+    const value = (suffix) => accessMethodValue(card, suffix);
     return {
       id: card.dataset.id || "",
       protocol: value("protocol"), address_mode: value("address_mode"), host: value("host"), port: value("port"), username: value("username"),
@@ -1003,12 +1054,7 @@ function collectAccessMethods(form) {
 }
 
 function bindAccessMethodActions(card) {
-  updateAccessAddressPreview(card);
   card.querySelectorAll("[data-key-field]").forEach(bindKeyField);
-  const privacy = card.querySelector('[name$="_is_private"]');
-  privacy?.addEventListener?.("change", () => {
-    card.querySelector("[data-private-badge]").hidden = !privacy.checked;
-  });
   card.querySelector("[data-toggle-access]")?.addEventListener("click", () => {
     const content = card.querySelector(".access-method-content");
     if (content) {
@@ -1017,7 +1063,7 @@ function bindAccessMethodActions(card) {
     }
   });
   card.querySelector("[data-copy-connection]")?.addEventListener("click", () => {
-    const value = (suffix) => card.querySelector(`[name$="_${suffix}"]`)?.value || "";
+    const value = (suffix) => accessMethodValue(card, suffix);
     const server = serverAddressFields(card.closest("form"));
     const method = Object.fromEntries(["protocol", "auth_mode", "address_mode", "host", "port", "username"].map((field) => [field, value(field)]));
     const command = connectionCommand(method, server);
@@ -1790,8 +1836,14 @@ function updateModalDirtyState() {
 
 function bindModalForm(form) {
   modalState.form = form;
+  modalState.lastEditingControl = null;
   modalState.initialSnapshot = formSnapshot(form);
   modalState.isDirty = false;
+  form.addEventListener("focusin", (event) => {
+    if (event.target.matches('input:not([type="button"]):not([type="submit"]), select, textarea')) {
+      modalState.lastEditingControl = event.target;
+    }
+  });
   form.addEventListener("input", updateModalDirtyState);
   form.addEventListener("change", updateModalDirtyState);
 }
@@ -1808,8 +1860,12 @@ function closeDiscardDialog() {
 }
 
 function keepEditing() {
+  const control = modalState.lastEditingControl;
+  const selection = control?.selectionStart == null ? null : [control.selectionStart, control.selectionEnd, control.selectionDirection];
   closeDiscardDialog();
-  modalState.form?.querySelector("input, select, textarea")?.focus();
+  if (!control || !modalState.form?.contains(control) || control.disabled || !control.getClientRects().length) return;
+  control.focus({ preventScroll: true });
+  if (selection) control.setSelectionRange(...selection);
 }
 
 function discardChanges() {
@@ -1831,6 +1887,7 @@ function requestModalClose() {
     return;
   }
   if (window.confirm(translateMessage("Discard unsaved changes? Your entered changes will be lost."))) discardChanges();
+  else keepEditing();
 }
 
 function bindSecretControls(container) {
@@ -1904,6 +1961,7 @@ modal.addEventListener("close", () => {
   modalContent.replaceChildren();
   const opener = modalState.opener;
   modalState.form = null;
+  modalState.lastEditingControl = null;
   modalState.initialSnapshot = "";
   modalState.isDirty = false;
   modalState.opener = null;

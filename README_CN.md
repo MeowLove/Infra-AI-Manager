@@ -2,7 +2,7 @@
 
 [English](README.md) · [官网](https://www.cxthhhhh.com/2026/12/28/infra-ai-manager-v3.html) · [下载](https://github.com/MeowLove/Infra-AI-Manager/releases) · [发布说明](CHANGELOG.md) · [MCP 参考](docs/MCP-REFERENCE.md)
 
-**v3.5.0 · Windows 桌面程序 · SQLite schema 20**
+**v3.6.0 · Windows 桌面程序 · SQLite schema 20**
 
 Infra AI Manager 通过本地工作区管理服务器台账、应用资料和连接凭据。在桌面程序中维护记录，将 AI 客户端接入指定工作区，并在任务需要时临时授权读取所选资源的凭据。
 
@@ -257,7 +257,7 @@ node --test tests/*.test.cjs
 .\scripts\package-release.ps1
 ```
 
-构建脚本运行两种构建标签的测试，并将两个 EXE 输出到 `release/`。脚本使用固定版本的 `go-winres` 生成 Windows 图标资源。打包脚本重新编译程序、检查文档对应版本，并生成 `release/Infra-AI-Manager-v3.5.0-windows-amd64.zip` 及 SHA-256 结果。ZIP 包含两个 EXE、中英文 README、更新日志、许可证、MCP 参考和五张截图，涵盖服务器、应用、AI 授权、备份与恢复以及工作区。
+构建脚本运行两种构建标签的测试，并将两个 EXE 输出到 `release/`。脚本使用固定版本的 `go-winres` 生成 Windows 图标资源。打包脚本重新编译程序、检查文档对应版本，并生成 `release/Infra-AI-Manager-v3.6.0-windows-amd64.zip` 及 SHA-256 结果。ZIP 包含两个 EXE、中英文 README、更新日志、许可证、MCP 参考和五张截图，涵盖服务器、应用、AI 授权、备份与恢复以及工作区。
 
 ```text
 cmd/infra-ai-manager/    Go 源码、Go 测试与嵌入的 web/ 资源
