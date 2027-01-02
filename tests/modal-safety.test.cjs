@@ -19,11 +19,13 @@ function modalPage() {
     open: true,
     indicator,
     handlers: {},
-    classList: { toggle() { return false; }, remove() {} },
+    classList: new Set(),
     addEventListener(name, handler) { this.handlers[name] = handler; },
     querySelector(selector) { return selector === "[data-modal-unsaved]" ? indicator : null; },
     close() { this.open = false; this.handlers.close?.(); },
   };
+  modal.classList.contains = modal.classList.has;
+  modal.classList.remove = modal.classList.delete;
   const keepButton = { addEventListener(name, handler) { this[name] = handler; }, focus() {} };
   const discardButton = { addEventListener(name, handler) { this[name] = handler; } };
   const discardDialog = {
@@ -135,6 +137,29 @@ test("continue editing restores the previous field and selection", () => {
   assert.equal(field.value, "Edited notes");
   assert.equal(field.preventScroll, true);
   assert.deepEqual(field.restoredSelection, [1, 4, "backward"]);
+});
+
+test("an expanded dirty editor closes only through explicit dismissal controls", () => {
+  const { context, modal, discardDialog, discardButton } = modalPage();
+  const form = formWithName("Server");
+  context.bindModalForm(form);
+  form.elements[0].value = "Edited server";
+  context.updateModalDirtyState();
+
+  modal.classList.add("is-expanded");
+  modal.handlers.click({ target: modal });
+  assert.equal(modal.open, true);
+  assert.equal(discardDialog.open, false);
+
+  modal.handlers.cancel({ preventDefault() {} });
+  assert.equal(discardDialog.open, true);
+  context.keepEditing();
+
+  modal.classList.remove("is-expanded");
+  modal.handlers.click({ target: modal });
+  assert.equal(discardDialog.open, true);
+  discardButton.click();
+  assert.equal(modal.open, false);
 });
 
 test("Enter preserves multiline input and IME while explicit shortcuts submit", () => {

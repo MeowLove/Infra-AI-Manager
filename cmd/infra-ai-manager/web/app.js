@@ -1948,7 +1948,7 @@ document.querySelector("#primary-action").addEventListener("click", () => {
   if (state.section === "backups") createBackup();
 });
 modal.addEventListener("click", (event) => {
-  if (event.target === modal) requestModalClose();
+  if (event.target === modal && !modal.classList.contains("is-expanded")) requestModalClose();
 });
 modal.addEventListener("cancel", (event) => {
   event.preventDefault();

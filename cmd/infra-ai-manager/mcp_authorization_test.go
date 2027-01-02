@@ -62,8 +62,11 @@ func TestMCPAuthorizationProcessRecovery(t *testing.T) {
 		if result.IsError || json.Unmarshal([]byte(result.Content[0]["text"]), &unlocked) != nil {
 			t.Fatal("existing six-hour code failed to unlock a new MCP process after twenty minutes")
 		}
-		if unlocked.Status != "authorized" || unlocked.ExpiresAt != authorization.ExpiresAt.Format(time.RFC3339) || unlocked.ExpiresIn == "" || unlocked.Instructions != mcpAuthorizationWorkflow {
+		if unlocked.Status != "authorized" || unlocked.ExpiresAt != authorization.ExpiresAt.Format(time.RFC3339) || unlocked.ExpiresIn == "" || !strings.HasSuffix(unlocked.Instructions, mcpAuthorizationWorkflow) {
 			t.Fatal("unlock result omitted its deadline or recovery guidance")
+		}
+		if !strings.HasPrefix(unlocked.Instructions, "Use retrieved credentials only for the current task. Before taking remote action, verify that the user authorized the target and the specific operation. ") {
+			t.Fatal("unlock instructions must start with the task and remote operation scope guidance")
 		}
 		for _, read := range reads {
 			if result := call(mcp, read.tool, map[string]string{"query": read.query}); result.IsError {

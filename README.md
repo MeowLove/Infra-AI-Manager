@@ -182,7 +182,7 @@ The GUI keeps copyable codes in memory until expiry, revocation or exit. SQLite 
 | Server connection methods marked private | Kept in the desktop inventory, including after credential authorization |
 | Local references explicitly shared with MCP | Path metadata included in operational search results |
 
-MCP opens SQLite read-only. Remote sessions and referenced-file access use separately authorized tools. The live database and its backups contain plaintext passwords and keys. Protect their storage and share authorization codes only with the intended client.
+MCP opens SQLite read-only. Its credential unlock response reminds the Agent to verify that the user authorized the remote target and operation. Remote sessions and referenced-file access use separately authorized tools. The live database and its backups contain plaintext passwords and keys. Protect their storage and share authorization codes only with the intended client.
 
 ## Daily desktop use
 
